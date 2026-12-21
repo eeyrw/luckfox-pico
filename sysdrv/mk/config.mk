@@ -1,6 +1,8 @@
 ################################################################################
 ##   Input Configuraton Overlay
 ################################################################################
+# Board-scoped sysdrv output directory (may be preset by board.mk/build.sh).
+SYSDRV_OUT_DIR ?= $(SYSDRV_DIR)/out
 # SYSDRV_BUILD_VERSION (RELEASE/DEBUG)
 SYSDRV_BUILD_VERSION ?= RELEASE
 ifneq ($(RK_BUILD_VERSION_TYPE),)
@@ -285,7 +287,7 @@ SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR ?= $(BUSYBOX_DIR)/objs_$(BUSYBOX_CFG)
 
 BUILDROOT_CFG ?= config_normal
 BUILDROOT_VER ?= buildroot-2025.02.21
-BUILDROOT_DIR := $(SYSDRV_DIR)/source/buildroot
+BUILDROOT_DIR ?= $(SYSDRV_DIR)/source/buildroot
 BUILDROOT_EXTERNAL ?= $(SYSDRV_DIR)/tools/board/buildroot/external
 
 CUSTOM_VER ?= custom
@@ -303,12 +305,12 @@ export OUT_BOARD:=board_$(SYSDRV_LIB_TYPE)_$(CHIP)
 export OUT_IMAGE:=image_$(SYSDRV_LIB_TYPE)_$(CHIP)
 export OUT_ROOTFS:=rootfs_$(SYSDRV_LIB_TYPE)_$(CHIP)
 
-SYSDRV_DIR_OUT_IMAGE := $(SYSDRV_DIR)/out/$(OUT_IMAGE)
-SYSDRV_DIR_OUT_BOARD := $(SYSDRV_DIR)/out/bin/$(OUT_BOARD)
-SYSDRV_DIR_OUT_PC := $(SYSDRV_DIR)/out/bin/pc
-SYSDRV_DIR_OUT_ROOTFS:=$(SYSDRV_DIR)/out/$(OUT_ROOTFS)
+SYSDRV_DIR_OUT_IMAGE := $(SYSDRV_OUT_DIR)/$(OUT_IMAGE)
+SYSDRV_DIR_OUT_BOARD := $(SYSDRV_OUT_DIR)/bin/$(OUT_BOARD)
+SYSDRV_DIR_OUT_PC := $(SYSDRV_OUT_DIR)/bin/pc
+SYSDRV_DIR_OUT_ROOTFS:=$(SYSDRV_OUT_DIR)/$(OUT_ROOTFS)
 
-SYSDRV_KERNEL_MOD_PATH:=$(SYSDRV_DIR)/out/kernel_drv_ko
+SYSDRV_KERNEL_MOD_PATH:=$(SYSDRV_OUT_DIR)/kernel_drv_ko
 SYSDRV_ROOTFS_OUT_IMAGE := $(SYSDRV_DIR_OUT_IMAGE)/rootfs_base.img
 SYSDRV_UBOOT_ENV_CFG_FILE :=$(SYSDRV_DIR_OUT_IMAGE)/.env.txt
 

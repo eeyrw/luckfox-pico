@@ -44,6 +44,6 @@ endif
 
 kernel_clean:
 	$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) distclean
-	@-rm -rf $(SYSDRV_DIR)/source/objs_*
+	@-rm -rf $(SYSDRV_KERNEL_OBJS_BASE)/objs_*
 	@-rm -rf $(SYSDRV_KERNEL_MOD_PATH) $(KERNEL_DIR_DRV_KO)
 

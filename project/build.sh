@@ -21,9 +21,7 @@ GLOBAL_INITRAMFS_BOOT_NAME=""
 GLOBAL_PARTITIONS=""
 GLOBAL_SDK_VERSION=""
 BUILDROOT_VERSION=2025.02.21
-BUILDROOT_PATH=${SDK_SYSDRV_DIR}/source/buildroot/buildroot-${BUILDROOT_VERSION}
 BUILDROOT_EXTERNAL_DIR=${SDK_SYSDRV_DIR}/tools/board/buildroot/external
-BUILDROOT_CONFIG_FILE=${BUILDROOT_PATH}/.config
 KERNEL_PATH=${SDK_SYSDRV_DIR}/source/kernel
 UBOOT_PATH=${SDK_SYSDRV_DIR}/source/uboot/u-boot
 #for custom rootfs
@@ -32,6 +30,11 @@ CUSTOM_ROOT=${SDK_ROOT_DIR}/custom_root
 source "${PROJECT_TOP_DIR}/scripts/lib/common.sh"
 unset_board_config
 source "${SDK_SYSDRV_DIR}/tools/pc/toolkits/partition_common.sh"
+LEGACY_BOARD_ID=""
+if [ -e "$BOARD_CONFIG" ]; then
+	LEGACY_BOARD_ID=$(board_id_from_config_name "$(basename "$(realpath "$BOARD_CONFIG")")")
+fi
+export LEGACY_BOARD_ID
 
 # Allow selecting a BoardConfig without changing the .BoardConfig.mk symlink.
 BOARD_CONFIG_ARG=""
@@ -80,17 +83,53 @@ fi
 export RK_JOBS=$(($(getconf _NPROCESSORS_ONLN) / 2 + 1))
 export RK_BUILD_VERSION_TYPE=RELEASE
 
+
+source "${PROJECT_TOP_DIR}/scripts/lib/board.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/rootfs.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/package.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/build.sh"
+
+#=========================
+# build targets
+#=========================
+trap 'err_handler' ERR
+cd "$PROJECT_TOP_DIR"
+
+case "${1:-}" in
+help | -h | --help | usage)
+	usage
+	;;
+esac
+
+if [ "${1:-}" = "lunch" ]; then
+	build_select_board LUNCH-FORCE
+fi
+
+if [ ! -e "$BOARD_CONFIG" ]; then
+	if [ "$1" = "clean" ]; then
+		msg_info "The $BOARD_CONFIG is missing, and the SDK has not been built yet."
+		exit 1
+	else
+		build_select_board
+	fi
+fi
+[ -f "$BOARD_CONFIG" ] && source "$BOARD_CONFIG"
+export RK_BOARD_CONFIG_NAME=$(basename "$(realpath "$BOARD_CONFIG")")
+export RK_PROJECT_BOARD_DIR=$(dirname "$(realpath "$BOARD_CONFIG")")
+export RK_PROJECT_BOARD_CONFIG=$(realpath "$BOARD_CONFIG")
+configure_board_output_paths
+
 export SDK_ROOT_DIR=$SDK_ROOT_DIR
-export RK_PROJECT_OUTPUT=$SDK_ROOT_DIR/output/out
+export RK_PROJECT_OUTPUT=$RK_OUTPUT_ROOT/out
 export RK_PROJECT_TOP_DIR=$PROJECT_TOP_DIR
-export RK_PROJECT_PATH_MEDIA=$SDK_ROOT_DIR/output/out/media_out
-export RK_PROJECT_PATH_SYSDRV=$SDK_ROOT_DIR/output/out/sysdrv_out
-export RK_PROJECT_PATH_APP=$SDK_ROOT_DIR/output/out/app_out
-export RK_PROJECT_PATH_MCU=$SDK_ROOT_DIR/output/out/mcu_out
-export RK_PROJECT_PATH_PC_TOOLS=$SDK_ROOT_DIR/output/out/sysdrv_out/pc
-export RK_PROJECT_OUTPUT_IMAGE=$SDK_ROOT_DIR/output/image
-export RK_PROJECT_PATH_RAMDISK=$SDK_ROOT_DIR/output/out/ramdisk
-export RK_PROJECT_PATH_FASTBOOT=$SDK_ROOT_DIR/output/out/fastboot
+export RK_PROJECT_PATH_MEDIA=$RK_PROJECT_OUTPUT/media_out
+export RK_PROJECT_PATH_SYSDRV=$RK_PROJECT_OUTPUT/sysdrv_out
+export RK_PROJECT_PATH_APP=$RK_PROJECT_OUTPUT/app_out
+export RK_PROJECT_PATH_MCU=$RK_PROJECT_OUTPUT/mcu_out
+export RK_PROJECT_PATH_PC_TOOLS=$RK_PROJECT_PATH_SYSDRV/pc
+export RK_PROJECT_OUTPUT_IMAGE=$RK_OUTPUT_ROOT/image
+export RK_PROJECT_PATH_RAMDISK=$RK_PROJECT_OUTPUT/ramdisk
+export RK_PROJECT_PATH_FASTBOOT=$RK_PROJECT_OUTPUT/fastboot
 export RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS=$RK_PROJECT_PATH_RAMDISK/tiny_rootfs
 export RK_PROJECT_WIFI_CONFIG=$RK_PROJECT_OUTPUT/wifi/wpa_supplicant.conf
 WIFI_CONFIG_FILE=$RK_PROJECT_WIFI_CONFIG
@@ -115,45 +154,9 @@ OTA_SCRIPT_PATH=$RK_PROJECT_PATH_RAMDISK
 ENV_CFG_FILE=$RK_PROJECT_OUTPUT_IMAGE/.env.txt
 ENV_SIZE=""
 ENV_OFFSET=""
-
-source "${PROJECT_TOP_DIR}/scripts/lib/board.sh"
-source "${PROJECT_TOP_DIR}/scripts/lib/rootfs.sh"
-source "${PROJECT_TOP_DIR}/scripts/lib/package.sh"
-source "${PROJECT_TOP_DIR}/scripts/lib/build.sh"
-
-#=========================
-# build targets
-#=========================
-trap 'err_handler' ERR
-cd "$PROJECT_TOP_DIR"
-
-case "${1:-}" in
-help | -h | --help | usage)
-	usage
-	;;
-esac
-
-if [ "${1:-}" = "lunch" ]; then
-	build_select_board LUNCH-FORCE
-fi
-
-if [ "${1:-}" = "mcu" ]; then
-	build_mcu "${2:-}"
-fi
-
-if [ ! -e "$BOARD_CONFIG" ]; then
-	if [ "$1" = "clean" ]; then
-		msg_info "The $BOARD_CONFIG is missing, and the SDK has not been built yet."
-		exit 1
-	else
-		build_select_board
-	fi
-fi
-[ -f "$BOARD_CONFIG" ] && source "$BOARD_CONFIG"
-export RK_BOARD_CONFIG_NAME=$(basename "$(realpath "$BOARD_CONFIG")")
+BUILDROOT_PATH=${BUILDROOT_DIR}/buildroot-${BUILDROOT_VERSION}
+BUILDROOT_CONFIG_FILE=${BUILDROOT_PATH}/.config
 __SHOW_ACTIVE_CONFIG
-export RK_PROJECT_BOARD_DIR=$(dirname "$(realpath "$BOARD_CONFIG")")
-export RK_PROJECT_BOARD_CONFIG=$(realpath "$BOARD_CONFIG")
 export RK_PROJECT_TOOLCHAIN_CROSS=$RK_TOOLCHAIN_CROSS
 export PATH="${SDK_ROOT_DIR}/tools/linux/toolchain/${RK_PROJECT_TOOLCHAIN_CROSS}/bin":$PATH
 
@@ -211,6 +214,11 @@ while [ $# -gt 0 ]; do
 		command_arg="${2:-}"
 		break
 		;;
+	mcu)
+		command_name=build_mcu
+		command_arg="${2:-}"
+		break
+		;;
 	firmware) command_name=build_firmware ;;
 	ota) command_name=build_ota ;;
 	updateimg) command_name=build_updateimg ;;
@@ -237,6 +245,16 @@ done
 
 build_check
 
+# Read-only commands must not create or migrate output directories. Build and
+# clean commands ensure the board-scoped layout and compatibility symlinks.
+case "${command_name:-build_allsave}" in
+usage | build_check | build_info | build_save)
+	;;
+*)
+	prepare_board_output_layout
+	;;
+esac
+
 # Read-only/clean commands must not create output/image files or generated
 # startup scripts via __PREPARE_BOARD_CFG. Build commands also persist the
 # effective board config for direct subsystem make invocations.
@@ -255,5 +273,6 @@ msg_info "Output directory: ${RK_PROJECT_OUTPUT_IMAGE}"
 case "${command_name:-build_allsave}" in
 build_save) build_save "$command_arg" ;;
 build_clean) build_clean "$command_arg" ;;
+build_mcu) build_mcu "$command_arg" ;;
 *) "${command_name:-build_allsave}" ;;
 esac

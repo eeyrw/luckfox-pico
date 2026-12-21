@@ -2,6 +2,9 @@
 
 本目录记录当前 SDK（RV1106 Luckfox Pico Pro Max / SPI NAND / Buildroot）的常用开发流程。
 
+- [目录与架构说明](project-layout.md)（`project/` 目录、脚本、配置、打包入口）
+- [用户态应用说明](applications.md)（`project/app/` 各示例程序与组织现状）
+- [sysdrv 目录说明](sysdrv-layout.md)（U-Boot/内核/rootfs/驱动/工具链构建）
 - [Buildroot defconfig 修改](buildroot-defconfig.md)
 - [Buildroot 体积分析工具](buildroot-size-profile.md)
 - [SDK 编译与打包流程（输入/输出）](build-flow.md)

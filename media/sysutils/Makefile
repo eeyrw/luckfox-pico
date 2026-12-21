@@ -51,7 +51,7 @@ INC_FLAGS := -I$(CURRENT_DIR)/include
 INC_FLAGS += -I$(RK_MEDIA_OUTPUT)/include
 CFLAGS += -g -Wall $(INC_FLAGS) $(PKG_CONF_OPTS) -fPIC -lpthread -lm -ldl
 
-export SYSUTILS_OUT_DIR=$(CURRENT_DIR)/out
+export SYSUTILS_OUT_DIR := $(abspath $(CURRENT_DIR)/$(PKG_BIN))
 export PKG_CONF_OPTS
 export OBJ
 export CC

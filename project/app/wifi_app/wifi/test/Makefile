@@ -1,5 +1,6 @@
 CFLAGS := -Wall -g
 CC := $(RK_APP_CROSS)-gcc
+WIFI_APP_PKG_BIN ?= $(abspath ../../out)
 
 all: rkwifi_server
 
@@ -15,14 +16,15 @@ CFLAGS += -I ../include/ -I ./ -fpic -rdynamic
 #CFLAGS += -D_FORTIFY_SOURCE=2 -O2 -pipe
 #LDFLAGS += -Wl,-z,relro,-z,now -Wl,-z,noexecstack -pie -Wl,-Bsymbolic -rdynamic -Wl,--no-undefined -fpic
 ifeq ($(RK_ENABLE_FASTBOOT),y)
-LDFLAGS += -lpthread -lrkwifibt -L ../../out/lib/ -L ../
+LDFLAGS += -lpthread -lrkwifibt -L $(WIFI_APP_PKG_BIN)/lib/
 else
-LDFLAGS += -lpthread -lrkwifibt -lwpa_client -L ../../out/lib/ -L ../
+LDFLAGS += -lpthread -lrkwifibt -lwpa_client -L $(WIFI_APP_PKG_BIN)/lib/
 endif
 
 rkwifi_server: $(OBJS)
 	$(info "$(PWD)")
-	$(CC) -o rkwifi_server $(OBJS) $(LDFLAGS)
+	@mkdir -p $(WIFI_APP_PKG_BIN)/bin
+	$(CC) -o $(WIFI_APP_PKG_BIN)/bin/rkwifi_server $(OBJS) $(LDFLAGS)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@

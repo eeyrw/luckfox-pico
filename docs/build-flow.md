@@ -9,6 +9,19 @@
 
 同时描述各阶段的入口命令、输入文件、输出文件以及中间目录。
 
+> **输出路径约定**：从当前板级隔离改造开始，所有产物的真实位置都在
+> `output/boards/<board-id>/` 下：
+>
+> - `output/boards/<board-id>/out/`：中间输出、打包输入、stage stamp
+> - `output/boards/<board-id>/image/`：最终固件
+> - `output/boards/<board-id>/config/board.mk`：自动生成的板级配置
+> - `output/boards/<board-id>/work/`：sysdrv、内核、驱动、media/app 包级中间目录
+> - `output/boards/<board-id>/buildroot/`：该板独立解压/编译的 Buildroot
+>
+> 根目录 `output/out`、`output/image`、`output/config` 仍保留为兼容符号链接，指向最近一次
+> 实际构建的板；下文为简洁仍用 `output/out/...`、`output/image/...` 表示最终兼容路径。
+> 其中 `<board-id>` 为 BoardConfig 去掉 `BoardConfig-` 前缀和 `.mk` 后缀后的名称。
+
 ## 1. 总入口与配置流
 
 ### 1.1 命令入口
@@ -48,7 +61,7 @@
    - 输出路径：`RK_PROJECT_OUTPUT`、`RK_PROJECT_OUTPUT_IMAGE`、`RK_PROJECT_PATH_*` 等
    - 分区派生信息：`RK_PARTITION_ARGS`、`RK_KERNEL_CMDLINE_FRAGMENT`、`RK_PROJECT_ROOTFS_TYPE`、`SYS_BOOTARGS`、`ENV_SIZE` 等
 4. 构建命令执行 `__PREPARE_BOARD_CFG` 并生成：
-   - `output/config/board.mk`
+   - `output/boards/<board-id>/config/board.mk`（兼容路径 `output/config/board.mk`）
    - `output/image/.env.txt`
    - `output/out/S20linkmount`
    - `output/out/S21appinit`
@@ -69,7 +82,7 @@
 
 加载行为：
 
-- 优先读取 `output/config/board.mk`（变量采用 `?=` + `export`，当前 `build.sh` 环境优先）。
+- 优先读取 `output/config/board.mk`（即当前板 `output/boards/<board-id>/config/board.mk` 的兼容符号链接；变量采用 `?=` + `export`，当前 `build.sh` 环境优先）。
 - 若 `board.mk` 不存在且未提供 `RK_CHIP`，直接报错，不再静默回退到
   `sysdrv/cfg/cfg.mk` 的 evb/emmc 默认配置。
 - 自动将 SDK 工具链目录加入子进程 `PATH`，直接 `make` 也能找到交叉编译器。
@@ -148,7 +161,7 @@
 
 **输出**
 
-- `sysdrv/out/bin/pc/`：
+- `<RK_WORK_DIR>/sysdrv/bin/pc/`（`SYSDRV_OUT_DIR`）：
   - `mkimage`、`mkenvimage`、`resource_tool`
   - `genromfs`、`mksquashfs`、`unsquashfs`、`mkfs.erofs`、`mkfs.cramfs`、`mkfs.ubifs`、`ubinize`
   - `mkfs_*.sh`（`mkfs_ext4.sh`、`mkfs_ubi.sh`、`mkfs_squashfs.sh`、`mkfs_jffs2.sh`、`mkfs_romfs.sh`、`mkfs_erofs.sh`、`mkfs_initramfs.sh`）
@@ -179,11 +192,11 @@
 **输出**
 
 - `sysdrv/source/uboot/u-boot/` 下生成 U-Boot 构建产物
-- `sysdrv/out/image_<libc>_<chip>/`：
+- `<RK_WORK_DIR>/sysdrv/image_<libc>_<chip>/`：
   - `uboot.img`
   - `idblock.img`
   - `download.bin`
-- `sysdrv/out/bin/board_<libc>_<chip>/uboot.debug.tar.bz2`
+- `<RK_WORK_DIR>/sysdrv/bin/board_<libc>_<chip>/uboot.debug.tar.bz2`
 - 复制到：
   - `output/image/uboot.img`
   - `output/image/idblock.img`
@@ -201,7 +214,7 @@
 make -C sysdrv kernel
 ```
 
-> 直接 make 依赖 `output/config/board.mk`；若缺失会报错。
+> 直接 make 依赖 `output/config/board.mk`（当前板兼容路径）；若缺失且未设置 `RK_CHIP` 会报错。
 
 **输入**
 
@@ -212,8 +225,8 @@ make -C sysdrv kernel
 - `sysdrv/source/kernel/boot.its`
 - `sysdrv/tools/pc/uboot_tools/mkimage`（显式 `MKIMAGE=` 传入）
 - `RK_KERNEL_CMDLINE_FRAGMENT`（当前含分区/bootargs 参数）
-- 内核 out 目录：`sysdrv/source/objs_kernel/`
-  - recovery 构建时使用 `sysdrv/source/objs_kernel_recovery/`
+- 内核 out 目录：`<RK_WORK_DIR>/objs_kernel/`（`SYSDRV_KERNEL_OBJS_OUTPUT_DIR`）
+  - recovery 构建时使用 `<RK_WORK_DIR>/objs_kernel_recovery/`
 - 外部驱动源码（仅 fastboot/`SYSDRV_DRIVER_MODULE=y` 时参与）：
   - `sysdrv/drv_ko/rockit/`
   - `sysdrv/drv_ko/kmpp/`
@@ -221,7 +234,7 @@ make -C sysdrv kernel
 **流程**
 
 1. `make mrproper`、`distclean`（源码树清理，当前历史行为保留）
-2. 在 `O=sysdrv/source/objs_kernel` 下配置 defconfig/fragment
+2. 在 `O=<RK_WORK_DIR>/objs_kernel` 下配置 defconfig/fragment
 3. 构建 `rv1106g-luckfox-pico-pro-max.img`
    - 编译 `dtb`、`zImage`、`Image.gz`、`Image`
    - `scripts/mkimg` 生成 `resource.img`
@@ -230,7 +243,7 @@ make -C sysdrv kernel
 
 **输出**
 
-- `sysdrv/source/objs_kernel/` 中：
+- `<RK_WORK_DIR>/objs_kernel/` 中：
   - `.config`
   - `vmlinux`
   - `arch/arm/boot/Image`
@@ -239,8 +252,8 @@ make -C sysdrv kernel
   - `arch/arm/boot/dts/rv1106g-luckfox-pico-pro-max.dtb`
   - `resource.img`
   - `boot.img`
-- `sysdrv/out/image_<libc>_<chip>/boot.img`
-- `sysdrv/out/bin/board_<libc>_<chip>/`：
+- `<RK_WORK_DIR>/sysdrv/image_<libc>_<chip>/boot.img`
+- `<RK_WORK_DIR>/sysdrv/bin/board_<libc>_<chip>/`：
   - `Image`、`Image.gz`、`zImage`
   - `rv1106g-luckfox-pico-pro-max.dtb`
   - `resource.img`
@@ -265,8 +278,8 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 #### 3.4.1 rootfs_prepare
 
-- 输入：无（Buildroot 模式下只清理并创建 `sysdrv/out/rootfs_<libc>_<chip>/`）
-- 输出：空的 `sysdrv/out/rootfs_<libc>_<chip>/`
+- 输入：无（Buildroot 模式下只清理并创建 `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`）
+- 输出：空的 `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
 - legacy busybox/custom 模式才会额外解压 legacy rootfs/toolchain runtime
 
 #### 3.4.2 Buildroot
@@ -274,7 +287,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 **输入**
 
 - `sysdrv/tools/board/buildroot/buildroot-2025.02.21.tar.gz`
-  解压到 `sysdrv/source/buildroot/buildroot-2025.02.21/`
+  解压到 `output/boards/<board-id>/buildroot/buildroot-2025.02.21/`（`BUILDROOT_DIR`）
 - `BR2_EXTERNAL=sysdrv/tools/board/buildroot/external/`：
   - `configs/luckfox_pico_defconfig`（由 `RK_BUILDROOT_DEFCONFIG` 选择）
   - `board/luckfox/busybox.config`
@@ -289,11 +302,11 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 **输出**
 
-- `sysdrv/source/buildroot/buildroot-2025.02.21/output/target/`
-- `sysdrv/source/buildroot/buildroot-2025.02.21/output/build/`
-- `sysdrv/source/buildroot/buildroot-2025.02.21/output/images/rootfs.tar`
+- `<BUILDROOT_DIR>/buildroot-2025.02.21/output/target/`
+- `<BUILDROOT_DIR>/buildroot-2025.02.21/output/build/`
+- `<BUILDROOT_DIR>/buildroot-2025.02.21/output/images/rootfs.tar`
 - 之后 `sysdrv/Makefile` 将 `rootfs.tar` 解压到
-  `sysdrv/out/rootfs_<libc>_<chip>/`
+  `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
 
 #### 3.4.3 boardtools
 
@@ -305,13 +318,13 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 **输出**
 
-- 安装到 `sysdrv/out/rootfs_<libc>_<chip>/`（例如 `/rockchip_test`、`/lib/udev`、mtd 工具等）
+- 安装到 `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`（例如 `/rockchip_test`、`/lib/udev`、mtd 工具等）
 
 #### 3.4.4 drv（内核模块）
 
 **输入**
 
-- 内核源码与 out 目录 `sysdrv/source/objs_kernel/`、内核 `.config`
+- 内核源码与 out 目录 `<RK_WORK_DIR>/objs_kernel/`、内核 `.config`
 - `sysdrv/drv_ko/`：
   - `rockit/`、`kmpp/`
   - `wifi/`（`atbm`、`atbm6441`、`aic8800*`、`rtl*`、`ssv*`、`hichannel`、`bcmdhd*` 等，按 `RK_ENABLE_WIFI_CHIP` 或默认分支构建）
@@ -320,24 +333,24 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 **输出**
 
-- `sysdrv/source/objs_kernel/drivers/` 下内核模块编译产物
+- `<RK_WORK_DIR>/objs_kernel/drivers/` 下内核模块编译产物
 - `sysdrv/drv_ko/out/`：
   - 各 `*.ko` 模块
   - `insmod_ko.sh`
   - `insmod_wifi.sh`
   - Wi-Fi 固件目录（如 `aic_fw`、`aic8800dc_fw`）
-- 复制到 `sysdrv/out/kernel_drv_ko/`
+- 复制到 `<RK_WORK_DIR>/sysdrv/kernel_drv_ko/`
 - 复制到 `output/out/sysdrv_out/kernel_drv_ko/`
 
 #### 3.4.5 rootfs tar 与展开
 
 **输入**
 
-- `sysdrv/out/rootfs_<libc>_<chip>/`
+- `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
 
 **输出**
 
-- `sysdrv/out/rootfs_<libc>_<chip>.tar`
+- `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>.tar`
 - `output/out/sysdrv_out/rootfs_<libc>_<chip>.tar`
 - `build_rootfs` 在 `build.sh` 中再展开到：
   - `output/out/rootfs_<libc>_<chip>/`（后续固件打包使用的根目录）
@@ -381,7 +394,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 **输入**
 
-- `media/cfg/cfg.mk`（媒体包开关的当前默认来源）
+- `media/cfg/cfg.mk`（媒体包开关的 `?=` 默认来源，可被 BoardConfig 的 `CONFIG_*` 覆盖）
 - `RK_CHIP` / `RK_TOOLCHAIN_CROSS`（来自 `output/config/board.mk`）
 - `media/<component>/` 源码：
   - `alsa-lib`、`avs`、`common_algorithm`、`isp`、`iva`、`ive`、`libdrm`、`libv4l`、`luckfox`、`mpp`、`rga`、`rkpostisp`、`rockit`、`security`、`sysutils`、`samples`
@@ -390,8 +403,8 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 **输出**
 
-- 中间产物：`media/<component>/out/`、`media/<component>/build/`、`media/samples/.../out/`
-- 汇总目录 `media/out/`
+- 中间产物（板级隔离）：`<RK_WORK_DIR>/media_pkg/<pkg>/`、`<RK_WORK_DIR>/media_build/<pkg>/`（`PKG_BIN`/`PKG_BUILD`）
+- 汇总目录：`<RK_WORK_DIR>/media/`（`RK_MEDIA_OUTPUT`）
 - 复制到 `output/out/media_out/`：
   - `bin/`、`lib/`、`include/`
   - `share/`、`avs_calib/`、`avs_lut/`
@@ -414,7 +427,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 - `project/make_meta/include/*.h`（由 `build_meta --export` 导出）
 - `output/out/media_out/{include,lib}`（媒体头文件和库）
 - 交叉工具链
-- 宿主机编译产物（CMake 构建目录位于 `project/app/<pkg>/build` 等）
+- 宿主机编译产物（包级输出/构建目录位于 `<RK_WORK_DIR>/app_pkg/<pkg>/` 与 `<RK_WORK_DIR>/app_build/<pkg>/`）
 
 **流程与输出**
 
@@ -425,7 +438,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
    - 输入：`project/make_meta/include/*.h`
    - 输出：`output/out/media_out/include/*.h`
 3. 构建应用：
-   - 中间产物：`project/app/<pkg>/out`、`project/app/out`
+   - 中间产物：`<RK_WORK_DIR>/app_pkg/<pkg>`、`<RK_WORK_DIR>/app_build/<pkg>`、`<RK_WORK_DIR>/app/default`
    - 最终输出：`output/out/app_out/`
      - `bin/`、`lib/`、`include/`、`share/`
      - `root/`（会合并进 rootfs，如 `/etc/wpa_supplicant.conf` 来自 `output/out/wifi/wpa_supplicant.conf`）
@@ -461,7 +474,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 **前置检查**
 
 - `build_firmware` 检查 stage stamp：`rootfs`、`media`、`app`（当 `RK_APP_TYPE` 非空）
-- stamp 内容为 `output/config/board.mk` 的 MD5；缺失或板级配置变化只打印 warning，提示先执行对应构建命令
+- stamp 内容为当前板 `output/boards/<board-id>/config/board.mk` 的 MD5（兼容路径 `output/config/board.mk`）；缺失或板级配置变化只打印 warning，提示先执行对应构建命令
 
 #### 3.9.1 env.img
 
@@ -556,64 +569,79 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 ## 4. 最终输出目录
 
-以当前配置为例：
+以当前配置为例（`<board-id>` 为当前板级配置 ID）：
 
 ```text
 output/
-├─ config/
-│  └─ board.mk                    # 自动生成的板级 Make 配置
-├─ image/                         # 最终固件输出
-│  ├─ update.img                  # 完整升级固件
-│  ├─ boot.img                    # 内核 FIT 镜像
-│  ├─ rootfs.img                  # rootfs 分区镜像
-│  ├─ oem.img                     # oem 分区镜像
-│  ├─ userdata.img                # userdata 分区镜像
-│  ├─ uboot.img
-│  ├─ idblock.img
-│  ├─ download.bin
-│  ├─ env.img
-│  ├─ package-file
-│  ├─ tftp_update.txt
-│  └─ sd_update.txt
-└─ out/
-   ├─ stamps/                     # 各构建阶段 stamp（board.mk MD5）
-   ├─ sysdrv_out/
-   │  ├─ pc/                      # 宿主机工具
-   │  ├─ board_<libc>_<chip>/     # Image/vmlinux/dtb/uboot debug
-   │  ├─ kernel_drv_ko/           # ko、firmware、insmod 脚本
-   │  └─ rootfs_<libc>_<chip>.tar
-   ├─ rootfs_<libc>_<chip>/       # 固件打包用 rootfs 目录
-   ├─ media_out/                  # 媒体库/头文件/IQ 文件/用户数据
-   ├─ app_out/                    # 应用库/可执行文件/root 文件
-   ├─ oem/                        # oem 分区内容
-   ├─ userdata/                   # userdata 分区内容
-   ├─ wifi/wpa_supplicant.conf    # 生成 Wi-Fi 配置
-   └─ ramdisk/                    # recovery/极简 rootfs
+├─ boards/
+│  └─ <board-id>/
+│     ├─ config/
+│     │  └─ board.mk              # 自动生成的板级 Make 配置
+│     ├─ image/                   # 最终固件输出
+│     │  ├─ update.img            # 完整升级固件
+│     │  ├─ boot.img              # 内核 FIT 镜像
+│     │  ├─ rootfs.img            # rootfs 分区镜像
+│     │  ├─ oem.img               # oem 分区镜像
+│     │  ├─ userdata.img          # userdata 分区镜像
+│     │  ├─ uboot.img / idblock.img / download.bin / env.img
+│     │  ├─ package-file / tftp_update.txt / sd_update.txt
+│     │  └─ ...
+│     ├─ out/
+│     │  ├─ stamps/               # 各阶段 stamp（board.mk MD5）
+│     │  ├─ sysdrv_out/           # pc 工具、board bin、kernel_drv_ko、rootfs tar
+│     │  ├─ rootfs_<libc>_<chip>/ # 固件打包用 rootfs 目录
+│     │  ├─ media_out/            # 媒体库/头文件/IQ 文件/用户数据
+│     │  ├─ app_out/              # 应用库/可执行文件/root 文件
+│     │  ├─ oem/ userdata/        # oem/userdata 分区内容
+│     │  ├─ wifi/wpa_supplicant.conf
+│     │  └─ ramdisk/              # recovery/极简 rootfs
+│     ├─ buildroot/
+│     │  └─ buildroot-2025.02.21/ # 该板的 Buildroot 源码与编译树
+│     └─ work/
+│        ├─ sysdrv/               # SYSDRV_OUT_DIR（pc/bin/image/kernel_drv_ko/rootfs）
+│        ├─ objs_kernel/          # 内核 O= 目录
+│        ├─ objs_kernel_recovery/ # recovery 内核 O= 目录（如启用）
+│        ├─ media/ media_pkg/ media_build/
+│        └─ app/ app_pkg/ app_build/
+├─ out -> boards/<当前板>/out      # 兼容符号链接（最近一次实际构建）
+├─ image -> boards/<当前板>/image  # 兼容符号链接
+├─ config -> boards/<当前板>/config
+└─ current -> boards/<当前板>      # 当前板输出目录快捷入口
 ```
+
+> 旧版扁平输出（未升级前的 `output/out`、`output/image`、`sysdrv/out`、
+> `sysdrv/source/objs_kernel`、`media/out`、`project/app/out` 等）会在首次构建时迁移到
+> 旧 `.BoardConfig.mk` 对应的板目录；旧 Buildroot 树因内部嵌入原路径，迁移时会保留
+> `sysdrv/source/buildroot/buildroot-*` 兼容符号链接，新板会直接解压到板级 `buildroot/`。
 
 ## 5. 中间目录与源码树副作用
 
 | 目录/文件 | 说明 |
 | --- | --- |
-| `sysdrv/source/kernel/` | 内核源码；构建会执行 `mrproper`/`distclean`，fastboot 下还可能修改 `drivers/` |
-| `sysdrv/source/objs_kernel/` | 内核 out-of-tree 构建目录（recovery 使用 `objs_kernel_recovery`） |
-| `sysdrv/source/buildroot/buildroot-2025.02.21/` | 解压的 Buildroot 源码和构建目录，`output/` 在其内部 |
-| `sysdrv/out/` | sysdrv 阶段中间输出，随后部分复制到 `output/out` / `output/image` |
-| `media/out/`、`media/<pkg>/out` | 媒体构建中间产物，汇总到 `output/out/media_out` |
-| `project/app/out/`、`project/app/<pkg>/out` | 应用构建中间产物，汇总到 `output/out/app_out` |
-| `project/app/wifi_app/` | 不再写入 `wpa_supplicant.conf`（已迁到 `output/out/wifi/`） |
+| `output/boards/<board>/work/sysdrv/` | sysdrv 阶段中间输出（`SYSDRV_OUT_DIR`），随后部分复制到 `out/sysdrv_out` / `image` |
+| `output/boards/<board>/work/objs_kernel/` | 内核 out-of-tree 构建目录（recovery 为 `objs_kernel_recovery`） |
+| `output/boards/<board>/buildroot/buildroot-2025.02.21/` | 解压的 Buildroot 源码和构建目录，`output/` 在其内部 |
+| `output/boards/<board>/work/media_pkg/`、`media_build/` | 媒体组件独立输出与 CMake 构建目录；汇总到 `work/media` |
+| `output/boards/<board>/work/app_pkg/`、`app_build/` | 应用组件独立输出与 CMake 构建目录；汇总到 `work/app` |
+| `output/boards/<board>/out/wifi/` | 生成的 `wpa_supplicant.conf`（不再写源码树） |
+| `sysdrv/source/kernel/` | 内核源码；当前构建仍会执行部分 `mrproper`/`distclean`，fastboot 下还可能修改 `drivers/`（待后续收敛） |
+| `sysdrv/drv_ko/` | 驱动源码与 `out/` 中间 staging；当前仍位于源码目录，后续可继续隔离 |
+| `sysdrv/source/buildroot/buildroot-*` | 仅在迁移旧 Buildroot 树时作为兼容符号链接存在；新板不使用 |
+| `media/`、`project/app/` 下旧 `<pkg>/out`、`build` | 升级前遗留的忽略目录，新构建不再使用，可安全清理 |
 
-> 当前仍保留的整理项见 `docs/backlog.md`，例如媒体配置解耦、统一依赖图、板级输出隔离、fastboot 驱动源码树符号链接等。
+> 当前仍保留的整理项见 `docs/backlog.md`，例如统一依赖图、fastboot 驱动源码树符号链接、
+> 部分包内源码树临时产物、预编译资源与工具链边界等。
 
 ## 6. Stage stamp 机制
 
 - 每个成功的构建阶段由 `finish_build` 写入：
   ```text
-  output/out/stamps/<stage>.stamp
+  output/boards/<board-id>/out/stamps/<stage>.stamp
+  # 兼容路径：output/out/stamps/<stage>.stamp
   ```
 - `stage` 包括：
   `uboot`、`kernel`、`rootfs`、`sysdrv`、`recovery`、`media`、`app`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
-- stamp 内容为当前 `output/config/board.mk` 的 MD5
+- stamp 内容为当前板 `output/boards/<board-id>/config/board.mk` 的 MD5（兼容路径为 `output/config/board.mk`）
 - `build_firmware` 在打包前检查：
   - `rootfs`
   - `media`

@@ -252,9 +252,17 @@
     符号链接的情况下临时选择板级配置。
   - `info`、`check`、`tool`、`clean`、`save` 等命令不再调用
     `__PREPARE_BOARD_CFG` 写 `.env.txt`/启动脚本；`info` 前后输出文件不变。
-  - Wi-Fi 配置改写到 `output/out/wifi/wpa_supplicant.conf`，不再污染
-    `project/app/wifi_app/` 源码目录。
+    `info`/`check` 也不触发板级输出目录迁移。
+  - 输出目录按板隔离到 `output/boards/<board-id>/{out,image,config,buildroot,work}`，
+    `output/{out,image,config}` 为兼容符号链接；旧扁平目录首次构建迁移到旧板目录。
+    sysdrv 输出（`SYSDRV_OUT_DIR`）、内核 `O=`、`BUILDROOT_DIR`、media/app 汇总与
+    包级 `PKG_BIN`/`PKG_BUILD` 均按板存放，避免切换板后复用旧产物。
+  - Wi-Fi 配置改写到 `output/boards/<board-id>/out/wifi/wpa_supplicant.conf`，
+    不再污染 `project/app/wifi_app/` 源码目录；wifi 子构建产物也写入板级工作区。
   - Buildroot 构建不再调用测速脚本动态 `sed -i` 修改 `.config`，镜像源固定
-    由 BR2_EXTERNAL defconfig 决定。
-- 仍待整理（见 `docs/backlog.md`）：媒体配置与板级配置分离、build.sh 与
-  Makefile 重复依赖图、板级隔离输出目录、fastboot 驱动源码树符号链接/修改。
+    由 BR2_EXTERNAL defconfig 决定。旧 Buildroot 树迁移时保留
+    `sysdrv/source/buildroot/buildroot-*` 兼容符号链接，因为 Buildroot 的
+    `output/host/bin/fakeroot` 等文件内嵌了原 TOPDIR；新板直接使用板级
+    `buildroot/`，不依赖该链接。
+- 仍待整理（见 `docs/backlog.md`）：build.sh 与 Makefile 重复依赖图、
+  fastboot 驱动源码树符号链接/修改、部分包内源码树临时产物。

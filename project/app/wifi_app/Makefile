@@ -26,9 +26,11 @@ else
 PKG_OS_COMPILE_FLAG_OPENSSL := linux-aarch64
 endif
 
-PKG_BIN := out
-PKG_BIN_INSTALL_DIR := install_out
+PKG_BIN ?= out
+PKG_BIN_INSTALL_DIR ?= $(shell realpath -m --relative-to=$(CURRENT_DIR) "$(RK_APP_OUTPUT)/pkg/wifi_app_install")
 PKG_BIN_INSTALL := $(PKG_BIN_INSTALL_DIR)/root
+WIFI_APP_PKG_BIN := $(abspath $(CURRENT_DIR)/$(PKG_BIN))
+export WIFI_APP_PKG_BIN
 
 PKG_CONF_OPTS += $(RK_APP_OPTS) -Os \
 				 -I $(CURRENT_DIR)/$(PKG_BIN)/include/libnl3 \
@@ -57,7 +59,6 @@ build-wifi: libnl
 	@test -f $(CURRENT_DIR)/$(PKG_BIN)/bin/wpa_supplicant_rtk || (\
 	rm -rf $(CURRENT_DIR)/$(PKG_NAME_WPA_RTK_TOOLS); \
 	tar -xf $(PKG_TARBALL_WPA_RTK_TOOLS); \
-	mkdir -p $(CURRENT_DIR)/$(PKG_NAME_WPA_RTK_TOOLS)/$(PKG_BIN); \
 	mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/bin; \
 	pushd $(CURRENT_DIR)/$(PKG_NAME_WPA_RTK_TOOLS)/; \
 		CC="$(RK_APP_CROSS)-gcc" GCC="$(RK_APP_CROSS)-gcc" CXX="$(RK_APP_CROSS)-g++" CPP="$(RK_APP_CROSS)-cpp" \
@@ -75,7 +76,6 @@ build-wifi: libnl
 		cp -f $(CURRENT_DIR)/$(PKG_NAME_WPA_RTK_TOOLS)/wpa_supplicant/wpa_supplicant $(CURRENT_DIR)/$(PKG_BIN)/bin/wpa_supplicant_rtk ; \
 	popd; )
 	@test -f $(CURRENT_DIR)/$(PKG_BIN)/bin/wpa_supplicant || (\
-	mkdir -p $(CURRENT_DIR)/$(PKG_NAME_WPA_TOOLS)/$(PKG_BIN); \
 	pushd $(CURRENT_DIR)/$(PKG_NAME_WPA_TOOLS)/; \
 		CC="$(RK_APP_CROSS)-gcc" GCC="$(RK_APP_CROSS)-gcc" CXX="$(RK_APP_CROSS)-g++" CPP="$(RK_APP_CROSS)-cpp" \
 		CFLAGS="$(PKG_CONF_OPTS)" CPPFLAGS="$(PKG_CONF_OPTS)" \
@@ -86,7 +86,6 @@ build-wifi: libnl
 		cp -f $(CURRENT_DIR)/$(PKG_NAME_WPA_TOOLS)/wpa_supplicant/libwpa_client.so $(CURRENT_DIR)/$(PKG_BIN)/lib/ ; \
 	popd; )
 	@test -f $(CURRENT_DIR)/$(PKG_BIN)/bin/hostapd || (\
-	mkdir -p $(CURRENT_DIR)/$(PKG_NAME_HOSTAPD_TOOLS)/$(PKG_BIN); \
 	pushd $(CURRENT_DIR)/$(PKG_NAME_HOSTAPD_TOOLS)/; \
 		CC="$(RK_APP_CROSS)-gcc" GCC="$(RK_APP_CROSS)-gcc" CXX="$(RK_APP_CROSS)-g++" CPP="$(RK_APP_CROSS)-cpp" \
 		CFLAGS="$(PKG_CONF_OPTS)" CPPFLAGS="$(PKG_CONF_OPTS)" \
@@ -108,8 +107,8 @@ build-wifi: libnl
 	$(RK_APP_CROSS)-strip -s $(CURRENT_DIR)/$(PKG_BIN)/bin/wpa_supplicant_nl80211_rtk ;
 	$(RK_APP_CROSS)-strip -s $(CURRENT_DIR)/$(PKG_BIN)/bin/wpa_cli_rtk ;
 
-	$(RK_APP_CROSS)-strip -s $(CURRENT_DIR)/wifi/test/rkwifi_server ;
-	@chmod +x $(CURRENT_DIR)/wifi/test/rkwifi_server ;
+	$(RK_APP_CROSS)-strip -s $(WIFI_APP_PKG_BIN)/bin/rkwifi_server ;
+	@chmod +x $(WIFI_APP_PKG_BIN)/bin/rkwifi_server ;
 	@mkdir -p $(CURRENT_DIR)/$(PKG_BIN_INSTALL) \
 		$(CURRENT_DIR)/$(PKG_BIN_INSTALL)/etc \
 		$(CURRENT_DIR)/$(PKG_BIN_INSTALL)/usr/bin \
@@ -126,9 +125,9 @@ else
 	@test -f "$(RK_PROJECT_WIFI_CONFIG)" || { echo "Missing generated Wi-Fi config: $(RK_PROJECT_WIFI_CONFIG); run ./build.sh app"; exit 1; }
 	@cp -fa "$(RK_PROJECT_WIFI_CONFIG)" $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/etc/wpa_supplicant.conf;
 endif
-	@cp -fa $(CURRENT_DIR)/wifi/test/rkwifi_server $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/usr/bin;
+	@cp -fa $(WIFI_APP_PKG_BIN)/bin/rkwifi_server $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/usr/bin;
 	@cp -fa $(CURRENT_DIR)/bin/wifi_start.sh $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/usr/bin;
-	@cp -fa $(CURRENT_DIR)/wifi/librkwifibt.so $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/usr/lib;
+	@cp -fa $(WIFI_APP_PKG_BIN)/lib/librkwifibt.so $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/usr/lib;
 	@cp -fa $(CURRENT_DIR)/$(PKG_BIN)/lib/libwpa_client.so $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/usr/lib;
 
 ifneq ($(findstring $(RK_ENABLE_WIFI_CHIP),"AP6XXX"),)
@@ -169,10 +168,9 @@ distclean:
 	@make -j$(RK_APP_JOBS) -C $(CURRENT_DIR)/$(PKG_NAME_WPA_TOOLS)/wpa_supplicant/ clean;
 	@make -C $(CURRENT_DIR)/wifi/ clean;
 	@rm -fr $(CURRENT_DIR)/$(PKG_NAME_LIBNL)/;
-	@rm -rf $(PKG_NAME_WPA_RTK_TOOLS);
+	@rm -rf $(CURRENT_DIR)/$(PKG_NAME_WPA_RTK_TOOLS) $(CURRENT_DIR)/$(PKG_NAME_WPA_TOOLS) $(CURRENT_DIR)/$(PKG_NAME_HOSTAPD_TOOLS);
 	@rm -rf $(PKG_BIN);
 	@rm -rf $(PKG_BIN_INSTALL_DIR);
-	@rm -rf $(PKG_NAME_WPA_TOOLS)/$(PKG_BIN);
 
 info:
 ifneq ($(RK_ENABLE_WIFI),)

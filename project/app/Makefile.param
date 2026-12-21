@@ -52,8 +52,14 @@ RK_APP_TOOLS_MKFS_EXT4 := mkfs_ext4.sh
 RK_APP_TOOLS_MKFS_UBIFS := mkfs_ubi.sh
 RK_APP_TOOLS_MKFS_JFFS2 := mkfs_jffs2.sh
 
-RK_APP_OUTPUT := $(RK_APP_TOP_DIR)/out
+RK_APP_OUTPUT ?= $(RK_APP_TOP_DIR)/out
 RK_APP_COMPONENT := $(RK_APP_TOP_DIR)/component
+
+# Board-scoped per-package output/build directories (same rationale as media).
+ifneq ($(strip $(RK_WORK_DIR)),)
+PKG_BIN := $(shell realpath -m --relative-to=$(CURDIR) "$(RK_WORK_DIR)/app_pkg/$(notdir $(CURDIR))")
+PKG_BUILD := $(shell realpath -m --relative-to=$(CURDIR) "$(RK_WORK_DIR)/app_build/$(notdir $(CURDIR))")
+endif
 
 RK_APP_OPTS := -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64
 

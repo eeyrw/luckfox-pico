@@ -1,5 +1,6 @@
 CFLAGS := -Wall -g
 CC := $(RK_APP_CROSS)-gcc
+WIFI_APP_PKG_BIN ?= $(abspath ../out)
 
 all: librkwifibt rkwifi_server
 
@@ -52,7 +53,7 @@ CFLAGS += -I utility/
 	test/softap/softap.o
 
 ARCH=arm
-CFLAGS += -lpthread -L ../out/lib/ -I include/ -I ./
+CFLAGS += -lpthread -L $(WIFI_APP_PKG_BIN)/lib/ -I include/ -I ./
 #CFLAGS += -funsigned-char -freg-struct-return -fno-strict-aliasing -Wtrampolines -Wformat=2 -Wshadow -Wall -fpic -fpie -fno-common -Wfloat-equal -Wextra -fvisibility=hidden
 CFLAGS += -funsigned-char -freg-struct-return -fno-strict-aliasing -Wtrampolines -Wformat=2 -Wshadow -Wall -fpic -fno-common -Wfloat-equal -Wextra
 CFLAGS += -D_FORTIFY_SOURCE=2 -O2 -pipe
@@ -64,7 +65,8 @@ CFLAGS += -D_FORTIFY_SOURCE=2 -O2 -pipe
 #CFLAGS += -lpthread -lasound -L lib64/ -lrkwifibt -I include/
 
 librkwifibt: $(OBJS)
-	$(CC) -o librkwifibt.so $(OBJS) $(CFLAGS) -shared
+	@mkdir -p $(WIFI_APP_PKG_BIN)/lib
+	$(CC) -o $(WIFI_APP_PKG_BIN)/lib/librkwifibt.so $(OBJS) $(CFLAGS) -shared
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@

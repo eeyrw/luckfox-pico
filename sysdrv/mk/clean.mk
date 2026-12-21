@@ -2,7 +2,7 @@
 #	clean out
 ##########################################################################################
 out_clean:
-	@rm $(SYSDRV_DIR)/out -rf
+	@rm -rf $(SYSDRV_OUT_DIR)
 
 # printvars prints all the variables currently defined in our
 # Makefiles. Alternatively, if a non-empty VARS variable is passed,

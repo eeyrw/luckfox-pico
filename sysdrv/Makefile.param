@@ -35,7 +35,7 @@ $(info ************************************************************************)
 $(error *ERROR*)
 endif
 
-PATH:=$(CURRENT_DIR)/tools/pc/uboot_tools:$(CURRENT_DIR)/out/bin/pc:$(PATH)
+PATH:=$(CURRENT_DIR)/tools/pc/uboot_tools:$(SYSDRV_OUT_DIR)/bin/pc:$(PATH)
 PATH:=$(CURRENT_DIR)/tools/pc/toolkits:$(PATH)
 
 ################################################################################
@@ -73,11 +73,14 @@ ARCH := arm64
 SYSDRV_CROSS_CFLAGS += -mtune=cortex-a76.cortex-a55
 endif
 
+SYSDRV_KERNEL_OBJS_BASE ?= $(CURRENT_DIR)/source
 ifeq ($(SYSDRV_BUILD_RECOVERY),y)
-export SYSDRV_KERNEL_OBJS_OUTPUT_DIR := $(CURRENT_DIR)/source/objs_kernel_recovery
-export SYSDRV_KERNEL_UPDATE_DTB := n
+SYSDRV_KERNEL_OBJS_OUTPUT_DIR ?= $(SYSDRV_KERNEL_OBJS_BASE)/objs_kernel_recovery
+SYSDRV_KERNEL_UPDATE_DTB := n
+else
+SYSDRV_KERNEL_OBJS_OUTPUT_DIR ?= $(SYSDRV_KERNEL_OBJS_BASE)/objs_kernel
 endif
-export SYSDRV_KERNEL_OBJS_OUTPUT_DIR ?= $(CURRENT_DIR)/source/objs_kernel
+export SYSDRV_KERNEL_OBJS_OUTPUT_DIR
 
 ################################################################################
 ##   Public function and export

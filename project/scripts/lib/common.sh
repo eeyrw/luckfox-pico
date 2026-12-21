@@ -46,8 +46,20 @@ err_handler() {
 }
 
 
+function board_id_from_config_name() {
+	local name="$1"
+	name="${name#BoardConfig-}"
+	name="${name%.mk}"
+	printf '%s' "${name:-default}"
+}
+
+
 function board_config_fingerprint() {
-	local config="$SDK_ROOT_DIR/output/config/board.mk"
+	local config=""
+	if [ -n "${RK_OUTPUT_ROOT:-}" ]; then
+		config="$RK_OUTPUT_ROOT/config/board.mk"
+	fi
+	[ -n "$config" ] || config="$SDK_ROOT_DIR/output/config/board.mk"
 	if [ -f "$config" ]; then
 		md5sum "$config" | awk '{print $1}'
 	else
@@ -107,14 +119,112 @@ function finish_build() {
 }
 
 
+# Compute board-scoped build directories under output/boards/<board-id>
+# without touching the filesystem. Used by read-only commands as well.
+configure_board_output_paths() {
+	local board_id="${RK_BOARD_ID:-}"
+	if [ -z "$board_id" ]; then
+		board_id=$(board_id_from_config_name "${RK_BOARD_CONFIG_NAME:-}")
+	fi
+	[ -n "$board_id" ] || board_id="default"
+
+	export RK_BOARD_ID="$board_id"
+	export RK_OUTPUT_ROOT="${RK_OUTPUT_ROOT:-$SDK_ROOT_DIR/output/boards/$RK_BOARD_ID}"
+	export RK_WORK_DIR="${RK_WORK_DIR:-$RK_OUTPUT_ROOT/work}"
+	export SYSDRV_OUT_DIR="$RK_WORK_DIR/sysdrv"
+	export SYSDRV_KERNEL_OBJS_BASE="$RK_WORK_DIR"
+	export BUILDROOT_DIR="$RK_OUTPUT_ROOT/buildroot"
+	export RK_MEDIA_OUTPUT="$RK_WORK_DIR/media"
+	export RK_APP_OUTPUT="$RK_WORK_DIR/app"
+}
+
+
+# Prepare per-board output directories under output/boards/<board-id> while
+# keeping output/{out,image,config} as stable compatibility symlinks. Legacy
+# flat output directories are migrated to the board recorded by the existing
+# .BoardConfig.mk so an explicit --board build cannot adopt another board's
+# artifacts.
+prepare_board_output_layout() {
+	local name link target legacy backup
+	local legacy_id legacy_root legacy_work legacy_buildroot
+
+	configure_board_output_paths
+
+	legacy_id="${LEGACY_BOARD_ID:-${RK_LEGACY_BOARD_ID:-$RK_BOARD_ID}}"
+	legacy_root="$SDK_ROOT_DIR/output/boards/$legacy_id"
+	legacy_work="$legacy_root/work"
+	legacy_buildroot="$legacy_root/buildroot"
+
+	mkdir -p "$RK_OUTPUT_ROOT" "$RK_WORK_DIR" "$SDK_ROOT_DIR/output/boards"
+
+	for name in out image config; do
+		link="$SDK_ROOT_DIR/output/$name"
+		target="$RK_OUTPUT_ROOT/$name"
+		if [ -e "$link" ] && [ ! -L "$link" ]; then
+			local legacy_target="$legacy_root/$name"
+			if [ ! -e "$legacy_target" ]; then
+				mkdir -p "$(dirname "$legacy_target")"
+				mv "$link" "$legacy_target"
+			else
+				backup="$RK_OUTPUT_ROOT/${name}.legacy.$(date +%s)"
+				msg_warn "Migrating legacy output/$name to $backup"
+				mv "$link" "$backup"
+			fi
+		fi
+		mkdir -p "$target"
+		ln -sfn "boards/$RK_BOARD_ID/$name" "$link"
+	done
+	ln -sfn "boards/$RK_BOARD_ID" "$SDK_ROOT_DIR/output/current"
+
+	# One-time migration of legacy shared build directories into the legacy
+	# board's workspace so existing build artifacts are not lost.
+	if [ -d "$SDK_SYSDRV_DIR/out" ] && [ ! -L "$SDK_SYSDRV_DIR/out" ] &&
+		[ ! -e "$legacy_work/sysdrv" ]; then
+		mkdir -p "$legacy_work"
+		mv "$SDK_SYSDRV_DIR/out" "$legacy_work/sysdrv"
+	fi
+	for legacy in "$SDK_SYSDRV_DIR"/source/objs_kernel*; do
+		[ -d "$legacy" ] || continue
+		name=$(basename "$legacy")
+		[ -e "$legacy_work/$name" ] || {
+			mkdir -p "$legacy_work"
+			mv "$legacy" "$legacy_work/$name"
+		}
+	done
+	for legacy in "$SDK_SYSDRV_DIR"/source/buildroot/buildroot-*; do
+		[ -d "$legacy" ] && [ ! -L "$legacy" ] || continue
+		name=$(basename "$legacy")
+		if [ ! -e "$legacy_buildroot/$name" ]; then
+			mkdir -p "$legacy_buildroot"
+			mv "$legacy" "$legacy_buildroot/$name"
+			# Buildroot embeds its original TOPDIR in generated host tools
+			# (e.g. output/host/bin/fakeroot). Keep the old path resolvable
+			# solely for migrated legacy trees; fresh builds do not use it.
+			mkdir -p "$SDK_SYSDRV_DIR/source/buildroot"
+			ln -sfn "$legacy_buildroot/$name" "$SDK_SYSDRV_DIR/source/buildroot/$name"
+		fi
+	done
+	if [ -d "$SDK_MEDIA_DIR/out" ] && [ ! -L "$SDK_MEDIA_DIR/out" ] &&
+		[ ! -e "$legacy_work/media" ]; then
+		mkdir -p "$legacy_work"
+		mv "$SDK_MEDIA_DIR/out" "$legacy_work/media"
+	fi
+	if [ -d "$SDK_APP_DIR/out" ] && [ ! -L "$SDK_APP_DIR/out" ] &&
+		[ ! -e "$legacy_work/app" ]; then
+		mkdir -p "$legacy_work"
+		mv "$SDK_APP_DIR/out" "$legacy_work/app"
+	fi
+}
+
+
 # Export the effective shell configuration in GNU Make syntax so subsystem
 # Makefiles can be invoked directly without silently falling back to their
 # built-in defaults.
 write_board_config_mk() {
 	local config_dir out_file tmp_file name value escaped
-	config_dir="${SDK_ROOT_DIR}/output/config"
+	config_dir="${RK_OUTPUT_ROOT:-$SDK_ROOT_DIR/output}/config"
 	out_file="${config_dir}/board.mk"
-	tmp_file="${out_file}.tmp"
+	tmp_file="${out_file}.tmp.$$"
 
 	mkdir -p "$config_dir"
 	{
@@ -123,7 +233,7 @@ write_board_config_mk() {
 		echo
 		for name in $(compgen -e | LC_ALL=C sort); do
 			case "$name" in
-			RK_* | LF_* | CONFIG_* | SYSDRV_*) ;;
+			RK_* | LF_* | CONFIG_* | SYSDRV_* | BUILDROOT_DIR) ;;
 			*) continue ;;
 			esac
 			# Never persist Wi-Fi credentials into build output.

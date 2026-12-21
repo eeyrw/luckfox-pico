@@ -43,7 +43,7 @@ libv4l-build: $(pkg-build)
 	@test -f $(CURRENT_DIR)/$(PKG_BIN)/$(PKG_BIN_NEED_INSTALL_ROOT)/usr/lib/libv4l2.so.0.0.0 || (\
 	rm -rf $(PKG_BIN); \
 	tar -xf $(PKG_TARBALL); \
-	mkdir -p $(CURRENT_DIR)/$(PKG_NAME)/$(PKG_BIN); \
+	mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/stage; \
 	mkdir -p $(CURRENT_DIR)/$(PKG_BIN); \
 	pushd $(CURRENT_DIR)/$(PKG_NAME); \
 		cp -af $(CURRENT_DIR)/$(PKG_PATCHES_LIBV4L)/* ./; \
@@ -67,7 +67,7 @@ libv4l-build: $(pkg-build)
 		ALSA_CFLAGS="$(RK_MEDIA_OUTPUT)/include" \
 		CFLAGS="$(RK_MEDIA_CROSS_CFLAGS)" \
 		./configure --host=$(RK_MEDIA_CROSS) --target=$(RK_MEDIA_CROSS) \
-			--prefix=$(CURRENT_DIR)/$(PKG_NAME)/$(PKG_BIN) \
+			--prefix=$(CURRENT_DIR)/$(PKG_BIN)/stage \
 			--disable-gtk-doc --disable-gtk-doc-html --disable-doc --disable-docs \
 			--disable-documentation \
 			--with-xmlto=no --with-fop=no --disable-dependency-tracking \
@@ -86,8 +86,8 @@ libv4l-build: $(pkg-build)
 			--disable-bpf --disable-qv4l2 \
 			--enable-v4l-utils ;\
 		make -j$(RK_JOBS) || exit -1; \
-		make install DESTDIR=$(CURRENT_DIR)/$(PKG_NAME)/$(PKG_BIN) > /dev/null; \
-		cp -fra $(CURRENT_DIR)/$(PKG_NAME)/$(PKG_BIN)/* \
+		make install DESTDIR=$(CURRENT_DIR)/$(PKG_BIN)/stage > /dev/null; \
+		cp -fra $(CURRENT_DIR)/$(PKG_BIN)/stage/* \
 			$(CURRENT_DIR)/$(PKG_BIN); \
 		mv $(CURRENT_DIR)/$(PKG_BIN)/usr/include $(CURRENT_DIR)/$(PKG_BIN); \
 		rm -rf $(CURRENT_DIR)/$(PKG_BIN)/usr/share $(CURRENT_DIR)/$(PKG_BIN)/usr/lib/udev $(CURRENT_DIR)/$(PKG_BIN)/etc; \

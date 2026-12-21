@@ -62,7 +62,14 @@
   - 已实现 stage stamp：各构建阶段在 `finish_build` 写入当前 `board.mk` 的 MD5 到 `output/out/stamps/<stage>.stamp`
   - `build_firmware` 会检查 `rootfs`/`media`/`app` stamp，缺失或板级配置变化时给出明确 warning
   - 尚未彻底消除 shell/Makefile 两套编排逻辑，仍待统一依赖声明
-- [ ] 按板级隔离输出目录（如 `output/<board>/...`），避免切换板子残留 `sysdrv/out`、`objs_kernel`、`media/out`、`app/out`
+- [x] 按板级隔离输出目录（如 `output/<board>/...`），避免切换板子残留 `sysdrv/out`、`objs_kernel`、`media/out`、`app/out`
+  - 真实输出位于 `output/boards/<board-id>/{out,image,config,buildroot,work}`
+  - `output/{out,image,config}` 保留兼容符号链接；旧扁平输出首次构建时迁移到旧 `.BoardConfig.mk` 对应板
+  - sysdrv 输出、内核 `O=`、Buildroot 树、media/app 汇总及包级 `PKG_BIN`/`PKG_BUILD` 均跟随板级工作区
+  - `--board <config> info` 等只读命令不创建/迁移输出目录
+  - 已验证切换两个板级配置分别构建 `env` 互不覆盖，并完成 `./build.sh all`
+- [x] 补充 `project/`、`sysdrv/` 和 `project/app/` 用户态示例的结构文档
+  - 新增 `docs/project-layout.md`、`docs/sysdrv-layout.md`、`docs/applications.md`
 - [x] **将 `rootfs.sh`/`package.sh` 中大量 heredoc 与 `eval` 动态变量拆成模板和明确参数的分区打包脚本**
   - 已移除分区 fs_type 和 `build_ota` 中的 `eval` 动态执行
   - 静态脚本迁移到 `project/scripts/templates/`：coredump、S21appinit、S20linkmount mount_part、OTA/erase_misc、recovery init 等
