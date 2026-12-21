@@ -289,11 +289,15 @@ rve: commit ctx id[1] failed!
   `WORK_STA=4`；
 - 驱动 `soft reset` 依赖 `SWREG3_IDLE_PRC_STA` bit1，但 timeout 后该位不置位，
   因此内核日志会继续打印 `soft reset timeout`；
-- 测试期间开过 `/proc/rve/debug` 的 `REG`/`MSG` 日志，调试完应恢复为：
+- 测试期间开过 `/proc/rve/debug` 的 `REG`/`MSG` 日志，调试完应恢复关闭；
+  注意该接口的 `reg`/`msg` 是 **toggle**（切换）而不是显式 set，写未知内容会
+  被忽略。应先用 `cat /proc/rve/debug` 确认当前状态，仅对显示为 `EN` 的项
+  再写对应关键词切回 `DIS`：
   ```sh
-  echo reg > /proc/rve/debug   # 关闭 REG
-  echo msg > /proc/rve/debug   # 关闭 MSG
-  # 或按当前驱动/脚本实际命令切回 disabled 状态
+  cat /proc/rve/debug          # 查看 REG / MSG / TIME / INT / CHECK / STOP / MONITOR 状态
+  echo reg > /proc/rve/debug   # 若 REG 为 EN，再写一次切换为 DIS
+  echo msg > /proc/rve/debug   # 若 MSG 为 EN，再写一次切换为 DIS
+  cat /proc/rve/debug          # 确认全部为 DIS（或仅保留需要的项）
   ```
 - 调试 RVE 前后如果停止过 `uvc_tiny`，USB gadget 可能只剩空配置，
   UDC 会报 `Config b/1 of rockchip needs at least one function`；
