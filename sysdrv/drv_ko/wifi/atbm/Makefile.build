@@ -122,6 +122,8 @@ ifeq ($(TX_NO_CONFIRM),y)
 WIFI_INSTALL_DIR := $(WIFI_INSTALL_DIR)_notxconfirm
 endif
 
+KERNEL_O := $(if $(O),O=$(O))
+
 all: get_ver modules install
 get_ver:
 	@echo "#define DRIVER_VER " $(HMAC_SVN_REV) >hal_apollo/svn_version.h
@@ -129,7 +131,7 @@ get_ver:
 
 modules:clean
 	@echo "arch=$(ARCH)"						
-	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -C $(KDIR) M=$(shell pwd)  modules -j8
+	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -C $(KDIR) M=$(CURDIR) $(KERNEL_O) modules -j8
 #	$(MAKE) -C $(KDIR) M=$(PWD) modules
 	
 strip:
@@ -147,7 +149,7 @@ clean:hal_clean
 	rm -rf hal_apollo/*.o
 	rm -rf hal_apollo/*.ko  
 	rm -rf modules.* Module.* 
-	make -C $(KDIR) M=$(PWD) ARCH=$(ARCH) clean
+	make -C $(KDIR) M=$(CURDIR) ARCH=$(ARCH) $(KERNEL_O) clean
 
 hal_clean:
 	rm -rf hal_apollo/*.ko

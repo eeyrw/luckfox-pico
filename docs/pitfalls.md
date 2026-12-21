@@ -1,0 +1,174 @@
+# 踩坑记录
+
+记录 Luckfox Pico SDK（RV1106 / SPI NAND / Buildroot + GCC 8.3 uClibc 工具链）
+整理与调试过程中遇到的问题，避免后续重复排查。
+
+## 1. Buildroot 版本与 GCC 8.3 工具链兼容性
+
+- 原 SDK 使用较早的 Buildroot，直接升级到过新的版本（如 2026.11）后，部分
+  package 不再兼容外部 GCC 8.3 / uClibc 工具链，编译会失败在第三方包本身。
+- 最终固定在 **Buildroot 2025.02.21 LTS**，继续使用原有的
+  `arm-rockchip830-linux-uclibcgnueabihf` 工具链，而不是更换成 glibc/musl。
+- 更新 defconfig 时要注意已废弃的配置项，例如：
+  - `BR2_PACKAGE_DBUS_TRIGGERD`
+  - `BR2_PACKAGE_FFMPEG_AVRESAMPLE`
+- 不要盲目追新 Buildroot 版本或逐个修第三方包；先确认 package 与工具链
+  GCC 版本是否匹配。
+
+## 2. 自定义 Buildroot 集成方式
+
+- 自定义配置、patch、overlay、post-build 脚本放在 `BR2_EXTERNAL` 目录树中
+  （`sysdrv/tools/board/buildroot/external/`），不要直接修改解压出来的
+  Buildroot 源码树，否则下次重新解压/升级会丢失。
+- 使用 `BR2_GLOBAL_PATCH_DIR`、`BR2_PACKAGE_BUSYBOX_CONFIG`、
+  `BR2_ROOTFS_OVERLAY`、`BR2_ROOTFS_POST_BUILD_SCRIPT` 接入定制内容。
+- 精简配置单独新增 `luckfox_pico_slim_defconfig`，没有直接改动原有
+  `luckfox_pico_defconfig` / `luckfox_pico_w_defconfig`。
+
+## 3. legacy rootfs 与 Buildroot rootfs 混用
+
+- 原流程在 Buildroot 组装阶段仍会解压 legacy 的 `rootfs_script.tar` 和工具链
+  runtime 文件，导致目录来源混杂、重复覆盖、难以定位文件来自哪个包。
+- 处理方式：
+  - 将 legacy BusyBox/custom rootfs 目标隔离到 `sysdrv/legacy/rootfs.mk`，
+    仅在 `TARGET_ROOTFS != buildroot` 时引入。
+  - 不与 Buildroot 冲突的 legacy rootfs 文件迁入
+    `external/board/luckfox/rootfs-overlay/`。
+  - Buildroot 模式不再重复解压 legacy rootfs/toolchain runtime。
+- 注意：Buildroot overlay 中的文件不属于任何 package，体积分析时会显示为
+  `(unattributed)`。
+
+## 4. `project/build.sh` 与环境脚本
+
+- 原 `project/build.sh` 约 2500 行，使用 `eval "${option}"` 分发命令，且部分
+  错误分支里是 `exit 0`，失败会被误判为成功。
+- 已拆分为入口 `project/build.sh` + `project/scripts/lib/*.sh`，并修正错误
+  返回码；后续修改时保持函数/命令失败要返回非 0。
+- 分区解析原来多处重复实现且依赖 `bc`；现统一到
+  `sysdrv/tools/pc/toolkits/partition_common.sh`，`get_part_info.sh` 只做包装。
+
+## 5. 设备树与内核配置
+
+- 新增设备树必须注册到 `sysdrv/source/kernel/arch/arm/boot/dts/Makefile`，
+  否则 `make dtbs` 不会生成对应 dtb。
+- 非 fastboot 的 DTS 不要在 `bootargs` 里硬编码 `root=/dev/...`，否则会覆盖
+  启动参数，导致 rootfs 分区配置不生效。
+- 修改内核 defconfig/DTS 后确认资源分区和 rootfs 挂载参数一致。
+
+## 6. atbm WiFi 驱动编译“卡死”（重点）
+
+### 现象
+
+- 编译停在 `sysdrv/drv_ko/wifi/atbm`，`make rootfs` 一直不结束。
+- 进程状态可能显示 `D+` / `anon_pipe_read`，有时看不到子进程，但 CPU 和
+  context switch 持续增长。
+- 早期还会看到大量 `make all -f Makefile.build.customer ...` 或
+  `/bin/sh -c 'echo ...'` 子进程不断产生（递归 fork）。
+
+### 根因一：外部模块编译没有传递内核 `O=` 输出目录
+
+- SDK 内核是 out-of-tree 编译，`include/config/kernel.release` 在
+  `sysdrv/source/objs_kernel/include/config/kernel.release`，不在
+  `sysdrv/source/kernel/`。
+- `sysdrv/drv_ko/wifi/atbm/Makefile` 最外层已经传了
+  `O=$(WIFI_BUILD_KERNEL_OBJ_DIR)`，但 `Makefile.build.customer` 调用内核
+  编译时没有继续传 `O=`：
+  ```make
+  $(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
+      -C $(KDIR) M=$(shell pwd) modules -j8
+  ```
+- 结果内核侧读不到 `kernel.release`，`KERNELRELEASE` 为空；kbuild include
+  atbm 顶层 `Makefile` 时走了 `ifeq ($(KERNELRELEASE),)` 的普通 make 分支，
+  默认目标变成 `all:install`，又递归调用 `Makefile.build.customer`，形成
+  无限递归。
+- 修复：传递 `O=$(O)`（仅在非空时添加），并使用 `$(CURDIR)`：
+  ```make
+  KERNEL_O := $(if $(O),O=$(O))
+  $(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
+      -C $(KDIR) M=$(CURDIR) $(KERNEL_O) modules -j8
+  ```
+  `Makefile.build` 的模块编译和 clean 路径也做了同样处理。
+
+### 根因二：GNU Make 4.4 下递归的导出 `$(shell ...)` 变量
+
+- 修完 `O=` 后仍然卡住，且不产生编译产物；`strace` 显示 make 在不停执行：
+  `/bin/sh -c 'echo "wlan%d"'`、`echo "atbm603x_wifi_usb"`、
+  `echo 0x007a` 等短命令。
+- 原因是 `Makefile.build.customer`（以及 `Makefile.build.kernel`）里有：
+  ```make
+  export
+  ...
+  MODULES_NAME ?= $(shell echo $(CONFIG_ATBM_MODULE_NAME))
+  IF1NAME      ?= $(shell echo $(CONFIG_ATBM_WIFIIF1_NAME))
+  ...
+  ```
+  `?=` 定义的是递归展开变量，又被裸 `export` 导出。GNU Make 为每个子进程
+  构造环境时会重新展开这些变量，多个 `$(shell ...)` 相互触发，导致循环
+  创建 shell。
+- 修复：这些最终只用于导出的派生变量改为简单变量 `:=`，在解析时展开一次：
+  ```make
+  MODULES_NAME := $(shell echo $(CONFIG_ATBM_MODULE_NAME))
+  IF1NAME      := $(shell echo $(CONFIG_ATBM_WIFIIF1_NAME))
+  ```
+  同时把顶层 `Makefile` 的 `DRIVER_PATH ?= $(shell pwd)` 改成
+  `DRIVER_PATH := $(CURDIR)`。
+- 经验：不要同时使用裸 `export` 和递归展开的 `$(shell ...)` 变量；需要导出
+  的派生值优先用 `:=` 固化。
+
+### 调试补充坑：编译错误被静默吞掉
+
+- 内核编译规则里通常有 `exec >/dev/null`，而该内核的
+  `scripts/gcc-wrapper.py` 把捕获到的编译器 stderr 用 `print` 输出到了
+  **stdout**；stdout 被重定向到 `/dev/null` 后，编译失败只能看到
+  `错误 1`，看不到真正的错误信息。
+- 排查方法：用 `V=1` 拿到完整编译命令，在构建目录下手工执行其中的
+  `gcc-wrapper.py ... gcc ...` 命令即可看到真实报错；或把 wrapper 的输出
+  改到 stderr。
+
+### 调试补充坑：内核 generated/autoconf.h 丢失
+
+- 外部模块编译如果报
+  `include/linux/kconfig.h:7:10: fatal error: generated/autoconf.h`，
+  说明内核 out-of-tree 输出目录的配置头不完整（中断构建、清理或 dry-run
+  副作用都可能造成）。
+- 不要手工伪造，使用内核配置同步恢复：
+  ```bash
+  make O=sysdrv/source/objs_kernel ARCH=arm \
+      CROSS_COMPILE=arm-rockchip830-linux-uclibcgnueabihf- syncconfig
+  ```
+- 注意内核 kbuild 里包含 `$(MAKE)` 的规则在 `make -n` 下仍可能真正执行，
+  对真实构建目录做 dry-run 可能触发 `syncconfig` 等副作用；调试时尽量备份
+  `O=` 目录或使用临时目录。
+
+### atbm Makefile 仍可优化的点（未改动行为）
+
+- `modules: clean` 使每次编译前都清掉 `hal_apollo/*.o`，无法增量编译，只是
+  效率问题，不是卡死原因。
+- 子 make 硬编码 `-j8`，会覆盖外层 jobserver，出现
+  `子 make 中强制 -j8: 重置 jobserver 模式` 警告；如需统一并行度可去掉
+  子 make 中的 `-j8`。
+- 顶层 Makefile 的 `KERDIR` 默认路径和实际使用的 `KERNEL_DIR` 变量命名不
+  一致，修改相关变量时注意 SDK 导出的是 `KERNEL_DIR`。
+
+## 7. Buildroot 体积分析
+
+- 使用 `tools/size_profile.py` 统计，说明见
+  [buildroot-size-profile.md](buildroot-size-profile.md)。
+- 注意 `output/build/packages-file-list.txt` 只记录 package 安装的文件：
+  - overlay、应用/媒体库、post-build 生成文件，以及 Python 运行时生成的
+    `.pyc` 都不在清单中，会归入 `(unattributed)`；
+  - 因此不能只看单个 `python3` package 的大小，还要看未归属的 `.pyc`，
+    精简 Python3 时实际收益远大于 python3 package 本身。
+- 统计时硬链接按 inode 去重，符号链接和目录不计算大小；`output/target` 与
+  `rootfs.tar` 可能有细微差异（例如 Buildroot 标记文件、hardlink 表示方式），
+  做前后对比时保持同一数据源。
+- 当前 full 配置中主要占用来自 Python3/其模块及 `.pyc`、OpenSSH、OpenSSL、
+  libv4l、libunistring、GnuTLS、PCRE2、iptables、p7zip、NTP 等；
+  `luckfox_pico_slim_defconfig` 已移除这些非必要包。
+
+## 8. 操作与协作注意事项
+
+- 用户正在编译时不要修改正在被构建读取的源码/配置；先只读诊断或新增独立文件。
+- 中断卡死构建后要注意清理残留进程和临时文件，再重新执行构建。
+- 修改生成器/构建脚本后优先跑最小目标验证（例如单独编译 atbm 模块、单独
+  `get_ver` 目标），确认不再卡死后再跑完整 `rootfs`。
