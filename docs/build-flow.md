@@ -64,7 +64,6 @@
    - `output/boards/<board-id>/config/board.mk`（兼容路径 `output/config/board.mk`）
    - `output/image/.env.txt`
    - `output/out/S20linkmount`
-   - `output/out/S21appinit`
    - recovery 相关脚本（若开启 recovery）
 
 > 只读命令 `info`/`check` 等不会执行上述文件写入。
@@ -499,7 +498,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 - `output/out/media_out/{root,bin,lib,share,usr,...}`
 - `output/out/sysdrv_out/kernel_drv_ko/`
 - `SDK_ROOT_DIR/external/`
-- `output/out/S20linkmount`、`output/out/S21appinit`
+- `output/out/S20linkmount`
 - `RK_CAMERA_SENSOR_IQFILES`、`RK_CAMERA_SENSOR_CAC_BIN`
 - 板级脚本：
   - `RK_PRE_BUILD_OEM_SCRIPT`
@@ -513,7 +512,6 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 - `output/out/rootfs_<libc>_<chip>/` 增加/修改：
   - `bin/sdkinfo`
   - `etc/init.d/S20linkmount`
-  - `etc/init.d/S21appinit`
   - `etc/profile.d/enable_coredump.sh`
   - `usr/bin/coredump2sd.sh`
   - `etc/iqfiles` 符号链接（若 oem 有 iqfiles）

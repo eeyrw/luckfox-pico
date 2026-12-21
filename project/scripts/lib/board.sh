@@ -185,6 +185,7 @@ Board / configuration:
                        .BoardConfig.mk
   lunch              - Select target board configuration
   info               - Show current board and build configuration
+  config             - Generate output/config/board.mk for direct subsystem make
   check              - Check host build dependencies
   kernelconfig       - Configure kernel and save defconfig
   buildrootconfig    - Configure Buildroot and save defconfig
@@ -229,6 +230,12 @@ EOF
 function build_get_sdk_version() {
 	version=$(grep -m 1 -o '## V[0-9]\.[0-9]' "${SDK_ROOT_DIR}/UPDATE_LOG.md" | awk '{print $2}')
 	GLOBAL_SDK_VERSION="Luckfox Pico Sdk ${version}"
+}
+
+
+function build_prepare_config() {
+	# Used by helper scripts before invoking subsystem Makefiles directly.
+	finish_build
 }
 
 

@@ -8,8 +8,8 @@ source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/board-buildroot-common.sh"
 #################################################
 # Target CHIP
 
-# app config
-export RK_APP_TYPE=RKIPC_RV1106
+# SBC base image: no default application; build/deploy apps individually.
+export RK_APP_TYPE=
 
 # Config CMA size in environment
 export RK_BOOTARGS_CMA_SIZE="66M"

@@ -81,7 +81,6 @@ project/
 从 shell heredoc 中抽出的静态脚本模板，避免在 `rootfs.sh` 里拼接大段脚本：
 
 - `S20linkmount_mount_part.sh` / `S20linkmount_sd_unmount.sh`：挂载分区与 SD 卡卸载
-- `S21appinit.sh`：应用/OEM 初始化
 - `enable_coredump.sh` / `coredump2sdcard.sh`：coredump 配置
 - `ota_update_block.sh` / `ota_update_nand.sh`：OTA 升级脚本
 - `erase_misc_block.sh` / `erase_misc_nand.sh`：擦除 misc 分区
@@ -92,6 +91,7 @@ project/
 | 文件 | 说明 |
 | --- | --- |
 | `mk-fitimage.sh` | 生成 FIT 启动镜像，优先使用同目录或 `sysdrv/tools/pc/uboot_tools/mkimage` |
+| `debug/app.sh` | 单应用编译/部署/手动运行（不写开机启动脚本） |
 | `mk-tftp_sd_update.sh` | 生成 tftp / SD 卡升级描述文件（以及 SD 更新包） |
 | `compress_tool` | 镜像压缩辅助工具 |
 | `gen_patches_body.sh` | 生成补丁正文的辅助脚本 |

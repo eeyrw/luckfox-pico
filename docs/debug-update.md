@@ -131,7 +131,7 @@ ssh root@172.32.0.93 'nanddump -q -f - /dev/block/by-name/boot' > boot-backup.im
 
 ### 3.1 `update-rootfs.sh`
 
-先确保已完成最终打包（会生成 `rootfs_<libc>_<chip>` 中的 `S20linkmount`、`S21appinit`、
+先确保已完成最终打包（会生成 `rootfs_<libc>_<chip>` 中的 `S20linkmount`、
 应用/媒体 root 文件等；只跑 `./build.sh rootfs` 得到的 staging 还不完整）：
 
 ```bash

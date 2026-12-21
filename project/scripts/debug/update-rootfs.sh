@@ -38,7 +38,7 @@ Options:
 
 Notes:
   - Run ./build.sh firmware at least once (or pass --build) so the staging dir
-    contains final S20linkmount/S21appinit/app/media root files.
+    contains final S20linkmount/app/media root files.
   - Excludes volatile paths (/proc,/sys,/dev,/tmp,/run), mounted /oem and
     /userdata, /root/.ssh, host keys, runtime logs, and /etc/luckfox.cfg.
 USAGE
@@ -76,7 +76,7 @@ resolve_output_dirs
 if [ "$DO_ROOT" = 1 ]; then
 	[ -n "${ROOTFS_DIR:-}" ] && [ -d "$ROOTFS_DIR" ] ||
 		die "Rootfs staging directory not found; run ./build.sh firmware first (or pass --build)"
-	for marker in bin/sdkinfo etc/init.d/S20linkmount etc/init.d/S21appinit; do
+	for marker in bin/sdkinfo etc/init.d/S20linkmount; do
 		[ -f "$ROOTFS_DIR/$marker" ] || die "Incomplete rootfs staging (missing $marker): $ROOTFS_DIR; run ./build.sh firmware first"
 	done
 fi

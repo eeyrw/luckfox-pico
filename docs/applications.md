@@ -4,9 +4,9 @@
 UVC/UAC 摄像头、Wi-Fi 工具以及 fastboot 相关程序。它不是单一工程，而是由一个顶层
 `Makefile` 统一驱动的多个独立包；每个包有自己的 Makefile、CMake 工程、预置库或配置。
 
-> 当前目标板（RV1106 Pico Pro Max / SPI NAND / Buildroot）的默认 `RK_APP_TYPE=RKIPC_RV1106`，
-> 实际只编译 `rkipc`、`component/rkfsmk`、`component/third_libs`、`wifi_app` 以及
-> `component/fastboot_server` 的空目标。其他应用用于厂商参考或不同板型。
+> 当前目标板（RV1106 Pico Pro Max / SPI NAND / Buildroot）按普通 SBC 使用：
+> BoardConfig 默认 `RK_APP_TYPE` 为空，基础固件不包含应用、也不注册默认启动 daemon。
+> 每个应用单独编译并部署实验，例如 `./project/scripts/debug/app.sh uvc_tiny all`。
 
 ## 1. 顶层构建模型
 
@@ -171,8 +171,8 @@ project/app/rkipc/
   提供 USB Video Class / USB Audio Class 设备示例；`config_ini/` 放默认
   `rkuvc.ini`、`uvc_mpi_cfg.conf`，另有 `usb_config.sh`、`RkLunch.sh` 等启动/配置脚本。
 - 有 `RK_ENABLE_FASTBOOT` 相关 CMake 分支；当前 Buildroot 默认板未选择 `UVC_TINY`。
-- 试跑步骤（编译、上传 `/oem`、保留 USB 网络、主机预览和恢复 rkipc）见
-  [uvc-app.md](uvc-app.md)。
+- 单独试跑步骤（编译、部署 `/oem`、手动运行、主机预览）见
+  [uvc-app.md](uvc-app.md)，或直接用 `project/scripts/debug/app.sh`。
 
 ### 2.5 `wifi_app/` —— Wi-Fi 工具与守护程序
 
@@ -233,6 +233,9 @@ project/app/rkipc/
      `MAROC_COPY_PKG_TO_APP_OUTPUT` 复制到 `<RK_WORK_DIR>/app/`；
    - 顶层最后把 `<RK_WORK_DIR>/app/` 复制到 `output/boards/<board>/out/app_out/`。
 5. 写入 `output/.../out/stamps/app.stamp`。
+
+单应用实验可使用 `project/scripts/debug/app.sh <app> build|deploy|run`，编译产物落在
+`output/out/apps/<pkg>/`，通过 SSH/rsync 放到板端 `/oem/usr/`，手动运行，不修改基础固件。
 
 应用依赖媒体输出 `<RK_WORK_DIR>/media`（`include/`、`lib/`）和 PC 工具目录，因此完整构建
 顺序是 `sysdrv -> media -> app -> firmware`；单独执行 `./build.sh app` 前需先完成

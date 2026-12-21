@@ -61,11 +61,15 @@ function __PACKAGE_RESOURCES() {
 
 	__COPY_FILES $RK_PROJECT_PATH_SYSDRV/kernel_drv_ko/ $_install_dir/ko
 
-	__COPY_FILES $RK_PROJECT_PATH_APP/bin $_install_dir/bin/
-	__COPY_FILES $RK_PROJECT_PATH_APP/lib $_install_dir/lib/
-	__COPY_FILES $RK_PROJECT_PATH_APP/share $_install_dir/share/
-	__COPY_FILES $RK_PROJECT_PATH_APP/usr $_install_dir/
-	__COPY_FILES $RK_PROJECT_PATH_APP/etc $_install_dir/etc/
+	# App artifacts are opt-in: do not package stale work/app_out when no
+	# application was selected for this board build (clean SBC base image).
+	if [ -n "${RK_APP_TYPE:-}" ]; then
+		__COPY_FILES $RK_PROJECT_PATH_APP/bin $_install_dir/bin/
+		__COPY_FILES $RK_PROJECT_PATH_APP/lib $_install_dir/lib/
+		__COPY_FILES $RK_PROJECT_PATH_APP/share $_install_dir/share/
+		__COPY_FILES $RK_PROJECT_PATH_APP/usr $_install_dir/
+		__COPY_FILES $RK_PROJECT_PATH_APP/etc $_install_dir/etc/
+	fi
 
 	__COPY_FILES $RK_PROJECT_PATH_MEDIA/bin $_install_dir/bin/
 	__COPY_FILES $RK_PROJECT_PATH_MEDIA/lib $_install_dir/lib/
@@ -127,7 +131,10 @@ function __MAKE_MOUNT_SCRIPT() {
 
 
 function __PACKAGE_OEM() {
-	mkdir -p $RK_PROJECT_PACKAGE_OEM_DIR
+	# Rebuild the OEM staging tree from scratch so apps deselected by the
+	# current board/app experiment do not leak from a previous firmware build.
+	rm -rf "$RK_PROJECT_PACKAGE_OEM_DIR"
+	mkdir -p "$RK_PROJECT_PACKAGE_OEM_DIR"
 	__PACKAGE_RESOURCES $RK_PROJECT_PACKAGE_OEM_DIR
 	if [ -d "$RK_PROJECT_PACKAGE_OEM_DIR/usr/share/iqfiles" ]; then
 		(
@@ -136,10 +143,10 @@ function __PACKAGE_OEM() {
 		)
 	fi
 
-	mkdir -p "$(dirname "$RK_PROJECT_FILE_OEM_SCRIPT")"
-	cp -f "$PROJECT_TEMPLATE_DIR/S21appinit.sh" "$RK_PROJECT_FILE_OEM_SCRIPT"
-	chmod a+x $RK_PROJECT_FILE_OEM_SCRIPT
-	cp -f $RK_PROJECT_FILE_OEM_SCRIPT $RK_PROJECT_PACKAGE_ROOTFS_DIR/etc/init.d
+	# No default application daemon: applications are built/deployed and
+	# started individually, not auto-run from /etc/init.d at every boot.
+	# Remove the pre-existing generated hook from older firmware staging.
+	rm -f "$RK_PROJECT_PACKAGE_ROOTFS_DIR/etc/init.d/S21appinit"
 }
 
 
@@ -173,7 +180,9 @@ echo Build Time:  $(date "+%Y-%m-%d-%T")
 echo SDK Version: ${GLOBAL_SDK_VERSION}
 EOF
 		chmod a+x $RK_PROJECT_PACKAGE_ROOTFS_DIR/bin/sdkinfo
-		__COPY_FILES $RK_PROJECT_PATH_APP/root $RK_PROJECT_PACKAGE_ROOTFS_DIR
+		if [ -n "${RK_APP_TYPE:-}" ]; then
+			__COPY_FILES $RK_PROJECT_PATH_APP/root $RK_PROJECT_PACKAGE_ROOTFS_DIR
+		fi
 	fi
 	__COPY_FILES $RK_PROJECT_PATH_MEDIA/root $RK_PROJECT_PACKAGE_ROOTFS_DIR
 	__COPY_FILES $SDK_ROOT_DIR/external $RK_PROJECT_PACKAGE_ROOTFS_DIR

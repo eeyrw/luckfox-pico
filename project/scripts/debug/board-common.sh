@@ -43,12 +43,19 @@ ASKPASS
 
 # Print the ssh command options (safe for eval / rsync -e).
 ssh_rsh_command() {
-	printf 'ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o LogLevel=ERROR -p %s' "$BOARD_PORT"
+	local auth_opts=""
+	if [ -n "${BOARD_PASSWORD:-}" ]; then
+		auth_opts="-o PubkeyAuthentication=no -o PreferredAuthentications=password"
+	fi
+	printf 'ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o LogLevel=ERROR %s -p %s' "$auth_opts" "$BOARD_PORT"
 }
 
 board_ssh() {
 	local ssh_opts=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
 		-o ConnectTimeout=10 -o LogLevel=ERROR -p "$BOARD_PORT")
+	if [ -n "${BOARD_PASSWORD:-}" ]; then
+		ssh_opts+=(-o PubkeyAuthentication=no -o PreferredAuthentications=password -o NumberOfPasswordPrompts=1)
+	fi
 	if [ -n "${SSH_ASKPASS:-}" ] && command -v setsid >/dev/null 2>&1; then
 		setsid -w ssh "${ssh_opts[@]}" "${BOARD_USER}@${BOARD_HOST}" "$@"
 	else

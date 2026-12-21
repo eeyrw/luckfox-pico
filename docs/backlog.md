@@ -72,7 +72,7 @@
   - 新增 `docs/project-layout.md`、`docs/sysdrv-layout.md`、`docs/applications.md`
 - [x] **将 `rootfs.sh`/`package.sh` 中大量 heredoc 与 `eval` 动态变量拆成模板和明确参数的分区打包脚本**
   - 已移除分区 fs_type 和 `build_ota` 中的 `eval` 动态执行
-  - 静态脚本迁移到 `project/scripts/templates/`：coredump、S21appinit、S20linkmount mount_part、OTA/erase_misc、recovery init 等
+  - 静态脚本迁移到 `project/scripts/templates/`：coredump、S20linkmount mount_part、OTA/erase_misc、recovery init 等
   - `rootfs.sh` / `build.sh` 只保留必要的动态片段（如分区 linkdev 生成、Wi-Fi 配置内容、S20 头部）
 - [x] **抽出 `sysdrv/Makefile.param`、`project/app/Makefile.param`、`media/Makefile.param` 的公共宏到统一 `project/mk/common.mk`**
   - 统一终端颜色变量

@@ -135,7 +135,6 @@ WIFI_CONFIG_FILE=$RK_PROJECT_WIFI_CONFIG
 export PATH=$RK_PROJECT_PATH_PC_TOOLS:$PATH
 
 export RK_PROJECT_FILE_ROOTFS_SCRIPT=$RK_PROJECT_OUTPUT/S20linkmount
-export RK_PROJECT_FILE_OEM_SCRIPT=$RK_PROJECT_OUTPUT/S21appinit
 export RK_PROJECT_FILE_RECOVERY_SCRIPT=$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS/etc/init.d/S15linkmount_recovery
 export RK_PROJECT_FILE_RECOVERY_LUNCH_SCRIPT=$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS/etc/init.d/S99lunch_recovery
 export RK_PROJECT_FILE_SYSDRV_MCU_BIN=$RK_PROJECT_PATH_MCU/rtthread.bin
@@ -232,6 +231,7 @@ while [ $# -gt 0 ]; do
 	rootfs) command_name=build_rootfs ;;
 	media) command_name=build_media ;;
 	app) command_name=build_app ;;
+	config) command_name=build_prepare_config ;;
 	info) command_name=build_info ;;
 	tool) command_name=build_tool ;;
 	buildrootconfig) command_name=buildroot_config ;;
@@ -271,6 +271,7 @@ msg_info "Output directory: ${RK_PROJECT_OUTPUT_IMAGE}"
 case "${command_name:-build_allsave}" in
 build_save) build_save "$command_arg" ;;
 build_clean) build_clean "$command_arg" ;;
+build_prepare_config) build_prepare_config ;;
 build_mcu) build_mcu "$command_arg" ;;
 *) "${command_name:-build_allsave}" ;;
 esac
