@@ -345,7 +345,7 @@ bind_functions()
 		configure_uvc_resolution_h265 640 480
 		configure_uvc_resolution_h265 1280 720
 		configure_uvc_resolution_h265 1920 1080
-		echo -ne \x48\x32\x36\x35\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71 > ${UVC_F265_DIR}/guidFormat
+		printf '\110\062\066\065\000\000\020\000\200\000\000\252\000\070\233\161' > ${UVC_F265_DIR}/guidFormat
 
 		mkdir ${UVC_STREAMING_DIR}/header/h
 		ln -s ${UVC_M_DIR} ${UVC_STREAMING_DIR}/header/h/m
