@@ -12,6 +12,7 @@ all:
 		-o $(TOOLKITS_CURRENT_DIR)/resource_tool
 ifneq ($(SYSDRV_DIR_OUT_PC),)
 	cp -f $(TOOLKITS_CURRENT_DIR)/get_part_info.sh $(SYSDRV_DIR_OUT_PC);
+	cp -f $(TOOLKITS_CURRENT_DIR)/partition_common.sh $(SYSDRV_DIR_OUT_PC);
 	cp -f $(TOOLKITS_CURRENT_DIR)/repack_bootimg.sh $(SYSDRV_DIR_OUT_PC);
 	cp -f $(TOOLKITS_CURRENT_DIR)/update_dtb_bootargs.sh $(SYSDRV_DIR_OUT_PC);
 	cp -f $(TOOLKITS_CURRENT_DIR)/lz4 $(SYSDRV_DIR_OUT_PC);

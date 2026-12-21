@@ -1,0 +1,44 @@
+# Luckfox Pico SDK 开发文档索引
+
+本目录记录当前 SDK（RV1106 Luckfox Pico Pro Max / SPI NAND / Buildroot）的常用开发流程。
+
+- [Buildroot defconfig 修改](buildroot-defconfig.md)
+- [内核 defconfig 修改](kernel-defconfig.md)
+- [设备树与设备树 Overlay](device-tree-overlay.md)
+- [编译与烧写](build-and-flash.md)
+- [工程整理 Backlog](backlog.md)
+
+## 快速入口
+
+```bash
+# 选择板级：RV1106_Luckfox_Pico_Pro_Max + SPI_NAND + Buildroot
+./build.sh lunch
+
+# 一键完整编译
+./build.sh all
+
+# 只重新打包固件
+./build.sh firmware
+
+# 修改 Buildroot 配置
+./build.sh buildrootconfig
+
+# 修改内核配置
+./build.sh kernelconfig
+```
+
+构建完成后固件位于：
+
+```text
+output/image/
+```
+
+主要产物：
+
+- `output/image/update.img`：完整升级固件，推荐直接用于烧写
+- `output/image/download.bin`：Loader
+- `output/image/uboot.img`
+- `output/image/boot.img`：内核 + DTB + resource
+- `output/image/rootfs.img`：rootfs 分区镜像
+- `output/image/oem.img`：应用/媒体库分区镜像
+- `output/image/userdata.img`：userdata 分区镜像

@@ -138,6 +138,13 @@ endif
 ################################################################################
 include $(SYSDRV_DIR)/Makefile.param
 
+ifeq ($(TARGET_ROOTFS),buildroot)
+LEGACY_ROOTFS_CLEAN_TARGETS :=
+else
+LEGACY_ROOTFS_CLEAN_TARGETS := busybox_clean
+include $(SYSDRV_DIR)/legacy/rootfs.mk
+endif
+
 ifneq ($(RK_PARTITION_CMD_IN_ENV),)
 CONFIG_SYSDRV_PARTITION := $(RK_PARTITION_CMD_IN_ENV)
 endif
@@ -281,8 +288,9 @@ BUSYBOX_DIR := $(SYSDRV_DIR)/source/busybox
 SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR ?= $(BUSYBOX_DIR)/objs_$(BUSYBOX_CFG)
 
 BUILDROOT_CFG ?= config_normal
-BUILDROOT_VER ?= buildroot-2023.02.6
+BUILDROOT_VER ?= buildroot-2025.02.21
 BUILDROOT_DIR := $(SYSDRV_DIR)/source/buildroot
+BUILDROOT_EXTERNAL ?= $(SYSDRV_DIR)/tools/board/buildroot/external
 
 CUSTOM_VER ?= custom
 
@@ -309,10 +317,6 @@ SYSDRV_ROOTFS_OUT_IMAGE := $(SYSDRV_DIR_OUT_IMAGE)/rootfs_base.img
 SYSDRV_UBOOT_ENV_CFG_FILE :=$(SYSDRV_DIR_OUT_IMAGE)/.env.txt
 
 SYSDRV_RAMDISK_DIR ?= $(SYSDRV_DIR_OUT_BOARD)
-
-HCITOOL_TOOL_PATH :=$(SYSDRV_DIR)/tools/board/buildroot/hcitool_patch
-MPV_PATCH_PATH :=$(SYSDRV_DIR)/tools/board/buildroot/mpv_patch
-BUSYBOX_PATCH_PATH :=$(SYSDRV_DIR)/tools/board/buildroot/busybox_patch
 
 export SYSDRV_DIR_OUT_PC
 export SYSDRV_DIR_OUT_BOARD
@@ -345,7 +349,7 @@ endif
 all: uboot kernel rootfs env
 
 #clean: uboot_clean kernel_clean buildroot_clean busybox_clean pctools_clean boardtools_clean rootfs_clean drv_clean
-clean: uboot_clean kernel_clean busybox_clean pctools_clean boardtools_clean rootfs_clean drv_clean
+clean: uboot_clean kernel_clean $(LEGACY_ROOTFS_CLEAN_TARGETS) pctools_clean boardtools_clean rootfs_clean drv_clean
 
 distclean: clean out_clean
 
@@ -521,6 +525,9 @@ rootfs_prepare: prepare
 	@echo -e "$(C_GREEN) ==sysdrv== prepare rootfs   $(C_NORMAL)"
 	rm -rf $(SYSDRV_DIR_OUT_ROOTFS)
 	mkdir -p $(SYSDRV_DIR_OUT_ROOTFS)
+ifeq ($(TARGET_ROOTFS),buildroot)
+	@echo -e "$(C_GREEN) ==sysdrv== buildroot rootfs: base files provided by Buildroot + external rootfs overlay $(C_NORMAL)"
+else
 	tar xf $(SYSDRV_DIR)/tools/board/rootfs_script.tar -C $(SYSDRV_DIR_OUT_ROOTFS)
 	tar xjf $(TOOLCHAIN_DIR)/$(TOOLCHAIN_RUNTIME_LIB)/$(TOOLCHAIN_RUNTIME_LIB_C) -C $(SYSDRV_DIR_OUT_ROOTFS)
 	pushd $(SYSDRV_DIR_OUT_ROOTFS)/lib/ ; mv -fv \
@@ -536,46 +543,7 @@ rootfs_prepare: prepare
 		libinproctrace.so \
 		$(SYSDRV_DIR_OUT_BOARD); \
 	popd
-
-##########################################################################################
-#	build busybox
-##########################################################################################
-busybox_menuconfig:
-	@$(MAKE) O=$(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) menuconfig \
-		-C $(BUSYBOX_DIR)/$(BUSYBOX_VER)/
-	@cp -f $(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/.config \
-			$(SYSDRV_DIR)/tools/board/busybox/$(BUSYBOX_CFG);
-
-busybox: prepare
-	@echo -e "$(C_GREEN) ==sysdrv== build busybox   $(C_NORMAL)"
-		test -f $(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/_install/bin/busybox  || (\
-		rm $(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR) -rf ;\
-		mkdir -p $(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR) ;\
-		tar xjf $(SYSDRV_DIR)/tools/board/busybox/$(BUSYBOX_VER).tar.bz2 -C $(BUSYBOX_DIR) ;\
-		cp $(SYSDRV_DIR)/tools/board/busybox/$(BUSYBOX_CFG) $(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/.config ;\
-		cp -fv $(SYSDRV_DIR)/tools/board/busybox/*.patch $(SYSDRV_DIR)/tools/board/busybox/busybox.patch.sh $(BUSYBOX_DIR)/$(BUSYBOX_VER)/;\
-		pushd $(BUSYBOX_DIR)/$(BUSYBOX_VER)/;$(SHELL) ./busybox.patch.sh ; $(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -j$(SYSDRV_JOBS) O=$(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/ || exit 1; popd ;\
-		CFLAGS="$(SYSDRV_CROSS_CFLAGS)" \
-		$(MAKE) CROSS_COMPILE=$(CROSS_COMPILE) -C $(BUSYBOX_DIR)/$(BUSYBOX_VER) install O=$(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR) || exit 1;\
-	);
-ifneq ($(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR),)
-	tar xf $(SYSDRV_DIR)/tools/board/rootfs_script.tar -C $(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR)
-	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR), \
-		$(SYSDRV_DIR)/tools/board/busybox/init \
-		$(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/_install)
-else
-	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(SYSDRV_DIR_OUT_ROOTFS), \
-		$(SYSDRV_DIR)/tools/board/busybox/init \
-		$(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/_install)
 endif
-	# luckfox
-	cp $(SYSDRV_DIR)/tools/board/android-tools/S99usb0config $(SYSDRV_DIR_OUT_ROOTFS)/etc/init.d
-	touch $(SYSDRV_DIR_OUT_ROOTFS)/userdata/.busybox
-
-busybox_clean:
-	$(AT)rm -rf $(BUSYBOX_DIR)/$(BUSYBOX_VER)
-	$(AT)rm -rf $(BUSYBOX_DIR)/objs_*
-
 
 ##########################################################################################
 #   build buildroot
@@ -584,79 +552,54 @@ busybox_clean:
 ##########################################################################################
 
 buildroot_menuconfig:
-	@echo -e "$(C_GREEN) ==sysdrv== buildroot memnuconfig   $(C_NORMAL)"
-	$(MAKE) $(BUILDROOT_DEFCONFIG) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
-	$(MAKE) menuconfig -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
-#	$(MAKE) source -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
+	@echo -e "$(C_GREEN) ==sysdrv== buildroot menuconfig   $(C_NORMAL)"
+	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) $(BUILDROOT_DEFCONFIG) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
+	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) menuconfig -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
 
 buildroot_savedefconfig:
 	@echo -e "$(C_GREEN) ==sysdrv== buildroot savedefconfig   $(C_NORMAL)"
-	$(MAKE) savedefconfig -C $(BUILDROOT_DIR)/$(BUILDROOT_VER) 
+	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) savedefconfig -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
+
+define BUILDROOT_UNPACK
+	rm -rf $(BUILDROOT_DIR)/$(BUILDROOT_VER)
+	mkdir -p $(BUILDROOT_DIR)
+	tar xzf $(SYSDRV_DIR)/tools/board/buildroot/$(BUILDROOT_VER).tar.gz -C $(BUILDROOT_DIR)
+endef
 
 buildroot_create:
 	@echo -e "$(C_GREEN) ==sysdrv== buildroot create   $(C_NORMAL)"
-	rm $(BUILDROOT_DIR)/$(BUILDROOT_VER) -rf ;\
-	mkdir -p $(BUILDROOT_DIR)
-	tar xzf $(SYSDRV_DIR)/tools/board/buildroot/$(BUILDROOT_VER).tar.gz -C $(BUILDROOT_DIR)
-	cp $(SYSDRV_DIR)/tools/board/buildroot/luckfox_pico_defconfig $(BUILDROOT_DIR)/$(BUILDROOT_VER)/configs/
-	cp $(SYSDRV_DIR)/tools/board/buildroot/luckfox_pico_w_defconfig $(BUILDROOT_DIR)/$(BUILDROOT_VER)/configs/
-	cp $(SYSDRV_DIR)/tools/board/buildroot/busybox.config $(BUILDROOT_DIR)/$(BUILDROOT_VER)/package/busybox/
-	cp ${HCITOOL_TOOL_PATH}/*.patch $(BUILDROOT_DIR)/$(BUILDROOT_VER)/package/bluez5_utils/
-	cp ${MPV_PATCH_PATH}/*.patch $(BUILDROOT_DIR)/$(BUILDROOT_VER)/package/mpv/
-	cp ${BUSYBOX_PATCH_PATH}/*.patch  $(BUILDROOT_DIR)/$(BUILDROOT_VER)/package/busybox/
+	$(BUILDROOT_UNPACK)
+	touch $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.sdk_prepared
 
-buildroot: prepare
+$(BUILDROOT_DIR)/$(BUILDROOT_VER)/.sdk_prepared:
+	@echo -e "$(C_GREEN) ==sysdrv== buildroot unpack   $(C_NORMAL)"
+	$(BUILDROOT_UNPACK)
+	touch $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.sdk_prepared
+
+buildroot: prepare $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.sdk_prepared
 	@echo -e "$(C_GREEN) ==sysdrv== build buildroot   $(C_NORMAL)"
-	test -d $(BUILDROOT_DIR)/$(BUILDROOT_VER) || (\
-		mkdir -p $(BUILDROOT_DIR) ;\
-		tar xzf $(SYSDRV_DIR)/tools/board/buildroot/$(BUILDROOT_VER).tar.gz -C $(BUILDROOT_DIR) ;\
-		cp $(SYSDRV_DIR)/tools/board/buildroot/luckfox_pico_defconfig $(BUILDROOT_DIR)/$(BUILDROOT_VER)/configs/ ;\
-		cp $(SYSDRV_DIR)/tools/board/buildroot/luckfox_pico_w_defconfig $(BUILDROOT_DIR)/$(BUILDROOT_VER)/configs/ ;\
-		cp $(SYSDRV_DIR)/tools/board/buildroot/busybox.config $(BUILDROOT_DIR)/$(BUILDROOT_VER)/package/busybox/ ;\
-		cp ${HCITOOL_TOOL_PATH}/*.patch $(BUILDROOT_DIR)/$(BUILDROOT_VER)/package/bluez5_utils/ ;\
-		cp ${MPV_PATCH_PATH}/*.patch $(BUILDROOT_DIR)/$(BUILDROOT_VER)/package/mpv/ ;\
-		cp ${BUSYBOX_PATCH_PATH}/*.patch  $(BUILDROOT_DIR)/$(BUILDROOT_VER)/package/busybox/ ;\
-	);
-
-	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) $(BUILDROOT_DEFCONFIG) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER) 
+	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) $(BUILDROOT_DEFCONFIG) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
 	$(SYSDRV_DIR)/tools/board/mirror_select/buildroot_mirror_select.sh $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.config
-	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) source -C $(BUILDROOT_DIR)/$(BUILDROOT_VER) 
-	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -j$(SYSDRV_JOBS) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER) 
+	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) source -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
+	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -j$(SYSDRV_JOBS) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
 
 ifeq ($(SYSDRV_BUILD_RAMDISK_FLAG),YES)
-    tar xf $(SYSDRV_DIR)/tools/board/rootfs_script.tar -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/target
-	ifneq ($(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR),)
-		$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR), \
-			$(SYSDRV_DIR)/tools/board/buildroot/busybox/init \
-			$(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/target)
-	else
-		$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(SYSDRV_DIR_OUT_ROOTFS), \
-			$(SYSDRV_DIR)/tools/board/buildroot/busybox/init \
-			$(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/target)
-	endif
+	tar xf $(SYSDRV_DIR)/tools/board/rootfs_script.tar -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/target
+ifneq ($(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR),)
+	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR), \
+		$(SYSDRV_DIR)/tools/board/busybox/init \
+		$(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/target)
+else
+	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(SYSDRV_DIR_OUT_ROOTFS), \
+		$(SYSDRV_DIR)/tools/board/busybox/init \
+		$(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/target)
+endif
 else
 	tar xf $(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/images/rootfs.tar -C $(SYSDRV_DIR_OUT_ROOTFS)
 endif
 
 buildroot_clean:
 	$(AT)rm -rf $(BUILDROOT_DIR)/$(BUILDROOT_VER) 
-
-##########################################################################################
-#   build custom
-#   author :luckfox team
-#	date:2024-08-31
-##########################################################################################
-custom: prepare
-	@echo -e "$(C_GREEN) ==sysdrv== build custom   $(C_NORMAL)"
-	@echo -e "$(C_GREEN) ==$(LF_TARGET_ROOTFS)== $(C_NORMAL)"
-	test ! -f $(SYSDRV_DIR)/tools/board/custom/$(CUSTOM_VER).tar.gz || (\
-		mkdir -p $(SYSDRV_DIR_OUT_ROOTFS) ;\
-		rm $(SYSDRV_DIR_OUT_ROOTFS)/* -rf ;\
-		tar xzf $(SYSDRV_DIR)/tools/board/custom/$(CUSTOM_VER).tar.gz -C $(SYSDRV_DIR_OUT_ROOTFS) ;\
-	);
-
-custom_clean:
-	$(AT)rm -rf $(SYSDRV_DIR_OUT_ROOTFS)
 
 ##########################################################################################
 #	build pc tools

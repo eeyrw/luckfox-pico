@@ -1,0 +1,442 @@
+diff --git a/android/compat/wordexp.h b/android/compat/wordexp.h
+index 08c59ee..22861c8 100644
+--- a/android/compat/wordexp.h
++++ b/android/compat/wordexp.h
+@@ -1,31 +1,45 @@
+-/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/* SPDX-License-Identifier: BSD-2-Clause */
+ /*
+- *
+- *  BlueZ - Bluetooth protocol stack for Linux
+- *
+- *  Copyright (C) 1991-2013 Free Software Foundation, Inc.
+- *
+- *
++ * Minimal wordexp(3) compatibility layer for C libraries without wordexp,
++ * such as the uClibc toolchain used by the RV1106 SDK.
+  */
+-
+ #ifndef _WORDEXP_H_
+ #define _WORDEXP_H_
+ 
+-#define WRDE_NOCMD 0
++#include <stddef.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define WRDE_APPEND 0x1
++#define WRDE_DOOFFS 0x2
++#define WRDE_NOCMD  0x4
++#define WRDE_REUSE  0x8
++#define WRDE_SHOWERR 0x10
++#define WRDE_UNDEF  0x20
++
++#define WRDE_SUCCESS 0
++#define WRDE_BADCHAR 1
++#define WRDE_BADVAL  2
++#define WRDE_CMDSUB  3
++#define WRDE_NOSPACE 4
++#define WRDE_NOSYS   5
++#define WRDE_SYNTAX  6
+ 
+ typedef struct {
+ 	size_t we_wordc;
+ 	char **we_wordv;
+ 	size_t we_offs;
++	char *we_strings;
++	size_t we_nbytes;
+ } wordexp_t;
+ 
+-static inline int wordexp(const char *c, wordexp_t *w, int _i)
+-{
+-	return -1;
+-}
++int wordexp(const char *words, wordexp_t *we, int flags);
++void wordfree(wordexp_t *we);
+ 
+-static inline void wordfree(wordexp_t *__wordexp)
+-{
++#ifdef __cplusplus
+ }
+-
+ #endif
++
++#endif /* _WORDEXP_H_ */
+diff --git a/client/main.c b/client/main.c
+index 3f8143d..28470b7 100644
+--- a/client/main.c
++++ b/client/main.c
+@@ -18,7 +18,7 @@
+ #include <unistd.h>
+ #include <stdlib.h>
+ #include <stdbool.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ 
+ #include <glib.h>
+ 
+diff --git a/client/mgmt.c b/client/mgmt.c
+index 602b922..a1f6aed 100644
+--- a/client/mgmt.c
++++ b/client/mgmt.c
+@@ -26,7 +26,7 @@
+ #include <poll.h>
+ #include <getopt.h>
+ #include <stdbool.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ #include <ctype.h>
+ 
+ #include "lib/bluetooth.h"
+diff --git a/client/player.c b/client/player.c
+index eed8d23..8942087 100644
+--- a/client/player.c
++++ b/client/player.c
+@@ -24,7 +24,7 @@
+ #include <string.h>
+ #include <sys/ioctl.h>
+ #include <sys/uio.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ #include <sys/timerfd.h>
+ #include <sys/stat.h>
+ 
+diff --git a/src/shared/shell.c b/src/shared/shell.c
+index a8fa876..7899157 100644
+--- a/src/shared/shell.c
++++ b/src/shared/shell.c
+@@ -22,9 +22,14 @@
+ #include <stdbool.h>
+ #include <signal.h>
+ #include <sys/signalfd.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ #include <getopt.h>
+ #include <fcntl.h>
++#include <ctype.h>
++#include <stdint.h>
++#include <string.h>
++#include <sys/types.h>
++#include <sys/wait.h>
+ 
+ #include <readline/readline.h>
+ #include <readline/history.h>
+@@ -1697,3 +1702,212 @@ int bt_shell_get_timeout(void)
+ {
+ 	return data.timeout;
+ }
++
++
++/*
++ * Minimal wordexp implementation for toolchains (uClibc) without wordexp.
++ * BlueZ only uses wordexp for splitting command lines, so whitespace based
++ * tokenization is sufficient here.
++ */
++static void *shell_reallocarray(void *ptr, size_t nmemb, size_t size)
++{
++	if (nmemb != 0 && size > SIZE_MAX / nmemb) {
++		errno = ENOMEM;
++		return NULL;
++	}
++	return realloc(ptr, nmemb * size);
++}
++
++static char **shell_tokenize(const char *input, int *count)
++{
++	char *str, *p;
++	char **tokens;
++	int max_tokens = 10;
++	int token_count = 0;
++
++	if (!input || !count)
++		return NULL;
++
++	*count = 0;
++	if (*input == '\0') {
++		tokens = malloc(sizeof(char *));
++		if (tokens)
++			tokens[0] = NULL;
++		return tokens;
++	}
++
++	str = strdup(input);
++	if (!str)
++		return NULL;
++
++	tokens = malloc(max_tokens * sizeof(char *));
++	if (!tokens) {
++		free(str);
++		return NULL;
++	}
++
++	p = str;
++	while (*p) {
++		char *start;
++
++		while (*p && isspace((unsigned char)*p))
++			p++;
++		if (!*p)
++			break;
++
++		start = p;
++		while (*p && !isspace((unsigned char)*p))
++			p++;
++
++		if (p > start) {
++			size_t len = p - start;
++
++			if (token_count >= max_tokens) {
++				char **new_tokens;
++
++				max_tokens *= 2;
++				new_tokens = realloc(tokens,
++						max_tokens * sizeof(char *));
++				if (!new_tokens) {
++					while (token_count-- > 0)
++						free(tokens[token_count]);
++					free(tokens);
++					free(str);
++					return NULL;
++				}
++				tokens = new_tokens;
++			}
++
++			tokens[token_count] = malloc(len + 1);
++			if (!tokens[token_count]) {
++				while (token_count-- > 0)
++					free(tokens[token_count]);
++				free(tokens);
++				free(str);
++				return NULL;
++			}
++			memcpy(tokens[token_count], start, len);
++			tokens[token_count][len] = '\0';
++			token_count++;
++		}
++	}
++
++	tokens[token_count] = NULL;
++	*count = token_count;
++	free(str);
++	return tokens;
++}
++
++int wordexp(const char *words, wordexp_t *we, int flags)
++{
++	char **tokens;
++	char **new_wordv;
++	char *new_strings;
++	char *current;
++	size_t total_bytes = 0;
++	int token_count = 0;
++	int i, start_index;
++
++	if (!we)
++		return WRDE_NOSPACE;
++
++	if (flags & WRDE_REUSE)
++		wordfree(we);
++
++	if ((flags & WRDE_APPEND) == 0) {
++		we->we_wordc = 0;
++		we->we_wordv = NULL;
++		we->we_strings = NULL;
++		we->we_nbytes = 0;
++	}
++
++	if (!words)
++		return WRDE_SYNTAX;
++
++	tokens = shell_tokenize(words, &token_count);
++	if (!tokens)
++		return WRDE_NOSPACE;
++
++	if (token_count == 0) {
++		free(tokens);
++		if (!we->we_wordv) {
++			we->we_wordv = malloc(sizeof(char *));
++			if (!we->we_wordv)
++				return WRDE_NOSPACE;
++		}
++		we->we_wordv[0] = NULL;
++		we->we_wordc = 0;
++		return WRDE_SUCCESS;
++	}
++
++	for (i = 0; i < token_count; i++)
++		total_bytes += strlen(tokens[i]) + 1;
++
++	if (flags & WRDE_APPEND)
++		new_wordv = shell_reallocarray(we->we_wordv,
++				we->we_wordc + token_count + 1, sizeof(char *));
++	else
++		new_wordv = shell_reallocarray(NULL, token_count + 1,
++				sizeof(char *));
++	if (!new_wordv) {
++		for (i = 0; i < token_count; i++)
++			free(tokens[i]);
++		free(tokens);
++		wordfree(we);
++		return WRDE_NOSPACE;
++	}
++	we->we_wordv = new_wordv;
++
++	if (flags & WRDE_APPEND)
++		new_strings = realloc(we->we_strings,
++				we->we_nbytes + total_bytes);
++	else
++		new_strings = malloc(total_bytes);
++	if (!new_strings) {
++		for (i = 0; i < token_count; i++)
++			free(tokens[i]);
++		free(tokens);
++		free(we->we_wordv);
++		we->we_wordv = NULL;
++		return WRDE_NOSPACE;
++	}
++	we->we_strings = new_strings;
++
++	if (flags & WRDE_APPEND)
++		current = we->we_strings + we->we_nbytes;
++	else {
++		current = we->we_strings;
++		we->we_nbytes = 0;
++	}
++
++	start_index = we->we_wordc;
++	for (i = 0; i < token_count; i++) {
++		size_t len = strlen(tokens[i]);
++
++		memcpy(current, tokens[i], len + 1);
++		we->we_wordv[start_index + i] = current;
++		current += len + 1;
++		free(tokens[i]);
++	}
++	free(tokens);
++
++	we->we_wordv[start_index + token_count] = NULL;
++	we->we_wordc += token_count;
++	we->we_nbytes += total_bytes;
++
++	return WRDE_SUCCESS;
++}
++
++void wordfree(wordexp_t *we)
++{
++	if (!we)
++		return;
++
++	free(we->we_wordv);
++	free(we->we_strings);
++
++	we->we_wordv = NULL;
++	we->we_strings = NULL;
++	we->we_nbytes = 0;
++	we->we_wordc = 0;
++}
+diff --git a/tools/mesh-gatt/config-client.c b/tools/mesh-gatt/config-client.c
+index 7bdd028..c0b7098 100644
+--- a/tools/mesh-gatt/config-client.c
++++ b/tools/mesh-gatt/config-client.c
+@@ -20,7 +20,7 @@
+ #include <inttypes.h>
+ #include <stdbool.h>
+ #include <sys/uio.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ 
+ #include <glib.h>
+ 
+diff --git a/tools/mesh-gatt/config-server.c b/tools/mesh-gatt/config-server.c
+index a53f4c2..9918f48 100644
+--- a/tools/mesh-gatt/config-server.c
++++ b/tools/mesh-gatt/config-server.c
+@@ -20,7 +20,7 @@
+ #include <inttypes.h>
+ #include <stdbool.h>
+ #include <sys/uio.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ 
+ #include <glib.h>
+ #include "tools/mesh/config-model.h"
+diff --git a/tools/mesh-gatt/gatt.c b/tools/mesh-gatt/gatt.c
+index ab9743c..1df0e26 100644
+--- a/tools/mesh-gatt/gatt.c
++++ b/tools/mesh-gatt/gatt.c
+@@ -18,7 +18,7 @@
+ #include <stdlib.h>
+ #include <stdbool.h>
+ #include <sys/uio.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ 
+ #include <glib.h>
+ 
+diff --git a/tools/mesh-gatt/node.c b/tools/mesh-gatt/node.c
+index 356e1cd..2927ecf 100644
+--- a/tools/mesh-gatt/node.c
++++ b/tools/mesh-gatt/node.c
+@@ -18,7 +18,7 @@
+ #include <stdlib.h>
+ #include <stdbool.h>
+ #include <sys/uio.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ #include <inttypes.h>
+ 
+ #include <glib.h>
+diff --git a/tools/mesh-gatt/onoff-model.c b/tools/mesh-gatt/onoff-model.c
+index 9dfedd8..410b148 100644
+--- a/tools/mesh-gatt/onoff-model.c
++++ b/tools/mesh-gatt/onoff-model.c
+@@ -20,7 +20,7 @@
+ #include <inttypes.h>
+ #include <stdbool.h>
+ #include <sys/uio.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ #include <readline/readline.h>
+ #include <readline/history.h>
+ #include <glib.h>
+diff --git a/tools/mesh-gatt/prov.c b/tools/mesh-gatt/prov.c
+index 1f3f62d..f8de784 100644
+--- a/tools/mesh-gatt/prov.c
++++ b/tools/mesh-gatt/prov.c
+@@ -17,7 +17,7 @@
+ #include <stdlib.h>
+ #include <stdbool.h>
+ #include <sys/uio.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ 
+ #include <readline/readline.h>
+ #include <readline/history.h>
+diff --git a/tools/meshctl.c b/tools/meshctl.c
+index 00a68a3..bacbeac 100644
+--- a/tools/meshctl.c
++++ b/tools/meshctl.c
+@@ -18,7 +18,7 @@
+ #include <unistd.h>
+ #include <stdlib.h>
+ #include <stdbool.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ 
+ #include <inttypes.h>
+ #include <ctype.h>
+diff --git a/tools/obexctl.c b/tools/obexctl.c
+index a398b09..d7f16c5 100644
+--- a/tools/obexctl.c
++++ b/tools/obexctl.c
+@@ -20,7 +20,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <inttypes.h>
+-#include <wordexp.h>
++#include <android/compat/wordexp.h>
+ #include <ctype.h>
+ 
+ #include <glib.h>
