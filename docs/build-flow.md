@@ -59,10 +59,12 @@
 
 `project/mk/board_config.mk` 被以下 Makefile 统一加载：
 
-- `sysdrv/Makefile`
+- `sysdrv/Makefile`（其配置与各阶段 target 分布在 `sysdrv/mk/*.mk`）
 - `sysdrv/Makefile.param`
 - `media/Makefile.param`
 - `project/app/Makefile.param`
+
+公共颜色和并行数默认值统一由 `project/mk/common.mk` 提供。
 
 加载行为：
 

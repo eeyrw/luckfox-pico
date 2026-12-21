@@ -2,6 +2,7 @@
 MAKE_PARAM_DIR := $(shell dirname $(realpath $(lastword $(MAKEFILE_LIST))))
 
 include $(abspath $(MAKE_PARAM_DIR)/../../project/mk/board_config.mk)
+include $(abspath $(MAKE_PARAM_DIR)/../../project/mk/common.mk)
 
 # CMake 4.x removed compatibility with cmake_minimum_required(VERSION <3.5).
 # Vendor app CMakeLists may still request older versions; use a 3.5 policy
@@ -44,16 +45,6 @@ endif
 ################################################################################
 ##   Public Configuraton
 ################################################################################
-C_BLACK  = \e[30;1m
-C_RED    = \e[31;1m
-C_GREEN  = \e[32;1m
-C_YELLOW = \e[33;1m
-C_BLUE   = \e[34;1m
-C_PURPLE = \e[35;1m
-C_CYAN   = \e[36;1m
-C_WHITE  = \e[37;1m
-C_NORMAL = \033[0m
-
 PATH:=$(RK_APP_PATH_PC_TOOLS):$(PATH)
 
 RK_APP_TOOLS_MKFS_SQUASHFS := mkfs_squashfs.sh
@@ -97,14 +88,8 @@ RK_APP_CROSS_CFLAGS := -mtune=cortex-a76.cortex-a55
 RK_APP_ARCH_TYPE := arm64
 endif
 
-ifneq ($(RK_JOBS),)
-RK_APP_JOBS:=$(RK_JOBS)
-endif
 ifeq ($(RK_APP_JOBS),)
-RK_APP_JOBS:=$(shell echo `getconf _NPROCESSORS_ONLN`)
-endif
-ifeq ($(RK_APP_JOBS),0)
-RK_APP_JOBS:=6
+RK_APP_JOBS := $(RK_JOBS)
 endif
 
 ################################################################################

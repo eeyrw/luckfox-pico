@@ -61,8 +61,13 @@
 - [~] **将 `rootfs.sh`/`package.sh` 中大量 heredoc 与 `eval` 动态变量拆成模板和明确参数的分区打包脚本**
   - 已移除 `package.sh`/`rootfs.sh` 中分区 fs_type 的 `eval` 动态取值，以及 `build_ota` 的 `eval $tar_cmd`
   - heredoc 和更细的打包函数拆分仍待继续
-- [ ] 抽出 `sysdrv/Makefile.param`、`project/app/Makefile.param`、`media/Makefile.param` 的公共宏到统一 `project/mk/common.mk`
-- [ ] 将 `sysdrv/Makefile` 按 uboot/kernel/buildroot/busybox/rootfs/tools 拆成 include 文件
+- [x] **抽出 `sysdrv/Makefile.param`、`project/app/Makefile.param`、`media/Makefile.param` 的公共宏到统一 `project/mk/common.mk`**
+  - 统一终端颜色变量
+  - 统一 `RK_JOBS` 解析（优先 build.sh 导出值，否则按 CPU 数并兜底 6），子工程分别派生 `SYSDRV_JOBS` / `RK_MEDIA_JOBS` / `RK_APP_JOBS`
+- [x] **将 `sysdrv/Makefile` 按 uboot/kernel/buildroot/busybox/rootfs/tools 拆成 include 文件**
+  - 主 Makefile 仅保留入口和 include 列表
+  - 拆分为 `sysdrv/mk/{config,targets,prepare,uboot,kernel,buildroot,tools,drv,rootfs,env,clean}.mk`
+  - legacy busybox 仍由 `sysdrv/legacy/rootfs.mk` 按需 include
 - [x] 镜像源选择从构建时静默修改 `.config` 改为显式配置（当前由 BR2_EXTERNAL defconfig 中的 `BR2_PRIMARY_SITE` 固定；`buildroot_mirror_select.sh` 保留但构建流程不再自动调用）
 - [ ] 预编译库、工具链、源码和资源包边界整理（下载/安装脚本或 Git LFS）
 - [x] 整理详细 SDK 编译/打包流程文档（`docs/build-flow.md`），明确各阶段输入文件与输出文件

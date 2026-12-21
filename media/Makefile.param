@@ -2,6 +2,7 @@
 MAKE_PARAM_DIR := $(shell dirname $(realpath $(lastword $(MAKEFILE_LIST))))
 
 include $(abspath $(MAKE_PARAM_DIR)/../project/mk/board_config.mk)
+include $(abspath $(MAKE_PARAM_DIR)/../project/mk/common.mk)
 
 # CMake 4.x removed compatibility with cmake_minimum_required(VERSION <3.5).
 # Several vendor CMakeLists still request 2.8/3.0/3.2; let CMake 4 configure
@@ -44,16 +45,6 @@ endif
 ################################################################################
 ##   Public Configuraton
 ################################################################################
-C_BLACK  = \e[30;1m
-C_RED    = \e[31;1m
-C_GREEN  = \e[32;1m
-C_YELLOW = \e[33;1m
-C_BLUE   = \e[34;1m
-C_PURPLE = \e[35;1m
-C_CYAN   = \e[36;1m
-C_WHITE  = \e[37;1m
-C_NORMAL = \033[0m
-
 RK_MEDIA_OPTS := -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64 -ffunction-sections -fdata-sections
 ifeq ($(RK_BUILD_VERSION_TYPE),DEBUG)
 RK_MEDIA_OPTS += -O0
@@ -91,14 +82,8 @@ RK_MEDIA_ARCH_TYPE := arm64
 RK_MEDIA_CROSS_CFLAGS += -mtune=cortex-a76.cortex-a55
 endif
 
-ifneq ($(RK_JOBS),)
-RK_MEDIA_JOBS:=$(RK_JOBS)
-endif
 ifeq ($(RK_MEDIA_JOBS),)
-RK_MEDIA_JOBS:=$(shell echo `getconf _NPROCESSORS_ONLN`)
-endif
-ifeq ($(RK_MEDIA_JOBS),0)
-RK_MEDIA_JOBS:=6
+RK_MEDIA_JOBS := $(RK_JOBS)
 endif
 
 ################################################################################
