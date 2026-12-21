@@ -211,10 +211,12 @@ recovery/离线环境，不要在正在运行的 rootfs 上直接对 `/dev/mtd6`
 
 原理：RV1106 的 `rv1106.dtsi` 注册了 `syscon-reboot-mode`（GRF offset `0x20200`，
 即物理地址 `0xFF020200`），Linux 通过 `reboot(RESTART2, "loader")` 通知内核
-reboot-mode 驱动写入 `0x5242C301`；下次启动时 U-Boot 检测到 `boot mode: loader` 后
-执行 `download` 进入 Rockusb。注意 **BusyBox 自带的 `reboot loader` 不支持参数，
-实际会按普通重启处理**（SDK 里 legacy BusyBox 的 `0009-halt-Support-rebooting-with-arg.patch`
-补过这个功能，但 Buildroot 的 BusyBox 没打这个补丁）。
+reboot-mode 驱动写入 `0x5242C301`；下次启动时进入 Rockchip USB 下载模式。
+
+> 当前 Buildroot 的 BusyBox 1.37.0 已应用
+> `sysdrv/tools/board/buildroot/external/patches/busybox/1.37.0/0101-halt-Support-rebooting-with-arg.patch`，
+> 所以 `busybox reboot loader` 也可用（`reboot --help` 不会显示参数，但实测能进入下载模式）。
+> `rk-reboot` 仍保留，作为显式、可校验模式参数的独立工具，且不依赖 BusyBox 补丁。
 
 ### 4.1 推荐：`rk-reboot` + `enter-loader.sh`
 
@@ -251,8 +253,8 @@ ssh root@172.32.0.93 'sync; (rk-reboot loader >/dev/null 2>&1 &)'
 
 > 注意用 `(... &)` 让板端 ssh 命令提前返回，否则主机 ssh 可能因 USB 网络突然断开而挂住。
 
-如果板端暂时还没有 `rk-reboot`（旧 rootfs），`enter-loader.sh` 会自动回退到下面两种方式，
-也可手动执行：
+如果板端暂时还没有 `rk-reboot`（旧 rootfs），也可以直接执行 `busybox reboot loader`
+（需要对应 BusyBox 补丁）；`enter-loader.sh` 还会自动回退到下面两种方式：
 
 ```bash
 # 方法 A：Python RESTART2 syscall（板端有 python3）
@@ -268,9 +270,9 @@ ssh root@172.32.0.93 'devmem 0xFF020200 32 0x5242C301 && sync && reboot -f'
 
 - 正常系统读取 `cat /sys/kernel/boot_mode` 为 `normal`，`devmem 0xFF020200 32` 为
   `0x5242C300`。
-- 执行 `rk-reboot loader` 后，USB 设备从网卡模式变为
-  `2207:110c`，`upgrade_tool ld` 显示 `DevNo=1 ... Mode=Maskrom`（空 SerialNo），
-  即已经进入 USB 下载模式，无需再按 BOOT 键。
+- 执行 `rk-reboot loader`（或当前 Buildroot 的 `busybox reboot loader`）后，USB 设备从
+  网卡模式变为 `2207:110c`，`upgrade_tool ld` 显示 `DevNo=1 ... Mode=Maskrom`
+  （空 SerialNo），即已经进入 USB 下载模式，无需再按 BOOT 键。
 - 如果只是测试进入后想回到正常系统而不刷机，直接 `upgrade_tool rd` 可能报
   `Reset Device Fail!`，需要先下载 loader 到 RAM（不写 flash）再复位：
 
@@ -315,6 +317,12 @@ Rockchip 的 **Thunder Boot（TB）快速启动方案** 在 Luckfox SDK 中的�
   使用 Busybox tiny rootfs、erofs/initramfs 打包、`fastboot_server` 等，和当前板的路由不同；
 - 它们的“fastboot”与 `adb fastboot` / `fastboot flash` 无关；SDK 的烧写入口是
   `rkflash.sh` + `upgrade_tool`/SocToolKit（Loader/Maskrom 模式），不是 `fastboot` 协议。
+- Fastboot 与 legacy BusyBox 没有必然绑定关系：两个 FASTBOOT BoardConfig 同时设置了
+  `LF_TARGET_ROOTFS=busybox`，而 `LF_TARGET_ROOTFS=busybox` 才会加载
+  `sysdrv/legacy/rootfs.mk` 和 `sysdrv/tools/board/busybox`（BusyBox 1.27.2 + 10 个补丁）。
+  其中 `0009-halt-Support-rebooting-with-arg.patch` 只是提供 `reboot loader` 能力，
+  不是 Thunder Boot 必需；如果后续把 FASTBOOT 板型迁移到 Buildroot 或明确退役，
+  整个 legacy BusyBox 树与补丁集都可以归档。
 
 ## 6. 推荐日常调试闭环
 

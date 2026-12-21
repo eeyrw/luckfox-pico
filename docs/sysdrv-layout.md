@@ -189,6 +189,12 @@ boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
 | `custom` rootfs | 无 BoardConfig、无 `tools/board/custom*` 资产；仅残留 `custom` 目标/注释/变量 | **已移除**，不是受支持构建路径 |
 | `busybox` rootfs | `BoardConfig-SPI_NAND-Busybox-RV1106_Luckfox_Pico_Pro_Max-IPC_FASTBOOT.mk`、`BoardConfig-EMMC-Busybox-RV1106_Luckfox_Pico_Ultra-IPC_FASTBOOT.mk`；`build_recovery` 通过 `busybox` 目标构建 recovery tiny rootfs | **暂保留为 legacy**，但仅限 `LF_TARGET_ROOTFS=busybox` 时加载 |
 
+> 说明：是 FASTBOOT 板级配置显式选择了 `LF_TARGET_ROOTFS=busybox`，才触发 legacy
+> BusyBox 路径；Thunder Boot 本身并不强制要求 BusyBox，也不要求旧 BusyBox 的 10 个补丁。
+> `0009-halt-Support-rebooting-with-arg.patch`（`reboot loader` 支持）只是便利补丁，
+> 已同时迁移到 Buildroot BusyBox 1.37.0（`0101-halt-Support-rebooting-with-arg.patch`），
+> 并且当前又提供了独立工具 `rk-reboot`。
+
 后续归档/移除 busybox 路径的前置条件：
 
 1. 明确两个 FASTBOOT 板型是否退役，或将其 rootfs 迁移到 Buildroot 方案。
