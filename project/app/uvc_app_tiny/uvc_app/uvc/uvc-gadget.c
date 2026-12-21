@@ -3665,7 +3665,8 @@ static int uvc_events_process(struct uvc_device *dev) {
 
   case UVC_EVENT_STREAMOFF:
     LOG_INFO("uvc_events_process:UVC_EVENT_STREAMOFF enter\n");
-    set_uvc_control_stop(dev->video_id);
+    /* Stop VI/VENC first, then synchronously reset 3A/IPC before the next
+     * STREAMON can start a new pipeline. */
     uvc_control_streamoff(dev->video_id);
     /* Stop V4L2 streaming... */
     if (!dev->run_standalone && dev->vdev->is_streaming) {
@@ -3958,7 +3959,6 @@ int uvc_gadget_main(struct uvc_function_config *fc) {
       uvc_video_process(udev);
   }
 
-  set_uvc_control_stop(id);
   uvc_control_streamoff(id);
   if (udev->v4l2_streaming) {
     uvc_video_stream(udev, 0);

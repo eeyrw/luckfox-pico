@@ -312,3 +312,27 @@
   表现像控制端点卡死）。内核 `uvc_video.c` 现在跟踪 request 的 queued 状态，
   只 dequeue 真正在 UDC 中的 request；实测多次 STREAMON/STREAMOFF 后
   `v4l2-ctl --set-fmt-video`/VLC 均可正常继续打开。
+
+
+## 14. UVC 重复启停后 ISP 模块掉线、画面发暗/噪点大
+
+- 现象：`dmesg` 出现
+  `rkisp-vir0: waiting on params stream on event timeout` 和
+  `rkisp rkisp-vir0: can not get first iq setting in stream on`；
+  同时 `/proc/rkisp-vir0` 中 `GAMMA_OUT/CCM/LSC/AWBGAIN/BAY3D` 等变成 `OFF`，
+  画面发暗、灰绿、噪点大，`/tmp/app.log` 反复打印 `AWB stats invalid, ignore`
+  和 `sof disorder/stats disorder`。
+- 原因：UVC STREAMOFF 处理里把 `set_uvc_control_stop()` 放到
+  `uvc_control_streamoff()` 之前，导致主循环并发执行
+  `camera_control_stop()`（`rk_isp_deinit/init`）与 VI/VENC 停止/下一次
+  STREAMON，3A/ISP 首帧 IQ 参数丢失。社区同类问题还提到：
+  - ISP 时域降噪 `BAY3D` 在建流时分配 buffer 失败会被关掉，画面更噪；
+  - 多次重建 pipeline 后 `GAMMA_OUT` 可能丢失，画面中灰被压暗。
+  参考：`ashbmstu/luckfox-pico-webcam` 的 `docs/troubleshooting.md`、
+  `docs/roadmap.md`（WP7/WP8）。
+- 修复：STREAMOFF 先同步 `uvc_control_streamoff()` 停 VI/VENC，完成后再同步
+  `camera_control_stop()` 重置 3A/ISP，去掉异步 stop 标志路径。实测连续快速
+  开关 6 次后所有关键 ISP 模块保持 `ON`，`dmesg` 无超时，`AWB stats invalid`
+  归零，画面亮度保持一致。
+- 诊断：推流时 `cat /proc/rkisp-vir0 | grep -E 'GAMMA_OUT|CCM|LSC|BAY3D|AWBGAIN'`
+  应看到 `ON(...)`；若看到 `OFF(0x0)` 再检查 `dmesg`/`/tmp/app.log`。

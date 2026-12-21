@@ -186,3 +186,42 @@ VLC 3.0.23 对 `v4l2:///dev/video0` 默认能正常打开 H264；但实测加
 `--live-caching=0 --clock-jitter=0 --clock-synchro=0` 会出现
 `more than 5 seconds of late video` 或 `buffer deadlock prevented`，不建议这样
 硬关 VLC 时钟，优先换 `ffplay`/`mpv` 或保留默认缓存。
+
+## 图像发暗/噪点大/颜色异常（ISP 未拿到首个 IQ 参数）
+
+现象：刚上电第一画面正常，但反复打开/关闭 UVC 后图像变暗、噪点多、颜色灰绿；
+`/proc/rkisp-vir0` 里 `GAMMA_OUT`、`CCM`、`LSC`、`AWBGAIN`、`BAY3D` 等多为
+`OFF`，`dmesg` 出现：
+
+```text
+rkisp-vir0: waiting on params stream on event timeout
+rkisp rkisp-vir0: can not get first iq setting in stream on
+```
+
+根因：STREAMOFF 时如果在 VI/VENC 还没停干净时就异步触发
+`camera_control_stop()`（`rk_isp_deinit`/`rk_isp_init`），下一个 STREAMON
+会和 3A 初始化并发，导致 ISP 收不到首帧 IQ 参数。这是之前重构 UVC 事件顺序
+时引入的回归：`set_uvc_control_stop()` 被提前到 `uvc_control_streamoff()` 之前，
+主循环的 ISP 重置与流停止/重启发生竞争。
+
+修复：`UVC_EVENT_STREAMOFF` 先同步执行 `uvc_control_streamoff()`（停 VI/VENC），
+停止完成后再同步调用 `camera_control_stop()` 重置 3A/ISP，全部完成才允许下一个
+STREAMON。实测连续 6 次快速打开/关闭后，`/proc/rkisp-vir0` 的
+`GAMMA_OUT/CCM/LSC/AWBGAIN/BAY3D/RAWAWB` 均保持 `ON`，`dmesg` 无 params
+timeout / first iq 报错，`/tmp/app.log` 无 `sof disorder`/`AWB stats invalid`，
+首帧和循环后的画面亮度一致（mean luma 约 96，无变暗）。
+
+诊断命令（板端在推流时执行）：
+
+```bash
+cat /proc/rkisp-vir0 | grep -E 'AWBGAIN|CCM|LSC|GAMMA_OUT|BAY3D|CPROC|HDRDRC|RAWAWB'
+dmesg | grep -iE 'params stream|first iq|bay3d|MIPI drop'
+grep -a -E 'sof disorder|stats disorder|AWB stats invalid' /tmp/app.log
+```
+
+正常时关键 ISP 模块应为 `ON(...)`，`BAY3D` 为 `ON(...)`；如果仍是 `OFF(0x0)`，
+优先检查 `/tmp/app.log` 里的 ISP/3A 初始化顺序和 `dmesg` 的 `params stream on
+event timeout`。另外 SC3336 模组使用
+`/oem/usr/share/iqfiles/sc3336_CMK-OT2119-PC1_30IRC-F16.json`，这是正确的
+CMK-OT2119-PC1 模组 IQ；低照度/近距离失焦会放大噪点和模糊，不要只凭暗室近摄
+判断 ISP 参数错误。

@@ -366,13 +366,33 @@ void uvc_control_inbuf_deinit() {
 }
 
 void uvc_control_streamoff(int video_id) {
+  bool was_running = false;
+
   pthread_mutex_lock(&lock);
   if (uvc_process_init_flag) {
     UVC_CTRL_INFO uvc_ctrl_info = uvc_find_uvc_ctrl_info_by_id(video_id);
     uvc_process_stop(uvc_ctrl_info);
+    was_running = true;
   }
   uvc_process_init_flag = false;
   pthread_mutex_unlock(&lock);
+
+  /*
+   * Reset the vendor 3A/IPC engine synchronously after the VI/VENC pipeline
+   * has stopped and before the next STREAMON can arrive.  Doing this from
+   * the asynchronous main loop raced with STREAMOFF/STREAMON and left the
+   * ISP without its first IQ params ("can not get first iq setting in
+   * stream on"), which turned off GAMMA/CCM/LSC/BAY3D and produced a very
+   * dark, noisy picture.
+   */
+  if (was_running && camera_stop_callback) {
+    for (unsigned int i = 0; i < CAM_MAX_NUM; i++) {
+      if (uvc_ctrl[i].id == video_id) {
+        camera_stop_callback(i);
+        break;
+      }
+    }
+  }
 }
 
 void uvc_control_delete(int video_id) {

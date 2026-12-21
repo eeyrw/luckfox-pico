@@ -62,6 +62,9 @@
     dequeue 报错和控制请求超时；修复 DQEVENT ENOENT 日志/缓存释放/泄漏
   - 注意保留 `camera_control_stop()` 的 ISP deinit/init，否则下次
     `RK_MPI_VI_EnableChn` 会卡约 1s
+  - 修复重复启停后 ISP 首帧 IQ 参数丢失（`can not get first iq setting in stream on`）：
+    STREAMOFF 内同步停 VI/VENC 后再同步重置 3A/ISP，不再用异步 stop 标志；
+    连续 6 次开关后 `GAMMA_OUT/CCM/LSC/BAY3D/AWBGAIN` 均保持 ON，画面不再变暗/变噪
 - [x] **P0.12 记录板端固定地址与 UVC/USB 网卡共存**
   - eth0 静态地址固定为 `192.168.10.93/24`，配置在
     `overlay-luckfox-buildroot-init/etc/network/interfaces`，PC 直连侧可用
