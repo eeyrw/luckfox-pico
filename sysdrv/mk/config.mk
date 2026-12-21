@@ -30,7 +30,10 @@ endif
 
 
 SYSDRV_ROOTFS_FS_TYPE ?= $(fs_type)
-ifneq ($(RK_ROOTFS_FS_TPYE),)
+ifneq ($(RK_ROOTFS_FS_TYPE),)
+SYSDRV_ROOTFS_FS_TYPE := $(RK_ROOTFS_FS_TYPE)
+else ifneq ($(RK_ROOTFS_FS_TPYE),)
+# Backward compatibility for older external board configs.
 SYSDRV_ROOTFS_FS_TYPE := $(RK_ROOTFS_FS_TPYE)
 endif
 

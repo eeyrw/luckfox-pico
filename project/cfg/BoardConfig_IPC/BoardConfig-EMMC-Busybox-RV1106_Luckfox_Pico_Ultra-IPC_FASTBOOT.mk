@@ -1,12 +1,12 @@
 #!/bin/bash
 
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/board-common.sh"
+
 #################################################
 # 	Board Config
 #################################################
-export LF_ORIGIN_BOARD_CONFIG=BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_Ultra-IPC_FASTBOOT.mk
 
 # Target CHIP
-export RK_CHIP=rv1106
 
 # app config
 export RK_APP_TYPE="RK_FASTBOOT_SERVER SMART_DOOR_RV1106_NORMAL"
@@ -70,13 +70,10 @@ export LF_TARGET_ROOTFS=busybox
 #################################################
 
 # Target arch
-export RK_ARCH=arm
 
 # Target Toolchain Cross Compile
-export RK_TOOLCHAIN_CROSS=arm-rockchip830-linux-uclibcgnueabihf
 
 #misc image
-export RK_MISC=wipe_all-misc.img
 
 # Uboot defconfig
 export RK_UBOOT_DEFCONFIG=luckfox_rv1106_uboot_emmc_tb_defconfig

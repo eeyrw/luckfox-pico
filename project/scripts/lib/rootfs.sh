@@ -8,24 +8,11 @@ function __BUILD_ENABLE_COREDUMP_SCRIPT() {
 
 	tmp_path=$RK_PROJECT_PACKAGE_ROOTFS_DIR/etc/profile.d/enable_coredump.sh
 	coredump2sdcard="$RK_PROJECT_PACKAGE_ROOTFS_DIR/usr/bin/coredump2sdcard.sh"
-	cat >$coredump2sdcard <<EOF
-#!/bin/sh
-exec cat -  > "/mnt/sdcard/core-\$1-\$2"
-EOF
-	chmod a+x $coredump2sdcard
+	cp -f "$PROJECT_TEMPLATE_DIR/coredump2sdcard.sh" "$coredump2sdcard"
+	chmod a+x "$coredump2sdcard"
 
-	cat >$tmp_path <<EOF
-#!/bin/sh
-if [ "\$(id -u)" -ne 0 ]; then
-    return 0 2>/dev/null || exit 0
-fi
-if [ "\$(id -u)" = "0" ]; then
-ulimit -c unlimited
-echo "/data/core-%p-%e" > /proc/sys/kernel/core_pattern
-echo "| /usr/bin/coredump2sdcard.sh %p %e" > /proc/sys/kernel/core_pattern
-fi
-EOF
-	chmod u+x $tmp_path
+	cp -f "$PROJECT_TEMPLATE_DIR/enable_coredump.sh" "$tmp_path"
+	chmod u+x "$tmp_path"
 }
 
 
@@ -150,22 +137,7 @@ function __PACKAGE_OEM() {
 	fi
 
 	mkdir -p "$(dirname "$RK_PROJECT_FILE_OEM_SCRIPT")"
-	cat >"$RK_PROJECT_FILE_OEM_SCRIPT" <<'EOF'
-#!/bin/sh
-[ -f /etc/profile.d/RkEnv.sh ] && source /etc/profile.d/RkEnv.sh
-case $1 in
-	start)
-		sh /oem/usr/bin/RkLunch.sh
-		;;
-	stop)
-		sh /oem/usr/bin/RkLunch-stop.sh
-		;;
-	*)
-		exit 1
-		;;
-esac
-EOF
-
+	cp -f "$PROJECT_TEMPLATE_DIR/S21appinit.sh" "$RK_PROJECT_FILE_OEM_SCRIPT"
 	chmod a+x $RK_PROJECT_FILE_OEM_SCRIPT
 	cp -f $RK_PROJECT_FILE_OEM_SCRIPT $RK_PROJECT_PACKAGE_ROOTFS_DIR/etc/init.d
 }
@@ -186,7 +158,7 @@ function __PACKAGE_USERDATA() {
 
 function __PACKAGE_ROOTFS() {
 	local rootfs_tarball rootfs_out_dir
-	rootfs_tarball="$RK_PROJECT_PATH_SYSDRV/rootfs_${RK_LIBC_TPYE}_${RK_CHIP}.tar"
+	rootfs_tarball="$RK_PROJECT_PATH_SYSDRV/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}.tar"
 
 	if [ ! -f "$rootfs_tarball" ]; then
 		msg_error "Build rootfs is not yet complete, packaging cannot proceed!"
@@ -352,175 +324,13 @@ EOF
 	done
 	case $RK_BOOT_MEDIUM in
 	sd_card)
-		cat >>"$RK_PROJECT_FILE_ROOTFS_SCRIPT" <<'EOF'
-for i in $(seq 5 8); do
-	det_partition="/dev/mmcblk1p$i"
-	mount_point=$(mount | grep "$det_partition" | awk '{print $3}')
-	if [ -n "$mount_point" ]; then
-	echo "Unmounting : $det_partition ($mount_point)"
-	umount "$det_partition"
-	else
-	echo "Partition is not mounted: $det_partition"
-	fi
-done
-EOF
+		cat "$PROJECT_TEMPLATE_DIR/S20linkmount_sd_unmount.sh" >>"$RK_PROJECT_FILE_ROOTFS_SCRIPT"
 		;;
 	*) ;;
 	esac
 	echo "fi }" >>"$RK_PROJECT_FILE_ROOTFS_SCRIPT"
 
-	cat >>"$RK_PROJECT_FILE_ROOTFS_SCRIPT" <<'EOF'
-mount_part(){
-if [ -z "$1" -o -z "$2" -o -z "$3" ];then
-	echo "Invalid paramter, exit !!!"
-	exit 1
-fi
-root_dev=$(mountpoint -n /)
-root_dev=${root_dev%% *}
-partname=$1
-part_dev=/dev/block/by-name/$1
-mountpt=$2
-part_fstype=$3
-part_realdev=$(realpath $part_dev)
-
-if [ ! -d $mountpt ]; then
-	if [ "$mountpt" = "IGNORE" -a "emmc" = "$bootmedium" ];then
-		if [ "$root_dev" = "$part_realdev" ];then
-			resize2fs $part_dev
-		fi
-		return 0;
-	elif [ "$mountpt" = "IGNORE" -a "sd_card" = "$bootmedium" ];then
-		if [ "$root_dev" = "$part_realdev" ];then
-			resize2fs $part_dev
-		fi
-		return 0;
-	else
-		echo "${0} info: mount point path [$mountpt] not found, skip..."
-		return 1;
-	fi
-fi
-
-if test -h $part_dev; then
-case $bootmedium in
-	emmc|sd_card)
-		if [ "$root_dev" = "$part_realdev" ];then
-			resize2fs $part_dev
-		else
-			e2fsck -y $part_dev
-			mount -t $part_fstype $part_dev $mountpt
-			if [ $? -eq 0 ]; then
-				resize2fs $part_dev
-				tune2fs $part_dev -L $partname
-			else
-				echo "mount $partname error, try to format..."
-				mke2fs -F -L $partname $part_dev  && \
-					tune2fs -c 0 -i 0 $part_dev && \
-					mount -t $part_fstype $part_dev $mountpt
-			fi
-		fi
-		;;
-	spi_nand|slc_nand)
-		if [ $partname = "rootfs" ];then
-			echo "rootfs mount on $root_dev"
-		elif [ "$part_fstype" = "ubifs" ]; then
-			part_no=$(echo $part_realdev | grep -oE "[0-9]*$")
-			ubi_dev=/dev/ubi${part_no}
-			ubi_vol=${ubi_dev}_0
-			mount | grep $ubi_vol
-			if [ $? -eq 0 ];then
-				echo "***********$partname has been mounted***********"
-			else
-				if [ ! -e $ubi_vol ];then
-					echo "***********$ubi_vol not exist***********"
-					if [ ! -e $ubi_dev ];then
-						echo "***********$ubi_dev not exist***********"
-						ubiattach /dev/ubi_ctrl -m $part_no -d $part_no
-						if [ $? -ne 0 ];then
-							echo "ubiattach $part_realdev error, try to format..."
-							ubiformat -y $part_realdev
-							ubiattach /dev/ubi_ctrl -m $part_no -d $part_no
-						fi
-					fi
-					ubi_info_dir=/sys/class/ubi/ubi${part_no}
-					avail_eraseblocks=$(cat $ubi_info_dir/avail_eraseblocks)
-					eraseblock_size=$(cat $ubi_info_dir/eraseblock_size)
-					echo "try to make volume: $ubi_vol ..."
-					ubimkvol $ubi_dev -N $partname -s $((avail_eraseblocks*eraseblock_size))
-				fi
-				mount -t $part_fstype $ubi_vol $mountpt
-			fi
-		elif [ "$part_fstype" = "squashfs" ]; then
-			part_no=$(echo $part_realdev | grep -oE "[0-9]*$")
-			ubi_dev=/dev/ubi${part_no}
-			ubi_vol=${ubi_dev}_0
-			ubi_block=/dev/ubiblock${part_no}_0
-			mount | grep $ubi_block
-			if [ $? -eq 0 ];then
-				echo "***********$partname has been mounted***********"
-			else
-				if [ ! -e $ubi_block ];then
-					echo "***********$ubi_block not exist***********"
-					ubiattach /dev/ubi_ctrl -m $part_no -d $part_no
-					if [ $? -ne 0 ];then
-						echo "ubiattach $part_realdev error, return !!!"
-						echo "Please check the device: $part_realdev"
-						return 1
-					fi
-					ubiblock -c $ubi_vol
-				fi
-				mount -t $part_fstype $ubi_block $mountpt
-			fi
-		elif [ "$part_fstype" = "erofs" ]; then
-			part_no=$(echo $part_realdev | grep -oE "[0-9]*$")
-			ubi_dev=/dev/ubi${part_no}
-			ubi_vol=${ubi_dev}_0
-			ubi_block=/dev/ubiblock${part_no}_0
-			mount | grep $ubi_block
-			if [ $? -eq 0 ];then
-				echo "***********$partname has been mounted***********"
-			else
-				if [ ! -e $ubi_block ];then
-					echo "***********$ubi_block not exist***********"
-					ubiattach /dev/ubi_ctrl -m $part_no -d $part_no
-					if [ $? -ne 0 ];then
-						echo "ubiattach $part_realdev error, return !!!"
-						echo "Please check the device: $part_realdev"
-						return 1
-					fi
-					ubiblock -c $ubi_vol
-				fi
-				mount -t $part_fstype $ubi_block $mountpt
-			fi
-		else
-			echo "Error: wrong filesystem type: $part_fstype, return !!!"
-			return 1
-		fi
-		;;
-	spi_nor)
-		if [ "$root_dev" = "$part_realdev" ];then
-			echo "***********$part_dev has been mounted, skipping***********"
-		else
-			echo "mount -t $part_fstype $part_dev $mountpt"
-			mount -t $part_fstype $part_dev $mountpt
-			if [ $? -eq 0 ]; then
-				echo "***********succeed in mounting***********"
-			elif [ "$part_fstype" = "jffs2" ]; then
-				echo "mount $partname error, try to format..."
-				echo "flash_erase -j ${part_realdev/block/} 0 0 && mount -t $part_fstype $part_dev $mountpt"
-				flash_erase -j ${part_realdev/block/} 0 0 && mount -t $part_fstype $part_dev $mountpt
-			else
-				echo "mount $partname error, skipping! Please check the filesystem."
-			fi
-		fi
-		;;
-	*)
-		echo "Invalid Parameter: Check bootmedium !!!"
-		exit 1
-		;;
-esac
-fi
-}
-EOF
+	cat "$PROJECT_TEMPLATE_DIR/S20linkmount_mount_part.sh" >>"$RK_PROJECT_FILE_ROOTFS_SCRIPT"
 }
 
 

@@ -7,9 +7,6 @@ export LC_ALL=C
 SHELL:=/bin/bash
 
 CURRENT_DIR := $(shell pwd)
-ifeq ($(RK_PROJECT_OUTPUT),)
--include $(CURRENT_DIR)/../../.BoardConfig.mk
-endif
 PKG_BIN := out
 
 M_OUT_DIR := $(CURRENT_DIR)/$(PKG_BIN)

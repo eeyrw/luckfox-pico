@@ -216,8 +216,8 @@ function build_rootfs() {
 	make rootfs -C "${SDK_SYSDRV_DIR}"
 	__SHOW_ACTIVE_CONFIG
 
-	local rootfs_tarball="$RK_PROJECT_PATH_SYSDRV/rootfs_${RK_LIBC_TPYE}_${RK_CHIP}.tar"
-	local rootfs_out_dir="$RK_PROJECT_OUTPUT/rootfs_${RK_LIBC_TPYE}_${RK_CHIP}"
+	local rootfs_tarball="$RK_PROJECT_PATH_SYSDRV/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}.tar"
+	local rootfs_out_dir="$RK_PROJECT_OUTPUT/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}"
 
 	mkdir -p "$RK_PROJECT_OUTPUT"
 	if [ ! -f "$rootfs_tarball" ]; then
@@ -318,49 +318,16 @@ function build_recovery() {
 	cp -fa "$PROJECT_TOP_DIR/scripts/boot4recovery.its" "$RK_PROJECT_PATH_RAMDISK"
 
 	mkdir -p "$(dirname "$RK_PROJECT_FILE_RECOVERY_LUNCH_SCRIPT")"
-	cat >"$RK_PROJECT_FILE_RECOVERY_LUNCH_SCRIPT" <<'EOF'
-#!/bin/sh
-case $1 in
-	start)
-		sh /usr/bin/RkLunch.sh
-		;;
-	stop)
-		sh /usr/bin/RkLunch-stop.sh
-		;;
-	*)
-		exit 1
-		;;
-esac
-EOF
+	cp -f "$PROJECT_TEMPLATE_DIR/S99lunch_recovery.sh" "$RK_PROJECT_FILE_RECOVERY_LUNCH_SCRIPT"
 	chmod a+x "$RK_PROJECT_FILE_RECOVERY_LUNCH_SCRIPT"
 
 	mkdir -p "$(dirname "$erase_misc_script")"
-	cat >"$erase_misc_script" <<'EOF'
-#!/bin/sh
-set -e
-COMMON_DIR=`dirname $(realpath $0)`
-TOP_DIR=$(realpath $COMMON_DIR/../..)
-cd $TOP_DIR
-echo "Erase misc partition"
-EOF
 	case $RK_BOOT_MEDIUM in
 	emmc | spi_nor | sd_card)
-		cat >>"$erase_misc_script" <<'EOF'
-dd if=/dev/zero of=/dev/block/by-name/misc bs=32 count=1 seek=512
-if [ $? -ne 0 ];then
-	echo "Error: Erase misc partition failed."
-	exit 2
-fi
-EOF
+		cp -f "$PROJECT_TEMPLATE_DIR/erase_misc_block.sh" "$erase_misc_script"
 		;;
 	spi_nand | slc_nand)
-		cat >>"$erase_misc_script" <<'EOF'
-flash_eraseall /dev/block/by-name/misc
-if [ $? -ne 0 ];then
-	echo "Error: Erase misc partition failed."
-	exit 2
-fi
-EOF
+		cp -f "$PROJECT_TEMPLATE_DIR/erase_misc_nand.sh" "$erase_misc_script"
 		;;
 	*)
 		msg_error "Not support storage medium type: $RK_BOOT_MEDIUM"
@@ -422,58 +389,12 @@ EOF
 
 	# generate OTA update script
 	mkdir -p "$(dirname "$ota_script")"
-	cat >"$ota_script" <<'EOF'
-#!/bin/sh
-set -e
-COMMON_DIR=`dirname $(realpath $0)`
-TOP_DIR=$(realpath $COMMON_DIR/../..)
-cd $TOP_DIR
-echo "Start to write partitions"
-EOF
 	case $RK_BOOT_MEDIUM in
 	emmc | spi_nor | sd_card)
-		cat >>"$ota_script" <<'EOF'
-for image in $(ls /dev/block/by-name)
-do
-	if [ -f $COMMON_DIR/${image}.img ];then
-		echo "Writing $image..."
-		dd if=$COMMON_DIR/${image}.img of=/dev/block/by-name/$image
-		if [ $? -ne 0 ];then
-			echo "Error: $image write failed."
-			exit 1
-		fi
-	fi
-done
-echo "Erase misc partition"
-dd if=/dev/zero of=/dev/block/by-name/misc bs=32 count=1 seek=512
-if [ $? -ne 0 ];then
-	echo "Error: Erase misc partition failed."
-	exit 2
-fi
-EOF
+		cp -f "$PROJECT_TEMPLATE_DIR/ota_update_block.sh" "$ota_script"
 		;;
 	spi_nand | slc_nand)
-		cat >>"$ota_script" <<'EOF'
-for image in $(ls /dev/block/by-name)
-do
-	if [ -f $COMMON_DIR/${image}.img ];then
-		echo "Writing $image..."
-		mtd_path=$(realpath /dev/block/by-name/${image})
-		flash_eraseall $mtd_path
-		nandwrite -p $mtd_path $COMMON_DIR/${image}.img
-		if [ $? -ne 0 ];then
-			echo "Error: $image write failed."
-			exit 1
-		fi
-	fi
-done
-echo "Erase misc partition"
-flash_eraseall /dev/block/by-name/misc
-if [ $? -ne 0 ];then
-	echo "Error: Erase misc partition failed."
-	exit 2
-fi
-EOF
+		cp -f "$PROJECT_TEMPLATE_DIR/ota_update_nand.sh" "$ota_script"
 		;;
 	*)
 		msg_error "Not support storage medium type: $RK_BOOT_MEDIUM"

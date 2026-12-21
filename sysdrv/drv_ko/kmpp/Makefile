@@ -5,9 +5,6 @@ ifeq ($(SYSDRV_PARAM), )
 endif
 
 KMPP_CURRENT_DIR := $(shell dirname $(realpath $(firstword $(MAKEFILE_LIST))))
-ifeq ($(RK_PROJECT_OUTPUT),)
--include $(KMPP_CURRENT_DIR)/../../../.BoardConfig.mk
-endif
 
 ifneq ($(SYSDRV_KERNEL_OBJS_OUTPUT_DIR),)
 __ROCKIT_BUILD_OBJ_DIR__=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/drivers/kmpp

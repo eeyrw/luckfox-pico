@@ -16,10 +16,10 @@
   - 已将组装逻辑拆入 `project/scripts/lib/rootfs.sh` 和 `package.sh`
   - legacy `rootfs_script.tar` 中不与 Buildroot 冲突的文件已迁入 `external/board/luckfox/rootfs-overlay`
   - Buildroot 模式不再重复解压 legacy rootfs/toolchain runtime 文件；busybox/custom 模式保留旧逻辑
-- [~] **P0.4 精简 BoardConfig**
-  - 已完成重复项分析：15 个板级配置的“完全相同的全局赋值”只有 4 项，其余多为分组重复
-  - 由于 BoardConfig 同时被 shell `source` 和 GNU make `-include`，安全复用需要改为由 build.sh 生成合并后的 `.BoardConfig.mk`
-  - 收益相对有限且会改变 `.BoardConfig.mk` 语义，暂缓到 P1 评估
+- [x] **P0.4 精简 BoardConfig**
+  - 抽出 `project/cfg/BoardConfig_IPC/board-common.sh`（芯片/架构/工具链/misc）
+  - 抽出 `project/cfg/BoardConfig_IPC/board-buildroot-common.sh`（Buildroot 公共默认项）
+  - 每个 BoardConfig 只保留板级差异和必要注释；`LF_ORIGIN_BOARD_CONFIG` 不再手写，由 `build.sh` 统一生成 `RK_BOARD_CONFIG_NAME`
 - [x] **P0.5 统一分区解析**
   - 新增 `sysdrv/tools/pc/toolkits/partition_common.sh` 作为唯一分区解析实现
   - `build.sh` 和 `get_part_info.sh` 都复用该实现
@@ -28,7 +28,7 @@
   - `build.sh` 从 BoardConfig 生成统一的 `output/config/board.mk`，包含板级变量、派生路径、分区派生变量和实际并行数；不写入 Wi-Fi 密码
   - `sysdrv`、`media`、`project/app` 的 Makefile 统一通过 `project/mk/board_config.mk` 加载该配置；缺少配置时明确报错，不再静默回退到 evb/emmc 默认值
   - `board.mk` 使用 `?=` + `export`，激活中的 `build.sh` 环境和命令行覆盖优先
-  - 新增 `--board <path|filename>` 非交互选择 BoardConfig，不修改 `.BoardConfig.mk` 符号链接；移除 app 对 `.BoardConfig.mk` 的内部 fallback
+  - 新增 `--board <path|filename>` 非交互选择 BoardConfig，不修改 `.BoardConfig.mk` 符号链接；移除 app、drv_ko、rockit、kmpp 对 `.BoardConfig.mk` 的内部 fallback
   - 已实测直接 `make -C sysdrv kernel` 使用当前 Pro Max 配置成功
 - [x] **P0.7 构建工具显式路径与依赖**
   - kernel 镜像阶段 `mkimage` 已显式传入 `sysdrv/tools/pc/uboot_tools/mkimage`，不再依赖 PATH 中是否已经复制过工具
@@ -46,6 +46,11 @@
   - `sysdrv/Makefile.param` 统一导出实际 `SYSDRV_JOBS`（优先取 `RK_JOBS`）
   - 驱动顶层只传一次 `-j$(SYSDRV_JOBS)`，内层继承 jobserver
   - 删除 app `MAKEFLAGS += -j...` 等重复并行参数，完整构建无 jobserver 重置警告
+- [x] **P0.11 修正易混淆命名并保留旧变量兼容**
+  - `RK_LIBC_TPYE` -> `RK_LIBC_TYPE`
+  - `RK_ROOTFS_FS_TPYE` -> `RK_ROOTFS_FS_TYPE`
+  - `LF_ORIGIN_BOARD_CONFIG` -> `RK_BOARD_CONFIG_NAME`（由 BoardConfig 文件名自动生成）
+  - `sysdrv/mk/config.mk` 对旧拼写变量保留 fallback 兼容外部旧板级配置
 
 ## P1：中期结构整理
 
@@ -58,9 +63,10 @@
   - `build_firmware` 会检查 `rootfs`/`media`/`app` stamp，缺失或板级配置变化时给出明确 warning
   - 尚未彻底消除 shell/Makefile 两套编排逻辑，仍待统一依赖声明
 - [ ] 按板级隔离输出目录（如 `output/<board>/...`），避免切换板子残留 `sysdrv/out`、`objs_kernel`、`media/out`、`app/out`
-- [~] **将 `rootfs.sh`/`package.sh` 中大量 heredoc 与 `eval` 动态变量拆成模板和明确参数的分区打包脚本**
-  - 已移除 `package.sh`/`rootfs.sh` 中分区 fs_type 的 `eval` 动态取值，以及 `build_ota` 的 `eval $tar_cmd`
-  - heredoc 和更细的打包函数拆分仍待继续
+- [x] **将 `rootfs.sh`/`package.sh` 中大量 heredoc 与 `eval` 动态变量拆成模板和明确参数的分区打包脚本**
+  - 已移除分区 fs_type 和 `build_ota` 中的 `eval` 动态执行
+  - 静态脚本迁移到 `project/scripts/templates/`：coredump、S21appinit、S20linkmount mount_part、OTA/erase_misc、recovery init 等
+  - `rootfs.sh` / `build.sh` 只保留必要的动态片段（如分区 linkdev 生成、Wi-Fi 配置内容、S20 头部）
 - [x] **抽出 `sysdrv/Makefile.param`、`project/app/Makefile.param`、`media/Makefile.param` 的公共宏到统一 `project/mk/common.mk`**
   - 统一终端颜色变量
   - 统一 `RK_JOBS` 解析（优先 build.sh 导出值，否则按 CPU 数并兜底 6），子工程分别派生 `SYSDRV_JOBS` / `RK_MEDIA_JOBS` / `RK_APP_JOBS`

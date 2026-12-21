@@ -8,6 +8,7 @@ cmd=$(realpath $0)
 COMMON_DIR=$(dirname $cmd)
 PROJECT_TOP_DIR=$(realpath $COMMON_DIR/)
 SDK_ROOT_DIR=$(realpath $COMMON_DIR/..)
+PROJECT_TEMPLATE_DIR=${PROJECT_TOP_DIR}/scripts/templates
 SDK_SYSDRV_DIR=${SDK_ROOT_DIR}/sysdrv
 SDK_MEDIA_DIR=${SDK_ROOT_DIR}/media
 SDK_APP_DIR=${PROJECT_TOP_DIR}/app
@@ -149,6 +150,7 @@ if [ ! -e "$BOARD_CONFIG" ]; then
 	fi
 fi
 [ -f "$BOARD_CONFIG" ] && source "$BOARD_CONFIG"
+export RK_BOARD_CONFIG_NAME=$(basename "$(realpath "$BOARD_CONFIG")")
 __SHOW_ACTIVE_CONFIG
 export RK_PROJECT_BOARD_DIR=$(dirname "$(realpath "$BOARD_CONFIG")")
 export RK_PROJECT_BOARD_CONFIG=$(realpath "$BOARD_CONFIG")
@@ -180,16 +182,16 @@ fi
 
 case $RK_PROJECT_TOOLCHAIN_CROSS in
 *-uclibc*)
-	export RK_LIBC_TPYE=uclibc
+	export RK_LIBC_TYPE=uclibc
 	;;
 *)
-	export RK_LIBC_TPYE=glibc
+	export RK_LIBC_TYPE=glibc
 	;;
 esac
-export RK_PROJECT_PACKAGE_ROOTFS_DIR=$RK_PROJECT_OUTPUT/rootfs_${RK_LIBC_TPYE}_${RK_CHIP}
+export RK_PROJECT_PACKAGE_ROOTFS_DIR=$RK_PROJECT_OUTPUT/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}
 export RK_PROJECT_PACKAGE_OEM_DIR=$RK_PROJECT_OUTPUT/oem
 export RK_PROJECT_PACKAGE_USERDATA_DIR=$RK_PROJECT_OUTPUT/userdata
-export RK_PROJECT_PATH_BOARD_BIN=$RK_PROJECT_PATH_SYSDRV/board_${RK_LIBC_TPYE}_${RK_CHIP}
+export RK_PROJECT_PATH_BOARD_BIN=$RK_PROJECT_PATH_SYSDRV/board_${RK_LIBC_TYPE}_${RK_CHIP}
 
 command_name=""
 command_arg=""
@@ -247,7 +249,7 @@ usage | build_check | build_info | build_tool | build_clean | build_save | build
 	;;
 esac
 
-msg_info "Board: ${LF_ORIGIN_BOARD_CONFIG} | chip: ${RK_CHIP} | boot: ${RK_BOOT_MEDIUM} | rootfs: ${LF_TARGET_ROOTFS}"
+msg_info "Board: ${RK_BOARD_CONFIG_NAME} | chip: ${RK_CHIP} | boot: ${RK_BOOT_MEDIUM} | rootfs: ${LF_TARGET_ROOTFS}"
 msg_info "Output directory: ${RK_PROJECT_OUTPUT_IMAGE}"
 
 case "${command_name:-build_allsave}" in

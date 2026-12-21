@@ -1,11 +1,12 @@
 #!/bin/bash
 
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/board-common.sh"
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/board-buildroot-common.sh"
+
 #################################################
 # 	Board Config
 #################################################
-export LF_ORIGIN_BOARD_CONFIG=BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_Plus-IPC.mk
 # Target CHIP
-export RK_CHIP=rv1106
 
 # app config
 export RK_APP_TYPE=RKIPC_RV1103
@@ -59,7 +60,6 @@ export RK_PARTITION_FS_TYPE_CFG=rootfs@IGNORE@ubifs,oem@/oem@ubifs,userdata@/use
 #################################################
 
 # Target rootfs : buildroot/busybox
-export LF_TARGET_ROOTFS=buildroot
 
 # Buildroot defconfig
 export RK_BUILDROOT_DEFCONFIG=luckfox_pico_defconfig
@@ -69,19 +69,14 @@ export RK_BUILDROOT_DEFCONFIG=luckfox_pico_defconfig
 #################################################
 
 # Target arch
-export RK_ARCH=arm
 
 # Target Toolchain Cross Compile
-export RK_TOOLCHAIN_CROSS=arm-rockchip830-linux-uclibcgnueabihf
 
 #misc image
-export RK_MISC=wipe_all-misc.img
 
 # Uboot defconfig
-export RK_UBOOT_DEFCONFIG=luckfox_rv1106_uboot_defconfig
 
 # Kernel defconfig
-export RK_KERNEL_DEFCONFIG=luckfox_rv1106_linux_defconfig
 
 # Config sensor IQ files
 # RK_CAMERA_SENSOR_IQFILES format:
@@ -101,7 +96,6 @@ export RK_CAMERA_SENSOR_CAC_BIN="CAC_sc4336_OT01_40IRC_F16"
 export RK_BUILD_APP_TO_OEM_PARTITION=y
 
 # enable rockchip test
-export RK_ENABLE_ROCKCHIP_TEST=y
 
 # enable rockchip wifi
 export RK_ENABLE_WIFI=y
@@ -118,7 +112,6 @@ export LF_WIFI_PSK="Your wifi password"
 export RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-oem-pre.sh
 
 # specify post.sh for delete/overlay files
-export RK_PRE_BUILD_USERDATA_SCRIPT=luckfox-userdata-pre.sh
 
 # declare overlay directory
 export RK_POST_OVERLAY="overlay-luckfox-config overlay-luckfox-buildroot-init overlay-luckfox-buildroot-shadow overlay-luckfox-wifibt-firmware"

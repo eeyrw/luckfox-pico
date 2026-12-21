@@ -40,10 +40,11 @@
 配置来源优先级/流程：
 
 1. `--board <path|filename>` 指定的 BoardConfig；否则使用 `.BoardConfig.mk` 符号链接指向的 BoardConfig。
-2. `build.sh` `source` 该 BoardConfig，得到 `RK_*` / `LF_*` 环境变量。
+2. `build.sh` `source` 该 BoardConfig，得到 `RK_*` / `LF_*` 环境变量；公共默认值位于
+   `project/cfg/BoardConfig_IPC/board-common.sh` 和 `board-buildroot-common.sh`。
 3. `build.sh` 计算派生变量：
    - `RK_JOBS`：`CPU 核数 / 2 + 1`
-   - `RK_LIBC_TPYE`：由工具链名称推导（当前为 `uclibc`）
+   - `RK_LIBC_TYPE`：由工具链名称推导（当前为 `uclibc`）
    - 输出路径：`RK_PROJECT_OUTPUT`、`RK_PROJECT_OUTPUT_IMAGE`、`RK_PROJECT_PATH_*` 等
    - 分区派生信息：`RK_PARTITION_ARGS`、`RK_KERNEL_CMDLINE_FRAGMENT`、`RK_PROJECT_ROOTFS_TYPE`、`SYS_BOOTARGS`、`ENV_SIZE` 等
 4. 构建命令执行 `__PREPARE_BOARD_CFG` 并生成：
@@ -77,7 +78,7 @@
 
 | 变量 | 当前值/含义 |
 | --- | --- |
-| `LF_ORIGIN_BOARD_CONFIG` | 当前 BoardConfig 文件名 |
+| `RK_BOARD_CONFIG_NAME` | 当前 BoardConfig 文件名 |
 | `RK_CHIP` | `rv1106` |
 | `RK_BOOT_MEDIUM` | `spi_nand` |
 | `RK_BUILDROOT_DEFCONFIG` | `luckfox_pico_defconfig` |
