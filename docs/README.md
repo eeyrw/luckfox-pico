@@ -5,6 +5,7 @@
 - [快速调试更新（内核/rootfs/fastboot）](debug-update.md)
 - [目录与架构说明](project-layout.md)（`project/` 目录、脚本、配置、打包入口）
 - [用户态应用说明](applications.md)（`project/app/` 各示例程序与组织现状）
+- [uvc_app_tiny 试跑指南](uvc-app.md)
 - [sysdrv 目录说明](sysdrv-layout.md)（U-Boot/内核/rootfs/驱动/工具链构建）
 - [Buildroot defconfig 修改](buildroot-defconfig.md)
 - [Buildroot 体积分析工具](buildroot-size-profile.md)

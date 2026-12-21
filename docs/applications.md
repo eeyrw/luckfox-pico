@@ -171,6 +171,8 @@ project/app/rkipc/
   提供 USB Video Class / USB Audio Class 设备示例；`config_ini/` 放默认
   `rkuvc.ini`、`uvc_mpi_cfg.conf`，另有 `usb_config.sh`、`RkLunch.sh` 等启动/配置脚本。
 - 有 `RK_ENABLE_FASTBOOT` 相关 CMake 分支；当前 Buildroot 默认板未选择 `UVC_TINY`。
+- 试跑步骤（编译、上传 `/oem`、保留 USB 网络、主机预览和恢复 rkipc）见
+  [uvc-app.md](uvc-app.md)。
 
 ### 2.5 `wifi_app/` —— Wi-Fi 工具与守护程序
 
