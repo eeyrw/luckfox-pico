@@ -4,6 +4,10 @@
 采集、ISP、H264/MJPEG 编码后映射成一个 USB UVC 设备；把板子当作普通 Linux SBC：
 基础系统不自启任何应用，单独编译、部署、手动运行。
 
+> 摄像头到 UVC 的完整数据流、ISP/MPP 能力、HDR、SC3336 低分辨率模式、
+> sensor 增益/曝光 I2C 控制、低延迟和 ISP 掉参数排查等详细调研见
+> [camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)。
+
 板端在线方式：
 
 - `eth0` 调试网口：板端静态 `192.168.10.93/24`（PC 直连侧可用 `192.168.10.10/24`）
