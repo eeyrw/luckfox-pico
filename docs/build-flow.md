@@ -85,6 +85,10 @@
 | `RK_PARTITION_FS_TYPE_CFG` | `rootfs@IGNORE@ubifs,oem@/oem@ubifs,userdata@/userdata@ubifs` |
 | `RK_BUILD_APP_TO_OEM_PARTITION` | `y` |
 
+> 媒体相关开关也可由 BoardConfig 通过 `export CONFIG_RK_*` / `export CONFIG_*`
+> 覆盖；`build.sh` 会把 BoardConfig 导出的 `CONFIG_*` 一并写入
+> `output/config/board.mk`，`media/cfg/cfg.mk` 只提供 `?=` 默认值。
+
 ## 2. 顶层构建图
 
 ```text

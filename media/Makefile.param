@@ -12,6 +12,16 @@ export CMAKE_POLICY_VERSION_MINIMUM
 ################################################################################
 ##   Platform Specified  Configuraton
 ################################################################################
+# BoardConfig is the source of truth for chip/toolchain; media defaults below
+# only fill in values not provided by BoardConfig. A BoardConfig may also
+# override any CONFIG_* media switch via `export CONFIG_xxx=y|n` (it is copied
+# into output/config/board.mk by build.sh).
+ifneq ($(RK_CHIP),)
+CONFIG_RK_CHIP := $(RK_CHIP)
+endif
+ifneq ($(RK_TOOLCHAIN_CROSS),)
+CONFIG_RK_MEDIA_CROSS := $(RK_TOOLCHAIN_CROSS)
+endif
 include $(MAKE_PARAM_DIR)/cfg/cfg.mk
 ifeq ($(RK_MEDIA_CROSS),)
 RK_MEDIA_CROSS := $(CONFIG_RK_MEDIA_CROSS)

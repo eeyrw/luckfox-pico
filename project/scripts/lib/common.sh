@@ -5,7 +5,7 @@ unset_board_config() {
 	local var
 	for var in $(compgen -e); do
 		case "$var" in
-		RK_* | LF_*) unset "$var" ;;
+		RK_* | LF_* | CONFIG_*) unset "$var" ;;
 		esac
 	done
 }
@@ -123,7 +123,7 @@ write_board_config_mk() {
 		echo
 		for name in $(compgen -e | LC_ALL=C sort); do
 			case "$name" in
-			RK_* | LF_* | SYSDRV_*) ;;
+			RK_* | LF_* | CONFIG_* | SYSDRV_*) ;;
 			*) continue ;;
 			esac
 			# Never persist Wi-Fi credentials into build output.

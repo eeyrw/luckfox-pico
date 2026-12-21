@@ -49,7 +49,10 @@
 
 ## P1：中期结构整理
 
-- [ ] 抽离 `media/cfg/cfg.mk` 中的芯片/package 开关到板级配置默认层，不再让 media 私有配置覆盖 BoardConfig
+- [x] **抽离 `media/cfg/cfg.mk` 中的芯片/package 开关到板级配置默认层，不再让 media 私有配置覆盖 BoardConfig**
+  - `media/cfg/cfg.mk` 改为 `?=` 默认开关，并移除硬编码芯片/工具链对 BoardConfig 的覆盖
+  - `media/Makefile.param` 在加载默认配置前由 `RK_CHIP` / `RK_TOOLCHAIN_CROSS` 生成 `CONFIG_RK_CHIP` / `CONFIG_RK_MEDIA_CROSS`
+  - BoardConfig 可通过 `export CONFIG_xxx=y|n` 覆盖任意媒体开关；`build.sh` 将 `CONFIG_*` 写入 `output/config/board.mk`
 - [~] **P1 收敛 `build.sh` 与 `sysdrv/Makefile` 的重复依赖图，明确各组件依赖与 stamp 校验，避免 `firmware` 静默打包旧产物**
   - 已实现 stage stamp：各构建阶段在 `finish_build` 写入当前 `board.mk` 的 MD5 到 `output/out/stamps/<stage>.stamp`
   - `build_firmware` 会检查 `rootfs`/`media`/`app` stamp，缺失或板级配置变化时给出明确 warning
