@@ -64,6 +64,12 @@ USB gadget 配置说明：
 - RV1106 UDC 端点有限，UVC 只能使用单个 function（`uvc.gs6`）。旧的
   `usb_config.sh` 默认 `UVC_MULTI=off`，避免创建多个 UVC function 导致
   `Unable to allocate streaming EP`。
+- UVC 不再暴露未压缩 YUYV，只暴露硬件 VENC 编码格式：MJPEG、H264、H265，
+  分辨率统一为 640x480 / 1280x720 / 1920x1080 @30fps；同时将
+  `streaming_maxpacket` 设为 3072（USB2 高速高带宽等时端点上限 24MB/s）。
+- H264/H265 走硬件 VENC（frame-based f1/f2）；PC 端需要支持对应 UVC
+  payload 的播放器（例如 PotPlayer），Windows 自带相机/浏览器通常优先用
+  MJPEG。`uvc_mpi_cfg.conf` 已显式设置 `fps: 30:30`。
 
 主机侧验证与采集：
 
@@ -72,13 +78,35 @@ lsusb | grep -i -E '2207|uvc|camera'
 v4l2-ctl --list-devices
 v4l2-ctl -d /dev/video0 --list-formats-ext
 
-# 抓几帧 MJPEG 验证 SC3336 -> ISP -> 编码 -> UVC 整条链路
-ffmpeg -f v4l2 -input_format mjpeg -video_size 640x480 -i /dev/video0 \
-  -frames:v 5 -y /tmp/uvc_%02d.jpg
+# 查看暴露的格式（应为 MJPEG / H264 / H265，无 YUYV）
+v4l2-ctl -d /dev/video0 --list-formats-ext
 
-# 或预览
+# 抓几帧 MJPEG 验证 SC3336 -> ISP -> VPSS -> MPP VENC -> UVC 整条链路
+ffmpeg -f v4l2 -input_format mjpeg -video_size 640x480 -framerate 30 \
+  -i /dev/video0 -t 5 -f null -benchmark -
+
+# 或预览（指定 MJPEG，避免默认打开高速/raw 格式）
 ffplay -f v4l2 -input_format mjpeg -video_size 1280x720 -i /dev/video0
 ```
+
+## 帧率低 / 卡顿排查结论
+
+1. **ISP 链路本身正常**：日志确认 SC3336 工作在 `2304x1296@30fps`，
+   `rkcif-mipi-lvds` + CSI2 DPHY 510Mbps 已开流，`rkisp` 时钟 198MHz，
+   RKAIQ 加载 `sc3336_CMK-OT2119-PC1_30IRC-F16.json` 并正常
+   `init/prepare/start`，MPP VENC 创建通道且帧率配置 30fps。
+   实测主机强制 `mjpeg 640x480@30` 5 秒收到 150 帧（30fps）。
+2. **卡顿来源是 UVC 带宽和格式选择**：
+   - 旧 `S50usbdevice` 的 `streaming_maxpacket` 是默认 1024，
+     USB2 等时上限只有约 8MB/s；
+   - 描述符暴露了 YUYV 640x480/1280x720，640x480 YUYV@30 本身就需要
+     18.4MB/s，主机一旦选到 raw YUYV 就会被带宽限制到十几帧甚至几帧；
+   - 旧描述符还暴露了 2560x1440/2592x1944 MJPEG，超过 app 配置上限
+     1920x1080，也容易产生巨大帧和卡顿。
+3. **修复**：`streaming_maxpacket=3072`；移除 YUYV；MJPEG/H264/H265
+   只保留到 1080p30；增加 H265 frame-based f2；`uvc_mpi_cfg.conf` 显式
+   设置 VENC `fps: 30:30`。主机侧请选择 MJPEG（兼容性最好）或 H264/H265
+   （PotPlayer 等支持 UVC 帧格式的播放器，码率更低更省带宽）。
 
 正常时应同时看到：
 

@@ -46,6 +46,13 @@
   - `sysdrv/Makefile.param` 统一导出实际 `SYSDRV_JOBS`（优先取 `RK_JOBS`）
   - 驱动顶层只传一次 `-j$(SYSDRV_JOBS)`，内层继承 jobserver
   - 删除 app `MAKEFLAGS += -j...` 等重复并行参数，完整构建无 jobserver 重置警告
+- [x] **P0.13 UVC 帧率/卡顿与 ISP 链路排查**
+  - 实测 640x480 MJPEG 30fps 正常（5s/150 帧），ISP/DPHY/RKAIQ/VPSS/VENC
+    日志链路正常
+  - 修复 UVC 带宽：`streaming_maxpacket=3072`，移除 YUYV，MJPEG/H264/H265
+    限制到 1080p30，补充 H265 frame-based f2，VENC 显式 `fps=30:30`
+  - 记录 UVC/RKMPI 反复启停导致 SFC DMA timeout/UBIFS 只读问题（见
+    `docs/pitfalls.md` 第 13 节），避免 `kill -9` 和循环重启
 - [x] **P0.12 记录板端固定地址与 UVC/USB 网卡共存**
   - eth0 静态地址固定为 `192.168.10.93/24`，配置在
     `overlay-luckfox-buildroot-init/etc/network/interfaces`，PC 直连侧可用

@@ -40,9 +40,9 @@ UMS_RO=0
 UVC_DIR=${USB_FUNCTIONS_DIR}/uvc.gs6/
 UVC_STREAMING_DIR=${UVC_DIR}/streaming/
 UVC_CONTROL_DIR=${UVC_DIR}/control/
-UVC_U_DIR=${UVC_STREAMING_DIR}/uncompressed/u/
 UVC_M_DIR=${UVC_STREAMING_DIR}/mjpeg/m/
-UVC_F_DIR=${UVC_STREAMING_DIR}/framebased/f/
+UVC_F264_DIR=${UVC_STREAMING_DIR}/framebased/f1/
+UVC_F265_DIR=${UVC_STREAMING_DIR}/framebased/f2/
 
 test_write()
 {
@@ -262,21 +262,6 @@ pre_run_binary()
 	# Add uvc app here with start-stop-daemon
 }
 
-configure_uvc_resolution_yuyv()
-{
-	W=$1
-	H=$2
-	DIR=${UVC_U_DIR}/${H}p/
-	mkdir ${DIR}
-	echo $W > ${DIR}/wWidth
-	echo $H > ${DIR}/wHeight
-	echo 333333 > ${DIR}/dwDefaultFrameInterval
-	echo $((W*H*20)) > ${DIR}/dwMinBitRate
-	echo $((W*H*20)) > ${DIR}/dwMaxBitRate
-	echo $((W*H*2)) > ${DIR}/dwMaxVideoFrameBufferSize
-	echo -e "333333\n666666\n1000000\n2000000" > ${DIR}/dwFrameInterval
-}
-
 configure_uvc_resolution_mjpeg()
 {
 	W=$1
@@ -296,15 +281,28 @@ configure_uvc_resolution_h264()
 {
 	W=$1
 	H=$2
-	DIR=${UVC_F_DIR}/${H}p/
+	DIR=${UVC_F264_DIR}/${H}p/
 	mkdir ${DIR}
 	echo $W > ${DIR}/wWidth
 	echo $H > ${DIR}/wHeight
 	echo 333333 > ${DIR}/dwDefaultFrameInterval
 	echo $((W*H*10)) > ${DIR}/dwMinBitRate
 	echo $((W*H*10)) > ${DIR}/dwMaxBitRate
-	#echo $((W*H*2)) > ${DIR}/dwMaxVideoFrameBufferSize
-	echo -e "333333\n666666\n1000000\n2000000" > ${DIR}/dwFrameInterval
+	echo -e "333333\n400000\n500000\n666666\n1000000\n2000000" > ${DIR}/dwFrameInterval
+}
+
+configure_uvc_resolution_h265()
+{
+	W=$1
+	H=$2
+	DIR=${UVC_F265_DIR}/${H}p/
+	mkdir ${DIR}
+	echo $W > ${DIR}/wWidth
+	echo $H > ${DIR}/wHeight
+	echo 333333 > ${DIR}/dwDefaultFrameInterval
+	echo $((W*H*10)) > ${DIR}/dwMinBitRate
+	echo $((W*H*10)) > ${DIR}/dwMaxBitRate
+	echo -e "333333\n400000\n500000\n666666\n1000000\n2000000" > ${DIR}/dwFrameInterval
 }
 
 syslink_function()
@@ -321,36 +319,38 @@ bind_functions()
 	test $UAC2_EN = on && syslink_function uac2.gs0
 
 	if [ $UVC_EN = on ];then
-		#echo 3072 > ${UVC_DIR}/streaming_maxpacket
-		#echo 1 > ${UVC_DIR}/streaming_bulk
+		# USB 2.0 high-speed isochronous high-bandwidth endpoint (3 x 1024 B/microframe).
+		# Without this the UVC EP is limited to ~8 MB/s, making uncompressed YUYV and
+		# high-resolution streams drop frames.
+		echo 3072 > ${UVC_DIR}/streaming_maxpacket
 
 		mkdir ${UVC_CONTROL_DIR}/header/h
 		ln -s ${UVC_CONTROL_DIR}/header/h ${UVC_CONTROL_DIR}/class/fs/h
 		ln -s ${UVC_CONTROL_DIR}/header/h ${UVC_CONTROL_DIR}/class/ss/h
 
-		##YUYV support config
-		mkdir ${UVC_U_DIR}
-		configure_uvc_resolution_yuyv 640 480
-		configure_uvc_resolution_yuyv 1280 720
-
-		##mjpeg support config
+		## MJPEG: hardware VENC, universal UVC support; cap to the app/ISP 1080p30 range
 		mkdir ${UVC_M_DIR}
 		configure_uvc_resolution_mjpeg 640 480
 		configure_uvc_resolution_mjpeg 1280 720
 		configure_uvc_resolution_mjpeg 1920 1080
-		configure_uvc_resolution_mjpeg 2560 1440
-		configure_uvc_resolution_mjpeg 2592 1944
 
-		## h.264 support config
-		mkdir ${UVC_F_DIR}
+		## H.264: hardware VENC (frame-based f1)
+		mkdir ${UVC_F264_DIR}
 		configure_uvc_resolution_h264 640 480
 		configure_uvc_resolution_h264 1280 720
 		configure_uvc_resolution_h264 1920 1080
 
+		## H.265: hardware VENC (frame-based f2)
+		mkdir ${UVC_F265_DIR}
+		configure_uvc_resolution_h265 640 480
+		configure_uvc_resolution_h265 1280 720
+		configure_uvc_resolution_h265 1920 1080
+		echo -ne \x48\x32\x36\x35\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71 > ${UVC_F265_DIR}/guidFormat
+
 		mkdir ${UVC_STREAMING_DIR}/header/h
-		ln -s ${UVC_U_DIR} ${UVC_STREAMING_DIR}/header/h/u
 		ln -s ${UVC_M_DIR} ${UVC_STREAMING_DIR}/header/h/m
-		ln -s ${UVC_F_DIR} ${UVC_STREAMING_DIR}/header/h/f
+		ln -s ${UVC_F264_DIR} ${UVC_STREAMING_DIR}/header/h/f1
+		ln -s ${UVC_F265_DIR} ${UVC_STREAMING_DIR}/header/h/f2
 		ln -s ${UVC_STREAMING_DIR}/header/h ${UVC_STREAMING_DIR}/class/fs/h
 		ln -s ${UVC_STREAMING_DIR}/header/h ${UVC_STREAMING_DIR}/class/hs/h
 		ln -s ${UVC_STREAMING_DIR}/header/h ${UVC_STREAMING_DIR}/class/ss/h

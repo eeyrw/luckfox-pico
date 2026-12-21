@@ -133,43 +133,25 @@ uvc_device_config()
   mkdir ${USB_FUNCTIONS_DIR}/$UVC_GS/control/header/h
   ln -s ${USB_FUNCTIONS_DIR}/$UVC_GS/control/header/h ${USB_FUNCTIONS_DIR}/$UVC_GS/control/class/fs/h
   ln -s ${USB_FUNCTIONS_DIR}/$UVC_GS/control/header/h ${USB_FUNCTIONS_DIR}/$UVC_GS/control/class/ss/h
-  ##YUYV support config
-  mkdir /sys/kernel/config/usb_gadget/rockchip/functions/$UVC_GS/streaming/uncompressed/u
-  configure_uvc_resolution_yuyv 320 240
-  configure_uvc_resolution_yuyv 640 480
-  configure_uvc_resolution_yuyv_720p 1280 720
-  #configure_uvc_resolution_yuyv_1080p 1920 1080
-
-  ##mjpeg support config
+  ## MJPEG: hardware VENC, universal UVC support (no raw YUYV: USB2 cannot carry 640x480@30 YUYV reliably)
   mkdir ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/mjpeg/m
-  configure_uvc_resolution_mjpeg 320 240
-  configure_uvc_resolution_mjpeg 640 360
   configure_uvc_resolution_mjpeg 640 480
-  configure_uvc_resolution_mjpeg 768 448
   configure_uvc_resolution_mjpeg 1280 720
-  configure_uvc_resolution_mjpeg 1024 768
   configure_uvc_resolution_mjpeg 1920 1080
-  configure_uvc_resolution_mjpeg 2048 1536
-#  configure_uvc_resolution_mjpeg 2560 1440
 
   ## h.264 support config
   mkdir ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/framebased/f1
   configure_uvc_resolution_h264 640 480
   configure_uvc_resolution_h264 1280 720
   configure_uvc_resolution_h264 1920 1080
-  configure_uvc_resolution_h264 2048 1536
-#  configure_uvc_resolution_h264 2560 1440
 
   ## h.265 support config
   mkdir ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/framebased/f2
   configure_uvc_resolution_h265 640 480
   configure_uvc_resolution_h265 1280 720
   configure_uvc_resolution_h265 1920 1080
-  configure_uvc_resolution_h265 2048 1536
-  #configure_uvc_resolution_h265 2560 1440
 
   mkdir /sys/kernel/config/usb_gadget/rockchip/functions/$UVC_GS/streaming/header/h
-  ln -s ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/uncompressed/u ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/header/h/u
   ln -s ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/mjpeg/m ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/header/h/m
   ln -s ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/framebased/f1 ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/header/h/f1
   ln -s ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/framebased/f2 ${USB_FUNCTIONS_DIR}/$UVC_GS/streaming/header/h/f2

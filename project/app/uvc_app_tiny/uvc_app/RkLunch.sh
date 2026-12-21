@@ -104,6 +104,10 @@ post_chk()
 
 start_app()
 {
+	if pidof rk_mpi_uvc >/dev/null 2>&1; then
+		echo "uvc app already running; skip duplicate start"
+		return
+	fi
 	echo "##### start uvc app ..."
 	post_chk &
 }

@@ -144,6 +144,10 @@ do_run() {
 		echo 'Missing /oem/usr/bin/RkLunch.sh; run deploy first' >&2
 		exit 1
 	fi
+	if pidof rk_mpi_uvc >/dev/null 2>&1; then
+		echo 'App already running; run stop first to avoid duplicate RKMPI resources' >&2
+		exit 1
+	fi
 	sync
 	nohup sh /oem/usr/bin/RkLunch.sh >/tmp/app.log 2>&1 </dev/null &
 	echo started

@@ -266,3 +266,34 @@
     `buildroot/`，不依赖该链接。
 - 仍待整理（见 `docs/backlog.md`）：build.sh 与 Makefile 重复依赖图、
   fastboot 驱动源码树符号链接/修改、部分包内源码树临时产物。
+
+
+## 13. UVC/摄像头运行时 SPI NAND（SFC）超时、UBIFS 只读/IO 错误
+
+- 现象：运行 `uvc_app_tiny` / ISP + 硬件编码一段时间或反复启停后，出现：
+  ```text
+  UBIFS error (ubi4:0 ...): ubifs_lookup: dead directory entry 'rk_event_test', error -5
+  rockchip-sfc ffac0000.spi: DMA wait for transfer finish timeout
+  rockchip-sfc ffac0000.spi: xfer data failed ret -110 dir 1
+  rockchip-sfc ffac0000.spi: wait sfc idle timeout
+  ```
+  `/oem` 或 `/` 随后切到只读，严重时 `ls`/`df`/`reboot` 也报 I/O/Bus error。
+- 官方 Luckfox 论坛有相同问题（"luckfox pico max: ubifs error after using camera
+  and hardware encoder"）：反馈的原因是 **反复申请/释放 RKMPI 资源**
+  （循环启动/停止摄像头 + 编码器、强制 `kill -9 rk_mpi_uvc`、反复重启 ISP）
+  给 CPU/DDR 带来压力，导致 UBIFS 同步/读写 SPI NAND 时出错；不是 USB
+  CDC-NCM/UVC 协议本身把 SPI 控制器"抢坏"。本板实测在多次强杀
+  `rk_mpi_uvc` / 反复重启 UVC gadget 后也复现同样 SFC DMA timeout；重启
+  后 UBIFS 恢复可写。此外板子摔过/连接器接触不良、SPI 信号余量不足也会
+  放大该问题（驱动有 DLL delay-line tuning，但硬件信号差时仍会失败）。
+- 建议：
+  - 不要循环反复启停 UVC/`rk_mpi_uvc`；必须停止时用 `app.sh uvc_tiny stop`
+    或 `RkLunch-stop.sh` 走 SIGTERM 优雅退出，不要频繁 `kill -9`。
+  - 运行 ISP/编码器时尽量降低带宽占用：UVC 只用 MJPEG/H264/H265，不要用
+    raw YUYV；分辨率控制在 1080p30 内；避免同时跑 RTSP/多路编码。
+  - 出现 UBIFS 错误后尽快 `sync` 并断电重启，避免继续读写 UBIFS 导致
+    文件系统进入只读；之后用 `update-rootfs.sh` / 重新烧写恢复。
+  - 若裸机不跑摄像头也复现，优先排查板子 SPI NAND 焊接/电源/排线；
+    需要软件侧临时规避时可尝试在板级 DTS 的 `&sfc` 加
+    `rockchip,sfc-no-dma;`（强制 FIFO/PIO）或降低
+    `spi-max-frequency`，但会牺牲 NAND 吞吐，仅作为定位/兜底。
