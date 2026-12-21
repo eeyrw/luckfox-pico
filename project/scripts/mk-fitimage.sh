@@ -2,6 +2,25 @@
 
 set -e
 
+SCRIPT_DIR=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+if [ -z "${MKIMAGE:-}" ]; then
+	for _candidate in \
+		"$SCRIPT_DIR/mkimage" \
+		"$SCRIPT_DIR/../../sysdrv/tools/pc/uboot_tools/mkimage"; do
+		if [ -x "$_candidate" ]; then
+			MKIMAGE="$_candidate"
+			break
+		fi
+	done
+fi
+if [ -z "${MKIMAGE:-}" ]; then
+	MKIMAGE=$(command -v mkimage || true)
+fi
+if [ -z "${MKIMAGE:-}" ] || [ ! -x "$MKIMAGE" ]; then
+	echo "$0:error mkimage not found" >&2
+	exit 1
+fi
+
 fdt=0
 kernel=0
 ramdisk=0
@@ -169,5 +188,5 @@ if [ "$target_arch" = "arm64" ]; then
     sed -i 's/arch.*=.*\"arm\"\;/arch = \"arm64\"\;/g'
 fi
 
-mkimage -f $target_its_file  -E -p 0x800 $6
-rm -f $target_its_file
+"$MKIMAGE" -f "$target_its_file" -E -p 0x800 "$6"
+rm -f "$target_its_file"

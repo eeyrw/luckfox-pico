@@ -4,6 +4,7 @@
 
 - [Buildroot defconfig 修改](buildroot-defconfig.md)
 - [Buildroot 体积分析工具](buildroot-size-profile.md)
+- [SDK 编译与打包流程（输入/输出）](build-flow.md)
 - [踩坑记录](pitfalls.md)
 - [内核 defconfig 修改](kernel-defconfig.md)
 - [设备树与设备树 Overlay](device-tree-overlay.md)

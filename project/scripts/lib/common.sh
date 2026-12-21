@@ -46,8 +46,63 @@ err_handler() {
 }
 
 
+function board_config_fingerprint() {
+	local config="$SDK_ROOT_DIR/output/config/board.mk"
+	if [ -f "$config" ]; then
+		md5sum "$config" | awk '{print $1}'
+	else
+		echo "unknown"
+	fi
+}
+
+
+function write_stage_stamp() {
+	local stage="$1" stamp_dir
+	[ -n "$RK_PROJECT_OUTPUT" ] || return 0
+	stamp_dir="$RK_PROJECT_OUTPUT/stamps"
+	mkdir -p "$stamp_dir"
+	board_config_fingerprint >"$stamp_dir/$stage.stamp"
+}
+
+
+function check_stage_stamps() {
+	local stage stamp_file recorded current
+	current=$(board_config_fingerprint)
+	for stage in "$@"; do
+		stamp_file="$RK_PROJECT_OUTPUT/stamps/$stage.stamp"
+		if [ ! -f "$stamp_file" ]; then
+			msg_warn "No successful '$stage' build stamp found; packaging may use missing/stale artifacts (run ./build.sh $stage first)"
+			continue
+		fi
+		recorded=$(cat "$stamp_file")
+		if [ "$recorded" != "$current" ]; then
+			msg_warn "'$stage' was built with a different board configuration; run ./build.sh $stage before packaging"
+		fi
+	done
+}
+
+
 function finish_build() {
-	msg_info "Running ${FUNCNAME[1]} succeeded."
+	local _caller="${FUNCNAME[1]}" _stage
+	case "$_caller" in
+	build_uboot) _stage=uboot ;;
+	build_kernel) _stage=kernel ;;
+	build_rootfs) _stage=rootfs ;;
+	build_media) _stage=media ;;
+	build_app) _stage=app ;;
+	build_driver) _stage=driver ;;
+	build_sysdrv) _stage=sysdrv ;;
+	build_recovery) _stage=recovery ;;
+	build_env) _stage=env ;;
+	build_meta) _stage=meta ;;
+	build_firmware) _stage=firmware ;;
+	build_tool) _stage=tool ;;
+	build_ota) _stage=ota ;;
+	build_updateimg) _stage=updateimg ;;
+	build_save) _stage=save ;;
+	esac
+	[ -n "${_stage:-}" ] && write_stage_stamp "$_stage"
+	msg_info "Running ${_caller} succeeded."
 	cd $PROJECT_TOP_DIR
 }
 

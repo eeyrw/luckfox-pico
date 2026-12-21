@@ -30,9 +30,10 @@
   - `board.mk` 使用 `?=` + `export`，激活中的 `build.sh` 环境和命令行覆盖优先
   - 新增 `--board <path|filename>` 非交互选择 BoardConfig，不修改 `.BoardConfig.mk` 符号链接；移除 app 对 `.BoardConfig.mk` 的内部 fallback
   - 已实测直接 `make -C sysdrv kernel` 使用当前 Pro Max 配置成功
-- [~] **P0.7 构建工具显式路径与依赖**
+- [x] **P0.7 构建工具显式路径与依赖**
   - kernel 镜像阶段 `mkimage` 已显式传入 `sysdrv/tools/pc/uboot_tools/mkimage`，不再依赖 PATH 中是否已经复制过工具
-  - 其余工具（`mkenvimage`、`mk-fitimage.sh`、`compress_tool` 等）逐步改为显式路径或 target prerequisite
+  - `project/scripts/mk-fitimage.sh` 优先使用同目录 `mkimage` 或 SDK 内 `uboot_tools/mkimage`，最后才回退到 PATH
+  - `mkenvimage`、`mk-tftp_sd_update.sh`、`compress_tool` 等调用均走显式工具路径或 `build_tool` 检查
 - [x] **P0.8 只读命令无副作用**
   - `build.sh` 先解析命令，再判断是否需要 `__PREPARE_BOARD_CFG`
   - `info`、`check`、`tool`、`clean`、`save` 等命令不再通过 `__PREPARE_BOARD_CFG` 写 `output/image/.env.txt`、生成 `S20linkmount` 或覆盖 `board.mk`
@@ -49,13 +50,19 @@
 ## P1：中期结构整理
 
 - [ ] 抽离 `media/cfg/cfg.mk` 中的芯片/package 开关到板级配置默认层，不再让 media 私有配置覆盖 BoardConfig
-- [ ] 收敛 `build.sh` 与 `sysdrv/Makefile` 的重复依赖图，明确各组件依赖与 stamp 校验，避免 `firmware` 静默打包旧产物
+- [~] **P1 收敛 `build.sh` 与 `sysdrv/Makefile` 的重复依赖图，明确各组件依赖与 stamp 校验，避免 `firmware` 静默打包旧产物**
+  - 已实现 stage stamp：各构建阶段在 `finish_build` 写入当前 `board.mk` 的 MD5 到 `output/out/stamps/<stage>.stamp`
+  - `build_firmware` 会检查 `rootfs`/`media`/`app` stamp，缺失或板级配置变化时给出明确 warning
+  - 尚未彻底消除 shell/Makefile 两套编排逻辑，仍待统一依赖声明
 - [ ] 按板级隔离输出目录（如 `output/<board>/...`），避免切换板子残留 `sysdrv/out`、`objs_kernel`、`media/out`、`app/out`
-- [ ] 将 `rootfs.sh`/`package.sh` 中大量 heredoc 与 `eval` 动态变量拆成模板和明确参数的分区打包脚本
+- [~] **将 `rootfs.sh`/`package.sh` 中大量 heredoc 与 `eval` 动态变量拆成模板和明确参数的分区打包脚本**
+  - 已移除 `package.sh`/`rootfs.sh` 中分区 fs_type 的 `eval` 动态取值，以及 `build_ota` 的 `eval $tar_cmd`
+  - heredoc 和更细的打包函数拆分仍待继续
 - [ ] 抽出 `sysdrv/Makefile.param`、`project/app/Makefile.param`、`media/Makefile.param` 的公共宏到统一 `project/mk/common.mk`
 - [ ] 将 `sysdrv/Makefile` 按 uboot/kernel/buildroot/busybox/rootfs/tools 拆成 include 文件
 - [x] 镜像源选择从构建时静默修改 `.config` 改为显式配置（当前由 BR2_EXTERNAL defconfig 中的 `BR2_PRIMARY_SITE` 固定；`buildroot_mirror_select.sh` 保留但构建流程不再自动调用）
 - [ ] 预编译库、工具链、源码和资源包边界整理（下载/安装脚本或 Git LFS）
+- [x] 整理详细 SDK 编译/打包流程文档（`docs/build-flow.md`），明确各阶段输入文件与输出文件
 - [ ] 合并根目录重复文档和更新记录
 
 ## P2：长期架构优化

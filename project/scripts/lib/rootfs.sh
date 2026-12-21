@@ -598,7 +598,7 @@ function __GET_TARGET_PARTITION_FS_TYPE() {
 		part_mountpoint=${part_mountpoint##*@}
 
 		if echo $GLOBAL_PARTITIONS | grep -w $part_name &>/dev/null; then
-			eval "export ${part_name%_[ab]}$GLOBAL_FS_TYPE_SUFFIX=$part_fs_type"
+			export "${part_name%_[ab]}${GLOBAL_FS_TYPE_SUFFIX}=${part_fs_type}"
 		else
 			msg_error "Not found $part_name from RK_PARTITION_CMD_IN_ENV in BoardConfig: $BOARD_CONFIG"
 			exit 1

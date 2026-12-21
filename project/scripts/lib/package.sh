@@ -3,7 +3,7 @@
 
 
 function build_mkimg() {
-	local src dst fs_type part_size part_name src_bytes reserve_bytes meta_bytes overhead_bytes min_bytes
+	local src dst fs_type fs_var_name part_size part_name src_bytes reserve_bytes meta_bytes overhead_bytes min_bytes
 	part_name=$1
 
 	if [ -z "$2" -o ! -d "$2" ]; then
@@ -20,9 +20,8 @@ function build_mkimg() {
 	src=$2
 	dst=$RK_PROJECT_OUTPUT_IMAGE/${part_name}.img
 
-	fs_type=${part_name}$GLOBAL_FS_TYPE_SUFFIX
-	fs_type="\$${fs_type}"
-	fs_type=$(eval "echo ${fs_type}")
+	fs_var_name="${part_name}${GLOBAL_FS_TYPE_SUFFIX}"
+	fs_type="${!fs_var_name}"
 
 	part_size=$(get_partition_size $part_name)
 	if [ $((part_size)) -lt 1 ]; then
@@ -200,6 +199,12 @@ function build_mkimg() {
 function build_firmware() {
 	check_config RK_PARTITION_CMD_IN_ENV || return 0
 
+	local required_stages=(rootfs media)
+	if [ -n "$RK_APP_TYPE" ]; then
+		required_stages+=(app)
+	fi
+	check_stage_stamps "${required_stages[@]}"
+
 	build_env
 
 	if [ "$RK_ENABLE_FASTBOOT" = "y" ]; then
@@ -302,26 +307,27 @@ function build_firmware() {
 function build_ota() {
 	check_config RK_ENABLE_RECOVERY || check_config RK_ENABLE_OTA || return 0
 
-	local update_img update_script tar_cmd
+	local update_img=() tar_cmd
+	tar_cmd=(tar -cvhf "$RK_PROJECT_OUTPUT_IMAGE/update_ota.tar" -C "$RK_PROJECT_OUTPUT_IMAGE")
 
 	if [ -z "$RK_OTA_RESOURCE" ]; then
 		for img in uboot.img boot.img rootfs.img; do
 			if [ -f "$RK_PROJECT_OUTPUT_IMAGE/$img" ]; then
-				update_img="$update_img $img"
+				update_img+=("$img")
 			else
 				msg_warn "Not found $img, check again!!!"
 			fi
 		done
 	else
-		update_img="$RK_OTA_RESOURCE"
+		read -r -a update_img <<<"$RK_OTA_RESOURCE"
 	fi
 
-	[[ "$RK_ENABLE_RECOVERY" = "y" ]] && update_script="-C $OTA_SCRIPT_PATH RK_OTA_update.sh"
+	if [ "$RK_ENABLE_RECOVERY" = "y" ]; then
+		tar_cmd+=(-C "$OTA_SCRIPT_PATH" RK_OTA_update.sh)
+	fi
 
-	tar_cmd="tar -cvhf  $RK_PROJECT_OUTPUT_IMAGE/update_ota.tar \
-	             -C $RK_PROJECT_OUTPUT_IMAGE $update_img \
-	             $update_script"
-	eval $tar_cmd
+	tar_cmd+=("${update_img[@]}")
+	"${tar_cmd[@]}"
 
 	finish_build
 }
