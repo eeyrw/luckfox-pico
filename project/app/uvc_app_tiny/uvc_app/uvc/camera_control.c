@@ -56,12 +56,10 @@ int camera_control_start(int id, int width, int height, int fps, int format,
 
 void camera_control_stop(int id) {
   LOG_INFO("%s: id:%d\n", __func__, id);
-  int ret = 0;
-  if (rk_param_get_int("video.source:enable_aiq", 1))
-    ret |= rk_isp_deinit(id);
-  if (rk_param_get_int("video.source:enable_aiq", 1))
-    ret |= rk_isp_init(id, rkuvc_iq_file_path_);
-  return ret;
+  if (rk_param_get_int("video.source:enable_aiq", 1)) {
+    rk_isp_deinit(id);
+    rk_isp_init(id, rkuvc_iq_file_path_);
+  }
 }
 
 void camera_control_init() {

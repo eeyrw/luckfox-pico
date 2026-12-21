@@ -130,6 +130,9 @@ enum io_method {
 #define USE_MPI_BUF_TO_UVC_VIDEO_BUFFER 1
 #define UVC_IO_METHOD UVC_IO_METHOD_USERPTR
 
+/* Maximum number of V4L2 output buffers tracked by the gadget side. */
+#define UVC_MAX_BUFFERS 16
+
 /* Buffer representing one video frame */
 struct buffer {
   struct v4l2_buffer buf;
@@ -160,6 +163,9 @@ struct uvc_device {
   /* uvc device specific */
   int uvc_fd;
   int is_streaming;
+  int v4l2_streaming;
+  int wake_pipe[2];
+  unsigned char v4l2_busy[UVC_MAX_BUFFERS];
   int run_standalone;
   char *uvc_devname;
   struct uvc_function_config *fc;

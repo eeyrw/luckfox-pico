@@ -126,3 +126,63 @@ ffplay -f v4l2 -input_format mjpeg -video_size 1280x720 -i /dev/video0
 - **SC3336 无图像/出图异常**：确认 `/oem/usr/share/iqfiles/` 存在
   `sc3336_CMK-OT2119-PC1_30IRC-F16.json`，`RkLunch.sh` 会加载
   `/oem/usr/ko/insmod_ko.sh` 的 sensor/ISP/视频驱动和 IQ。
+
+## 延迟与启动时延排查（2026-12）
+
+主机侧与板端实测（`/tmp/uvc_use_time` 调试开关）：
+
+- 板端编码→UVC 队列：MJPEG 1080p 约 38–50ms，H264 1080p 约 47–50ms；
+- USB STREAMON→首帧：约 35–41ms；
+- 主机 V4L2 抓流稳定 30fps，1080p MJPEG / H264 / HEVC 均可解码。
+
+已修复的延迟/稳定性问题：
+
+- `rk_mpi_uvc` 原来的事件线程会在 `uvc_get_enc_data()` 里 `usleep` 等编码帧
+  （最长 30–60ms），还会在 STREAMOFF 后通过 `select` + `usleep` 空转。现在改为
+  `select()` 等待 V4L2 事件 + wake pipe，编码线程有新帧时用 pipe 唤醒，事件线程
+  只做非阻塞的 DQBUF/QBUF；控制请求不会被视频路径卡住。
+- 收到 USB STREAMON 后立即 `VIDIOC_REQBUFS` + `VIDIOC_STREAMON`，不再等第一帧
+  编码完成才完成主机 `SET_INTERFACE` 状态阶段。
+- 编码 buffer 改为等主机 DQBUF/释放 MPI 帧之后才归还给 VENC（原来 QBUF 后立刻
+  归还 descriptor，descriptor 可能在释放前被下一帧覆盖，而且在途帧数不受控）。
+  现在同时在途的帧数受 V4L2 输出 buffer 数和 VENC stream buffer 数约束。
+- 去掉每帧对 2MB dummy buffer 的 `memset`，避免每帧白写约 60MB/s 内存带宽，
+  降低 CPU/DDR 压力和延迟。
+- H264/H265 VENC `buf_cnt` 从 2 降到 1（`uvc_mpi_cfg.conf`），减少一帧流水线
+  缓存；1080p30 实测帧率不受影响。
+- 修复了 UVC gadget 的 `VIDIOC_DQEVENT` 返回 `ENOENT` 时的误报日志、缓存
+  descriptor 查找错误返回、关闭时 `vbuf_info` 泄漏等问题。
+- 内核 UVC gadget 驱动记录每个 USB request 是否已入队，STREAMOFF/关闭时只对真正
+  在 UDC 中的 request 调 `usb_ep_dequeue`，避免原来对 64 个未入队 request 调
+  dequeue 刷 `dwc3 ... was not queued` 并可能导致控制端点无响应。
+
+注意：**不要去掉 `camera_control_stop()` 里的 ISP deinit/init**。实测如果 ISP 在
+USB streamoff 后保持运行，下次 `RK_MPI_VI_EnableChn` 会稳定卡约 1 秒才返回；
+保留 ISP 重新初始化时 STREAMON→首帧只要约 40ms。
+
+MPP 参考：
+[Rockchip_Developer_Guide_MPP_CN.md](https://github.com/rockchip-linux/mpp/blob/develop/doc/Rockchip_Developer_Guide_MPP_CN.md)。
+当前 VI→VPSS→VENC 走 MPI 绑定，输入图像不需要 CPU 拷贝；`RK_MPI_VENC_GetStream`
+直接拿到 MB，再由 UVC app 拷贝进 UVC dummy buffer（H264 1080p 每帧几十 KB，开销
+很小）。MPP 的 `MppEncCfg` 有 `base:low_delay`，但 RK `RK_MPI_VENC` 封装没有
+直接暴露该参数；按现有实测板端编码链路延迟已约 40–50ms，无需为了 `low_delay`
+重写整个 VENC 调用层。
+
+### 主机侧延迟说明
+
+板子到主机的部分远小于 1 秒；看到约 1 秒级延迟主要来自主机播放器：
+
+- VLC 默认会选 1920x1080 H264，并带有 live 缓存（默认约 300ms）、解码线程和
+  显示/合成队列；整体到屏幕可能到 0.5–1s。
+- 想要低延迟预览建议用 `ffplay`/`mpv` 并关闭 probe/缓冲，例如：
+
+```bash
+ffplay -fflags nobuffer -flags low_delay -probesize 32 -analyzeduration 0 \
+  -f v4l2 -input_format mjpeg -video_size 1920x1080 -framerate 30 -i /dev/video0
+```
+
+把 `-input_format mjpeg` 换成 `h264` 也可以（主机需要 H264 解码器）。
+VLC 3.0.23 对 `v4l2:///dev/video0` 默认能正常打开 H264；但实测加
+`--live-caching=0 --clock-jitter=0 --clock-synchro=0` 会出现
+`more than 5 seconds of late video` 或 `buffer deadlock prevented`，不建议这样
+硬关 VLC 时钟，优先换 `ffplay`/`mpv` 或保留默认缓存。

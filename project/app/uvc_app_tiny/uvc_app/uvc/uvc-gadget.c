@@ -822,11 +822,12 @@ static int uvc_uninit_device(struct uvc_device *dev) {
 
   case IO_METHOD_USERPTR:
 
-    if (dev->run_standalone) {
-      for (i = 0; i < dev->nbufs; ++i)
+    if (dev->run_standalone && dev->dummy_buf) {
+      for (i = 0; i < dev->nbufs && i < UVC_MAX_BUFFERS; ++i)
         free(dev->dummy_buf[i].start);
 
       free(dev->dummy_buf);
+      dev->dummy_buf = NULL;
     }
     break;
   case IO_METHOD_DMA_BUFF:
@@ -835,6 +836,12 @@ static int uvc_uninit_device(struct uvc_device *dev) {
   default:
     break;
   }
+
+  if (dev->vbuf_info) {
+    free(dev->vbuf_info);
+    dev->vbuf_info = NULL;
+  }
+  memset(dev->v4l2_busy, 0, sizeof(dev->v4l2_busy));
 
   return 0;
 }
@@ -873,6 +880,8 @@ static int uvc_open(struct uvc_device **uvc, char *devname) {
   LOG_DEBUG("uvc open succeeded, file descriptor = %d\n", fd);
 
   dev->uvc_fd = fd;
+  dev->wake_pipe[0] = -1;
+  dev->wake_pipe[1] = -1;
   dev->eptz_flag = XU_EPTZ_FLAG_DEFAULT_VAL;
   dev->xu_h265 = XU_H265_DEFAULT_VAL;
   camera_pu_control_init(UVC_PU_BRIGHTNESS_CONTROL, PU_BRIGHTNESS_DEFAULT_VAL,
@@ -955,8 +964,12 @@ err:
 
 static void uvc_close(struct uvc_device *dev) {
   if (dev) {
-    if (dev->uvc_fd)
+    if (dev->uvc_fd >= 0)
       close(dev->uvc_fd);
+    if (dev->wake_pipe[0] >= 0)
+      close(dev->wake_pipe[0]);
+    if (dev->wake_pipe[1] >= 0)
+      close(dev->wake_pipe[1]);
     if (dev->vbuf_info)
       free(dev->vbuf_info);
     if (dev->imgdata)
@@ -979,113 +992,86 @@ static struct uvc_buffer *uvc_video_fill_buffer(struct uvc_device *dev,
 }
 
 static int uvc_video_process(struct uvc_device *dev) {
-  struct v4l2_buffer vbuf;
-  unsigned int i;
-  int ret;
-  int retry_cnt = 0;
-  bool get_ok = false;
+  struct v4l2_buffer ubuf;
   struct uvc_buffer *uvc_buf = NULL;
+  enum io_method io_mem;
+  int ret;
 
-  /*
-   * Return immediately if UVC video output device has not started
-   * streaming yet.
-   */
-  if (!dev->is_streaming) {
-    usleep(10000);
+  if (!dev->is_streaming || !dev->v4l2_streaming)
     return 0;
-  }
-#ifdef ENABLE_BUFFER_TIME_DEBUG
-  struct timeval process_time;
-  gettimeofday(&process_time, NULL);
-  LOG_ERROR("UVC V4L2 READY TO WRITE BUFFER:%d.%d (s)", process_time.tv_sec,
-            process_time.tv_usec);
-#endif
-  /* Prepare a v4l2 buffer to be dequeued from UVC domain. */
-  CLEAR(dev->ubuf);
 
-  dev->ubuf.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
   switch (dev->io) {
   case IO_METHOD_MMAP:
-    dev->ubuf.memory = V4L2_MEMORY_MMAP;
+    io_mem = V4L2_MEMORY_MMAP;
     break;
-
   case IO_METHOD_USERPTR:
-    dev->ubuf.memory = V4L2_MEMORY_USERPTR;
+    io_mem = V4L2_MEMORY_USERPTR;
     break;
   case IO_METHOD_DMA_BUFF:
   default:
-    dev->ubuf.memory = V4L2_MEMORY_DMABUF;
+    io_mem = V4L2_MEMORY_DMABUF;
     break;
   }
 
-  if (dev->run_standalone) {
-  REDQBUF:
-    do {
-      ret = ioctl(dev->uvc_fd, VIDIOC_DQBUF, &dev->ubuf);
-      if (ret == 0) {
-        dev->dqbuf_count++;
-        uvc_video_release_cache_buffer(dev, &dev->ubuf);
-        LOG_DEBUG(
-            "dev->dqbuf_count:%lld, %d: DeQueued buffer at UVC side = %d\n",
-            dev->dqbuf_count, dev->video_id, dev->ubuf.index);
-      } else if (ret < 0) {
-        break;
-        // when stream on(not qbuf ever) dqbuf will go here.
-      } else {
-        LOG_ERROR("%d: UVC: Unable to DeQueued buffer: %s (%d) ret(%d).\n",
-                  dev->video_id, strerror(errno), errno, ret);
-      }
-    } while (ret == 0);
+  if (!dev->run_standalone)
+    return 0;
 
-    do {
-      if (!uvc_buf)
-        uvc_buf = uvc_video_fill_buffer(dev, &dev->ubuf);
-      if (!uvc_buf) { // !dev->ubuf.bytesused && !dev->ubuf.m.fd
-        dev->drop_count++;
-        LOG_INFO("%d: UVC: Unable to queue buffer length is 0, dqbuf:%lld "
-                 "qbuf:%lld drop count:%d\n",
-                 dev->video_id, dev->dqbuf_count, dev->qbuf_count,
-                 dev->drop_count);
-        if (dev->qbuf_count && retry_cnt < 50) {
-          retry_cnt++;
-          goto REDQBUF; // ret null packet will cause uvc err between send
-                        // data(need alloc a null buf fix this case?)
-        } else {
-          // todo: how to aviod this case?
-          return 0;
-        }
-      }
-      ret = ioctl(dev->uvc_fd, VIDIOC_QBUF, &dev->ubuf);
-      if (ret < 0 && errno != 19) { // 19:No such device,disconnect
-        dev->try_count++;
-        LOG_ERROR("%d: UVC: Unable to queue buffer:fd:%d frame:%p %s "
-                  "(%d).retry qbuf:%d\n",
-                  dev->video_id, uvc_buf->fd, uvc_buf->frame, strerror(errno),
-                  errno, dev->try_count);
-        // uvc_buffer_read_set(dev->video_id, uvc_buf);
-        // wait for moment
-        usleep(1000);
-        // reqbuf this uvc_buf
-        goto REDQBUF;
-        // return ret;  // will err if just return.
-      } else {
-        dev->qbuf_count++;
-        uvc_buffer_write_set(dev->video_id, uvc_buf);
-        // for save mb buf(when destory uvc need clear cache mb buf)
-        uvc_buffer_cache_set(dev->video_id, uvc_buf);
-      }
-      LOG_DEBUG("dev->qbuf_count:%lld,%d: ReQueueing buffer at UVC side = %d "
-                "size = %d\n",
-                dev->qbuf_count, dev->video_id, dev->ubuf.index,
-                dev->ubuf.bytesused);
-#ifdef ENABLE_BUFFER_TIME_DEBUG
-      struct timeval buffer_time;
-      gettimeofday(&buffer_time, NULL);
-      LOG_ERROR("UVC V4L2 BUFFER TIME END:%d.%d (s)", buffer_time.tv_sec,
-                buffer_time.tv_usec);
-#endif
-      uvc_buf = NULL;
-    } while (uvc_buffer_read_enable(dev->video_id));
+  /* Return all completed V4L2 output buffers to the encoder. */
+  for (;;) {
+    CLEAR(ubuf);
+    ubuf.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
+    ubuf.memory = io_mem;
+    ret = ioctl(dev->uvc_fd, VIDIOC_DQBUF, &ubuf);
+    if (ret == 0) {
+      dev->dqbuf_count++;
+      if (ubuf.index < UVC_MAX_BUFFERS)
+        dev->v4l2_busy[ubuf.index] = 0;
+      uvc_video_release_cache_buffer(dev, &ubuf);
+      LOG_DEBUG("dev->dqbuf_count:%lld, %d: DeQueued buffer at UVC side = %d\n",
+                dev->dqbuf_count, dev->video_id, ubuf.index);
+      continue;
+    }
+    if (errno != EAGAIN && errno != EWOULDBLOCK && errno != ENOENT) {
+      LOG_ERROR("%d: UVC: Unable to DeQueued buffer: %s (%d).\n",
+                dev->video_id, strerror(errno), errno);
+    }
+    break;
+  }
+
+  /* Queue encoded frames whenever a V4L2 output buffer is free. */
+  while (uvc_buffer_read_enable(dev->video_id)) {
+    int idx = uvc_buffer_front_index(dev->video_id);
+    if (idx < 0 || idx >= dev->nbufs || idx >= UVC_MAX_BUFFERS)
+      break;
+    if (dev->v4l2_busy[idx])
+      break;
+
+    CLEAR(ubuf);
+    ubuf.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
+    ubuf.memory = io_mem;
+    uvc_buf = uvc_video_fill_buffer(dev, &ubuf);
+    if (!uvc_buf)
+      break;
+
+    ret = ioctl(dev->uvc_fd, VIDIOC_QBUF, &ubuf);
+    if (ret < 0) {
+      if (errno == 19) /* ENODEV: UVC device disconnected */
+        break;
+      dev->try_count++;
+      LOG_ERROR("%d: UVC: Unable to queue buffer:fd:%d frame:%p %s (%d).\n",
+                dev->video_id, uvc_buf->fd, uvc_buf->frame, strerror(errno),
+                errno);
+      uvc_video_recover_buffer(dev->video_id, uvc_buf);
+      break;
+    }
+
+    dev->qbuf_count++;
+    if (ubuf.index < UVC_MAX_BUFFERS)
+      dev->v4l2_busy[ubuf.index] = 1;
+    uvc_buffer_cache_set(dev->video_id, uvc_buf);
+    LOG_DEBUG("dev->qbuf_count:%lld,%d: ReQueueing buffer at UVC side = %d "
+              "size = %d\n",
+              dev->qbuf_count, dev->video_id, ubuf.index, ubuf.bytesused);
   }
 
   return 0;
@@ -1351,6 +1337,12 @@ err:
 int uvc_video_reqbufs(struct uvc_device *dev, int nbufs) {
   int ret = 0;
 
+  if (nbufs > UVC_MAX_BUFFERS) {
+    LOG_ERROR("UVC: too many buffers %d (max %d)\n", nbufs, UVC_MAX_BUFFERS);
+    return -EINVAL;
+  }
+  memset(dev->v4l2_busy, 0, sizeof(dev->v4l2_busy));
+
   switch (dev->io) {
   case IO_METHOD_MMAP:
     ret = uvc_video_reqbufs_mmap(dev, nbufs);
@@ -1407,6 +1399,18 @@ static int uvc_handle_streamon_event(struct uvc_device *dev) {
 
   /* Common setup. */
   if (dev->run_standalone) {
+    if (!dev->v4l2_streaming) {
+      ret = uvc_video_reqbufs(dev, dev->nbufs);
+      if (ret < 0)
+        goto err;
+      ret = uvc_video_stream(dev, 1);
+      if (ret < 0) {
+        uvc_video_reqbufs(dev, 0);
+        goto err;
+      }
+      dev->v4l2_streaming = 1;
+    }
+    memset(dev->v4l2_busy, 0, sizeof(dev->v4l2_busy));
     dev->first_buffer_queued = 1;
     dev->is_streaming = 1;
   }
@@ -3582,7 +3586,7 @@ err:
   return ret;
 }
 
-static void uvc_events_process(struct uvc_device *dev) {
+static int uvc_events_process(struct uvc_device *dev) {
   struct v4l2_event v4l2_event;
   struct uvc_event *uvc_event = (void *)&v4l2_event.u.data;
   struct uvc_request_data resp;
@@ -3590,8 +3594,9 @@ static void uvc_events_process(struct uvc_device *dev) {
 
   ret = ioctl(dev->uvc_fd, VIDIOC_DQEVENT, &v4l2_event);
   if (ret < 0) {
-    LOG_ERROR("VIDIOC_DQEVENT failed: %s (%d)\n", strerror(errno), errno);
-    return;
+    if (errno != EAGAIN && errno != EWOULDBLOCK && errno != ENOENT)
+      LOG_ERROR("VIDIOC_DQEVENT failed: %s (%d)\n", strerror(errno), errno);
+    return -1;
   }
 
   memset(&resp, 0, sizeof resp);
@@ -3599,13 +3604,13 @@ static void uvc_events_process(struct uvc_device *dev) {
 
   switch (v4l2_event.type) {
   case UVC_EVENT_CONNECT:
-    return;
+    return 0;
 
   case UVC_EVENT_DISCONNECT:
     dev->uvc_shutdown_requested = 1;
     LOG_DEBUG("UVC: Possible USB shutdown requested from "
               "Host, seen via UVC_EVENT_DISCONNECT \n");
-    return;
+    return 0;
 
   case UVC_EVENT_SETUP:
     LOG_DEBUG("uvc_events_process:UVC_EVENT_SETUP \n");
@@ -3622,7 +3627,7 @@ static void uvc_events_process(struct uvc_device *dev) {
     if (ret < 0)
       break;
 
-    return;
+    return 0;
 
   case UVC_EVENT_STREAMON:
     LOG_INFO("uvc_events_process:UVC_EVENT_STREAMON dev->io=%d dev->bulk:%d, "
@@ -3634,8 +3639,11 @@ static void uvc_events_process(struct uvc_device *dev) {
     LOG_ERROR("UVC STREAMON START TIME:%d.%d (us)", buffer_time.tv_sec,
               buffer_time.tv_usec);
 #endif
-    if (!dev->bulk)
-      uvc_handle_streamon_event(dev);
+    if (!dev->bulk) {
+      ret = uvc_handle_streamon_event(dev);
+      if (ret < 0)
+        LOG_ERROR("UVC: streamon setup failed: %d\n", ret);
+    }
     dev->drop_count = 0;
     dev->get_buf_count = 0;
     dev->qbuf_count = 0;
@@ -3653,13 +3661,12 @@ static void uvc_events_process(struct uvc_device *dev) {
     uvc_debug_info.first_frm = true;
     gettimeofday(&uvc_debug_info.enter_time, NULL);
 #endif
-    return;
+    return 0;
 
   case UVC_EVENT_STREAMOFF:
     LOG_INFO("uvc_events_process:UVC_EVENT_STREAMOFF enter\n");
+    set_uvc_control_stop(dev->video_id);
     uvc_control_streamoff(dev->video_id);
-    // uvc_buffer_deinit(dev->video_id);
-    // sleep(1);
     /* Stop V4L2 streaming... */
     if (!dev->run_standalone && dev->vdev->is_streaming) {
       /* UVC - V4L2 integrated path. */
@@ -3668,38 +3675,40 @@ static void uvc_events_process(struct uvc_device *dev) {
       v4l2_reqbufs(dev->vdev, 0);
       dev->vdev->is_streaming = 0;
     }
-
-    set_uvc_control_stop(dev->video_id);
-    /* ... and now UVC streaming.. */
-    if (dev->is_streaming) {
+    if (dev->v4l2_streaming) {
       uvc_video_stream(dev, 0);
+      dev->v4l2_streaming = 0;
+    }
+    if (dev->is_streaming || dev->dummy_buf) {
       uvc_uninit_device(dev);
       uvc_video_reqbufs(dev, 0);
       dev->is_streaming = 0;
       dev->first_buffer_queued = 0;
     }
+    memset(dev->v4l2_busy, 0, sizeof(dev->v4l2_busy));
     dev->usb_state = USB_STATE_INIT;
     LOG_INFO("UVC_EVENT_STREAMOFF exit\n");
-    return;
+    return 0;
   case UVC_EVENT_RESUME:
     LOG_INFO("UVC_EVENT_RESUME:\n");
     if (dev->suspend) {
       dev->suspend = 0;
       set_uvc_control_suspend(0);
     }
-    return;
+    return 0;
   case UVC_EVENT_SUSPEND:
     LOG_INFO("UVC_EVENT_SUSPEND\n");
     set_uvc_control_suspend(1);
     dev->suspend = 1;
-    return;
+    return 0;
   }
 
   ret = ioctl(dev->uvc_fd, UVCIOC_SEND_RESPONSE, &resp);
   if (ret < 0) {
     LOG_ERROR("UVCIOC_S_EVENT failed: %s (%d)\n", strerror(errno), errno);
-    return;
+    return -1;
   }
+  return 0;
 }
 
 static void uvc_events_init(struct uvc_device *dev) {
@@ -3878,61 +3887,88 @@ int uvc_gadget_main(struct uvc_function_config *fc) {
   if (mjpeg_image)
     image_load(udev, mjpeg_image);
 
+  if (pipe(udev->wake_pipe) == 0) {
+    fcntl(udev->wake_pipe[0], F_SETFL, O_NONBLOCK);
+    fcntl(udev->wake_pipe[1], F_SETFL, O_NONBLOCK);
+  } else {
+    udev->wake_pipe[0] = udev->wake_pipe[1] = -1;
+    LOG_ERROR("UVC: failed to create wake pipe\n");
+  }
+
   /* Init UVC events. */
   uvc_events_init(udev);
   uvc_set_user_run_state(true, udev->video_id);
 
   while (uvc_get_user_run_state(udev->video_id)) {
-    FD_ZERO(&fdsu);
-    /* We want both setup and data events on UVC interface.. */
-    FD_SET(udev->uvc_fd, &fdsu);
-    fd_set efds = fdsu;
-    fd_set dfds = fdsu;
-    /* Timeout. */
-    tv.tv_sec = 5;
-    tv.tv_usec = 0;
-    ret = select(udev->uvc_fd + 1, NULL, &dfds, &efds, &tv);
-    if (-1 == ret) {
-      LOG_ERROR("select error %d, %s\n", errno, strerror(errno));
+    fd_set efds, rfds, wfds;
+    int maxfd = udev->uvc_fd;
+    int want_out = udev->is_streaming && udev->v4l2_streaming;
+    int wake = 0;
+
+    FD_ZERO(&efds);
+    FD_SET(udev->uvc_fd, &efds);
+    FD_ZERO(&rfds);
+    if (udev->wake_pipe[0] >= 0) {
+      FD_SET(udev->wake_pipe[0], &rfds);
+      if (udev->wake_pipe[0] > maxfd)
+        maxfd = udev->wake_pipe[0];
+    }
+    FD_ZERO(&wfds);
+    if (want_out)
+      FD_SET(udev->uvc_fd, &wfds);
+
+    tv.tv_sec = 0;
+    tv.tv_usec = 200000;
+    ret = select(maxfd + 1, &rfds, want_out ? &wfds : NULL, &efds, &tv);
+    if (ret < 0) {
       if (EINTR == errno)
         continue;
-
+      LOG_ERROR("select error %d, %s\n", errno, strerror(errno));
       break;
     }
 
-    if (0 == ret) {
-      if (udev->bulk)
-        continue;
-      LOG_ERROR("select timeout\n");
-      if (!access("/tmp/uvc_no_timeout", 0))
-        continue;
-      break;
+    if (ret > 0) {
+      if (FD_ISSET(udev->uvc_fd, &efds)) {
+        while (uvc_events_process(udev) == 0)
+          ;
+      }
+      if (udev->wake_pipe[0] >= 0 &&
+          FD_ISSET(udev->wake_pipe[0], &rfds)) {
+        char drain[64];
+        while (read(udev->wake_pipe[0], drain, sizeof(drain)) > 0)
+          ;
+        wake = 1;
+      }
     }
 
     if (app_quit) {
       LOG_ERROR("app quit=%d...\n", app_quit);
       if (3 == app_quit) {
         uvc_control_inbuf_deinit();
-        break;
         app_quit = 0;
-      } else
         break;
+      } else {
+        break;
+      }
     }
-    if (FD_ISSET(udev->uvc_fd, &efds))
-      uvc_events_process(udev);
-    if (FD_ISSET(udev->uvc_fd, &dfds))
+
+    want_out = udev->is_streaming && udev->v4l2_streaming;
+    if (want_out &&
+        (wake || (ret > 0 && FD_ISSET(udev->uvc_fd, &wfds))))
       uvc_video_process(udev);
   }
 
   set_uvc_control_stop(id);
-  if (udev->is_streaming) {
-    /* ... and now UVC streaming.. */
+  uvc_control_streamoff(id);
+  if (udev->v4l2_streaming) {
     uvc_video_stream(udev, 0);
+    udev->v4l2_streaming = 0;
+  }
+  if (udev->is_streaming || udev->dummy_buf) {
     uvc_uninit_device(udev);
     uvc_video_reqbufs(udev, 0);
     udev->is_streaming = 0;
   }
-  uvc_control_streamoff(id);
   uvc_control_delete(id);
   uvc_close(udev);
   set_uvc_control_restart();

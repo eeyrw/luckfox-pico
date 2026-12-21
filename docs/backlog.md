@@ -53,6 +53,15 @@
     限制到 1080p30，补充 H265 frame-based f2，VENC 显式 `fps=30:30`
   - 记录 UVC/RKMPI 反复启停导致 SFC DMA timeout/UBIFS 只读问题（见
     `docs/pitfalls.md` 第 13 节），避免 `kill -9` 和循环重启
+  - 已落地 `rockchip,sfc-no-dma;` + SPI NAND 50MHz，实测 1080p 推流 + 循环
+    UBIFS 写入无 SFC/UBIFS 错误
+  - UVC 延迟/启停改造：事件循环非阻塞 + wake pipe、STREAMON 立即启动 V4L2、
+    DQBUF 后才归还编码 buffer、去掉每帧 2MB memset、H264/H265 VENC
+    `buf_cnt=1`；板端编码→USB 实测约 38–50ms，STREAMON→首帧约 35–41ms
+  - 修复内核 UVC gadget request 入队跟踪，消除 STREAMOFF 后 64 个 dwc3
+    dequeue 报错和控制请求超时；修复 DQEVENT ENOENT 日志/缓存释放/泄漏
+  - 注意保留 `camera_control_stop()` 的 ISP deinit/init，否则下次
+    `RK_MPI_VI_EnableChn` 会卡约 1s
 - [x] **P0.12 记录板端固定地址与 UVC/USB 网卡共存**
   - eth0 静态地址固定为 `192.168.10.93/24`，配置在
     `overlay-luckfox-buildroot-init/etc/network/interfaces`，PC 直连侧可用

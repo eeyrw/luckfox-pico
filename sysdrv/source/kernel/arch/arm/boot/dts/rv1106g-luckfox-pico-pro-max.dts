@@ -40,10 +40,18 @@
 /**********FLASH**********/
 &sfc {
 	status = "okay";
+	/*
+	 * The SFC DMA engine intermittently stalls on this board (especially
+	 * under CPU/DDR load from the camera pipeline), which surfaces as
+	 * "DMA wait for transfer finish timeout" followed by UBIFS EIO.
+	 * Use the controller's FIFO/PIO path instead and stay at 50MHz so no
+	 * DLL delay-line tuning is needed.
+	 */
+	rockchip,sfc-no-dma;
 	flash@0 {
 		compatible = "spi-nand";
 		reg = <0>;
-		spi-max-frequency = <75000000>;
+		spi-max-frequency = <50000000>;
 		spi-rx-bus-width = <4>;
 		spi-tx-bus-width = <1>;
 	};

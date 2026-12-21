@@ -144,10 +144,12 @@ int uvc_video_qbuf_index(struct uvc_device *dev, struct uvc_buffer *send_buf,
 void uvc_user_release_cache_buffer(struct uvc_device *dev,
                                    struct v4l2_buffer *buf, int id);
 bool uvc_buffer_read_enable(int id);
+int uvc_buffer_front_index(int id);
 struct uvc_buffer *uvc_buffer_write_get(int id);
 void uvc_buffer_write_set(int id, struct uvc_buffer *buf);
 void uvc_buffer_read_set(int id, struct uvc_buffer *buf);
 void uvc_buffer_cache_set(int id, struct uvc_buffer *buf);
+void uvc_video_recover_buffer(int id, struct uvc_buffer *buf);
 
 #ifdef __cplusplus
 }

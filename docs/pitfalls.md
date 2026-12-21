@@ -294,6 +294,21 @@
   - 出现 UBIFS 错误后尽快 `sync` 并断电重启，避免继续读写 UBIFS 导致
     文件系统进入只读；之后用 `update-rootfs.sh` / 重新烧写恢复。
   - 若裸机不跑摄像头也复现，优先排查板子 SPI NAND 焊接/电源/排线；
-    需要软件侧临时规避时可尝试在板级 DTS 的 `&sfc` 加
-    `rockchip,sfc-no-dma;`（强制 FIFO/PIO）或降低
-    `spi-max-frequency`，但会牺牲 NAND 吞吐，仅作为定位/兜底。
+- **已落地的软件侧修复（2026-12）**：板级 DTS
+  `rv1106g-luckfox-pico-pro-max.dts` 的 `&sfc` 已启用
+  `rockchip,sfc-no-dma;`（强制 FIFO/PIO，不走 DMA）并把 SPI NAND
+  `spi-max-frequency` 降到 50MHz（低于 DLL delay-line tuning 阈值）。
+  修复后已实测 H264 1080p 连续推流同时循环向 `/oem` 写入并 `sync`
+  10 次，未再出现 `rockchip-sfc` DMA timeout / UBIFS error，`/` 和 `/oem`
+  保持读写。代价是 NAND 吞吐下降（启动略慢、flash 大文件写入变慢），
+  换来稳定性优先。
+- 说明：Rockchip MPP 的若干内核线程（`venc`/`rkisp-vir0`/`vpss`/`vlog` 等）
+  常驻 D 状态，`uptime` 的 load average 可能显示 ~10，即使 CPU 基本空闲；
+  判断系统是否卡死应看 CPU 占用、SSH/文件系统和 `dmesg`，不要把该 load
+  数字单独当成故障。
+- 另一个已修复的连带问题：旧 UVC gadget 驱动在 STREAMOFF 时对 64 个未入队
+  USB request 都调用 `usb_ep_dequeue`，会刷 `dwc3 ... was not queued` 并可能
+  让后续 UVC 控制请求超时（主机 `Failed to set UVC probe control -110/-71`，
+  表现像控制端点卡死）。内核 `uvc_video.c` 现在跟踪 request 的 queued 状态，
+  只 dequeue 真正在 UDC 中的 request；实测多次 STREAMON/STREAMOFF 后
+  `v4l2-ctl --set-fmt-video`/VLC 均可正常继续打开。

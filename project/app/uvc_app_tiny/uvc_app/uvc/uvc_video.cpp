@@ -65,6 +65,16 @@ struct video_uvc {
 static std::list<struct uvc_video *> lst_v;
 static pthread_mutex_t mtx_v = PTHREAD_MUTEX_INITIALIZER;
 
+static void _uvc_wake_gadget(struct uvc_video *v) {
+  char c = 1;
+  ssize_t n;
+
+  if (!v || !v->dev || v->dev->wake_pipe[1] < 0)
+    return;
+  n = write(v->dev->wake_pipe[1], &c, 1);
+  (void)n;
+}
+
 static struct uvc_buffer *uvc_buffer_create(int width, int height,
                                             struct uvc_video *v) {
   struct uvc_buffer *buffer = NULL;
@@ -106,24 +116,25 @@ uvc_buffer_pop_front(struct uvc_buffer_list *uvc_buffer) {
 static struct uvc_buffer *
 uvc_buffer_pop_assign_cache(struct uvc_buffer_list *uvc_buffer_l,
                             struct uvc_buffer *assign_buffer) {
-  struct uvc_buffer *buffer = NULL;
+  struct uvc_buffer *found = NULL;
 
   pthread_mutex_lock(&uvc_buffer_l->mutex);
   for (std::list<struct uvc_buffer *>::iterator i =
            uvc_buffer_l->buffer_list.begin();
        i != uvc_buffer_l->buffer_list.end(); ++i) {
-    buffer = *i;
+    struct uvc_buffer *buffer = *i;
     if (assign_buffer->fd == buffer->fd &&
         assign_buffer->frame == buffer->frame) {
+      found = buffer;
       uvc_buffer_l->buffer_list.erase(i);
       break;
     }
   }
   LOG_DEBUG(
       "debug info!uvc_buffer_pop_assign_cache=fd:%d frame:%p uvc_buf:%p\n",
-      assign_buffer->fd, assign_buffer->frame, buffer);
+      assign_buffer->fd, assign_buffer->frame, found);
   pthread_mutex_unlock(&uvc_buffer_l->mutex);
-  return buffer;
+  return found;
 }
 
 static struct uvc_buffer *uvc_buffer_front(struct uvc_buffer_list *uvc_buffer) {
@@ -654,6 +665,7 @@ void uvc_buffer_read_set(int id, struct uvc_buffer *buf) {
         l->can_exit = true;
         pthread_mutex_lock(&l->buffer_mutex);
         uvc_buffer_push_back(&l->uvc->read, buf);
+        _uvc_wake_gadget(l);
         pthread_mutex_unlock(&l->buffer_mutex);
         break;
       }
@@ -765,11 +777,16 @@ int uvc_video_qbuf_index(struct uvc_device *dev, struct uvc_buffer *send_buf,
   int ret = 0;
 
   if (index == 0) {
-    uvc_video_reqbufs(dev, dev->nbufs);
-    uvc_video_stream(dev, 1);
-    dev->vbuf_info = (struct v4l2_buffer_info *)calloc(
-        dev->nbufs, sizeof(struct v4l2_buffer_info));
-  } else { // check if init qbuf ever
+    if (dev->nbufs <= 0 || dev->nbufs > UVC_MAX_BUFFERS)
+      return -1;
+    if (!dev->vbuf_info) {
+      dev->vbuf_info = (struct v4l2_buffer_info *)calloc(
+          dev->nbufs, sizeof(struct v4l2_buffer_info));
+      if (!dev->vbuf_info)
+        return -1;
+    }
+  }
+  if (index != 0) { // check if init qbuf ever
     for (i = 0; i < dev->nbufs; i++) {
       if (send_buf->fd == dev->vbuf_info[i].fd &&
           send_buf->frame == dev->vbuf_info[i].frame) {
@@ -785,6 +802,13 @@ int uvc_video_qbuf_index(struct uvc_device *dev, struct uvc_buffer *send_buf,
       LOG_ERROR("had qbuf:%d exceed max uvc buf:%d\n", index, dev->nbufs);
       ret = -1; // err, full buflist.
     } else {
+      if (send_buf->index < 0 || send_buf->index >= dev->nbufs ||
+          (dev->io == IO_METHOD_USERPTR &&
+           (!dev->dummy_buf || !dev->dummy_buf[send_buf->index].start))) {
+        LOG_ERROR("invalid uvc buf index:%d nbufs:%d\n", send_buf->index,
+                  dev->nbufs);
+        return -1;
+      }
       dev->vbuf_info[index].index = send_buf->index;
       dev->vbuf_info[index].fd = send_buf->fd;
       dev->vbuf_info[index].frame = send_buf->frame;
@@ -981,62 +1005,32 @@ struct uvc_buffer *uvc_get_enc_data(struct uvc_device *dev, struct uvc_video *v,
                                     bool init) {
   struct uvc_buffer *buffer = NULL;
   int ret = 0;
+
   v->idle_cnt = 0;
-  int time_out = 60;
-  if (init || !dev->get_buf_count) // first frm for small timeout
-    time_out = 30;
-  while (!(buffer = uvc_buffer_front(&v->uvc->read)) &&
-         _uvc_get_user_run_state(v)) {
-    pthread_mutex_unlock(&mtx_v);
-    usleep(1000);
-    v->idle_cnt++;
-    pthread_mutex_lock(&mtx_v);
-    if (v->idle_cnt > time_out) {
-      if (!(buffer = uvc_buffer_front(&v->uvc->read)) &&
-          _uvc_get_user_run_state(v)) // onece more check it.
-      {
-        if (init == false) {
-          if (v->drop_frame_cnt == 0) {
-            LOG_INFO("fill buf timeout %d ms\n", time_out);
-          }
-        } else {
-          if (v->drop_frame_cnt == 0) {
-            LOG_INFO("init:%d,fill buf timeout %d ms buffer:%p\n", init,
-                     time_out, buffer);
-          }
-        }
-        v->drop_frame_cnt++;
-        if (v->drop_frame_cnt > 200) {
-          if (access("/tmp/uvc_camera_no_buf", 0)) {
-            LOG_INFO("it's already 200 frames buf no to get from CAMERA,tell "
-                     "watchdog now\n");
-            system("touch /tmp/uvc_camera_no_buf &");
-          }
-          v->drop_frame_cnt = 0;
-        }
-      }
-      break;
-    }
-  }
-  if (buffer) { // init &&
+  /*
+   * Never wait for the encoder here: this runs in the UVC gadget event
+   * loop, which must service USB control requests immediately.  The
+   * encoder thread wakes us through the wake pipe as soon as a frame is
+   * queued.
+   */
+  buffer = uvc_buffer_front(&v->uvc->read);
+  if (buffer) {
     ret = uvc_video_qbuf_index(dev, buffer, dev->get_buf_count, buffer->size);
     if (!ret) {
       dev->get_buf_count += 1;
-      LOG_INFO("new qbuf index:%d\n", dev->get_buf_count);
+      LOG_DEBUG("new qbuf index:%d\n", dev->get_buf_count);
     } else if (ret == -1) {
       uvc_buffer_pop_front(&v->uvc->read);
       _uvc_mpi_buffer_release(dev, buffer, true);
       uvc_buffer_push_back(&v->uvc->write, buffer);
       LOG_INFO("abandon buffer-mb:%p\n", buffer->frame);
-      goto FAIL;
+      return NULL;
     }
   }
 
   if (buffer)
     uvc_delay_time_calcu_after_get(dev, v, buffer);
   return buffer;
-FAIL:
-  return NULL;
 }
 
 static struct uvc_buffer *_uvc_user_fill_buffer(struct uvc_video *v,
@@ -1055,10 +1049,18 @@ static struct uvc_buffer *_uvc_user_fill_buffer(struct uvc_video *v,
       buf->reserved2 = buffer->offset;
       break;
     case IO_METHOD_USERPTR:
+      if (buffer->index < 0 || buffer->index >= dev->nbufs ||
+          !dev->dummy_buf || !dev->dummy_buf[buffer->index].start) {
+        LOG_ERROR("UVC: invalid buffer index %d (nbufs=%d)\n",
+                  buffer->index, dev->nbufs);
+        uvc_buffer_pop_front(&v->uvc->read);
+        _uvc_mpi_buffer_release(dev, buffer, true);
+        uvc_buffer_push_back(&v->uvc->write, buffer);
+        return NULL;
+      }
       buf->index = buffer->index;
       buf->sequence = buffer->seq;
       buf->m.userptr = (unsigned long)dev->dummy_buf[buffer->index].start;
-      memset(dev->dummy_buf[buffer->index].start, 0, dev->dummy_buf[buffer->index].length);
       memcpy(dev->dummy_buf[buffer->index].start, buffer->buffer, buffer->size);
       buf->length = dev->dummy_buf[buffer->index].length;
       break;
@@ -1108,33 +1110,50 @@ struct uvc_buffer *uvc_user_fill_buffer(struct uvc_device *dev,
 static void _uvc_user_release_cache_buffer(struct uvc_video *v,
                                            struct uvc_device *dev,
                                            struct v4l2_buffer *buf) {
-  struct uvc_buffer buffer;
+  struct uvc_buffer lookup;
+  struct uvc_buffer *released;
   bool matching = false;
 
-  for (int i = 0; i < dev->nbufs; i++) {
-     if (dev->io == IO_METHOD_DMA_BUFF &&
+  memset(&lookup, 0, sizeof(lookup));
+  for (int i = 0; i < dev->nbufs && i < UVC_MAX_BUFFERS; i++) {
+    if (dev->io == IO_METHOD_DMA_BUFF &&
         dev->vbuf_info[i].fd == buf->m.fd &&
         dev->vbuf_info[i].index == buf->index) {
-      buffer.frame = dev->vbuf_info[i].frame;
-      buffer.fd = dev->vbuf_info[i].fd;
+      lookup.frame = dev->vbuf_info[i].frame;
+      lookup.fd = dev->vbuf_info[i].fd;
       matching = true;
-      // LOG_ERROR("find matching:id:%d fd:%d\n", i, buf->m.fd);
       break;
-	  } else if (dev->io == IO_METHOD_USERPTR &&
+    } else if (dev->io == IO_METHOD_USERPTR &&
                dev->vbuf_info[i].userptr == buf->m.userptr &&
                dev->vbuf_info[i].index == buf->index) {
-      buffer.frame = dev->vbuf_info[i].frame;
-      buffer.fd = dev->vbuf_info[i].fd;
+      lookup.frame = dev->vbuf_info[i].frame;
+      lookup.fd = dev->vbuf_info[i].fd;
       matching = true;
       break;
     }
   }
-  if (matching) {
-    uvc_buffer_pop_assign_cache(&v->uvc->cache, &buffer);
-    _uvc_mpi_buffer_release(dev, &buffer, true);
-  } else {
+  if (!matching) {
     LOG_ERROR("not find matching: fd:%d index:%d\n", buf->m.fd, buf->index);
+    return;
   }
+
+  released = uvc_buffer_pop_assign_cache(&v->uvc->cache, &lookup);
+  if (!released) {
+    LOG_ERROR("cache buffer missing: frame:%p fd:%d index:%d\n",
+              lookup.frame, lookup.fd, buf->index);
+    return;
+  }
+
+  _uvc_mpi_buffer_release(dev, released, true);
+  released->frame = NULL;
+  released->fd = 0;
+  /*
+   * Return the buffer descriptor to the encoder only after the host has
+   * consumed the frame.  This bounds the number of frames in flight and
+   * prevents latency from growing when the host drains the stream slower
+   * than the encoder produces frames.
+   */
+  uvc_buffer_push_back(&v->uvc->write, released);
 }
 
 // uvc driver return the buf
@@ -1147,6 +1166,55 @@ void uvc_user_release_cache_buffer(struct uvc_device *dev,
       struct uvc_video *l = *i;
       if (id == l->id) {
         _uvc_user_release_cache_buffer(l, dev, buf);
+        break;
+      }
+    }
+  }
+  pthread_mutex_unlock(&mtx_v);
+}
+
+int uvc_buffer_front_index(int id) {
+  int idx = -1;
+
+  pthread_mutex_lock(&mtx_v);
+  if (_uvc_video_id_check(id)) {
+    for (std::list<struct uvc_video *>::iterator i = lst_v.begin();
+         i != lst_v.end(); ++i) {
+      struct uvc_video *l = *i;
+      if (id == l->id) {
+        pthread_mutex_lock(&l->buffer_mutex);
+        if (l->uvc) {
+          struct uvc_buffer *buffer = uvc_buffer_front(&l->uvc->read);
+          if (buffer)
+            idx = buffer->index;
+        }
+        pthread_mutex_unlock(&l->buffer_mutex);
+        break;
+      }
+    }
+  }
+  pthread_mutex_unlock(&mtx_v);
+  return idx;
+}
+
+void uvc_video_recover_buffer(int id, struct uvc_buffer *buf) {
+  if (!buf)
+    return;
+
+  pthread_mutex_lock(&mtx_v);
+  if (_uvc_video_id_check(id)) {
+    for (std::list<struct uvc_video *>::iterator i = lst_v.begin();
+         i != lst_v.end(); ++i) {
+      struct uvc_video *l = *i;
+      if (id == l->id) {
+        pthread_mutex_lock(&l->buffer_mutex);
+        if (l->uvc) {
+          _uvc_mpi_buffer_release(l->dev, buf, true);
+          buf->frame = NULL;
+          buf->fd = 0;
+          uvc_buffer_push_back(&l->uvc->write, buf);
+        }
+        pthread_mutex_unlock(&l->buffer_mutex);
         break;
       }
     }
