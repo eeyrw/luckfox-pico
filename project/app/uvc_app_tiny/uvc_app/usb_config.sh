@@ -2,7 +2,7 @@
 
 # UVC_MULTI_OPTIONS: Defines the options for UVC_MULTI variable.
 # Available options: off (close), one (Expand a device), two (Expand two devices)
-UVC_MULTI=one
+UVC_MULTI=off
 
 CDC_ENABLE=NO
 USB_FUNCTIONS_DIR=/sys/kernel/config/usb_gadget/rockchip/functions
@@ -240,7 +240,7 @@ uac2_device_config()
 pre_run_rndis()
 {
   RNDIS_STR="rndis"
-  if ( echo $1 |grep -q "rndis" ); then
+  if ( echo $1 |grep -Eq "rndis|ncm" ); then
    #sleep 1
    IP_FILE=/data/uvc_xu_ip_save
    echo "config usb0 IP..."
@@ -251,7 +251,7 @@ pre_run_rndis()
         ifconfig usb0 $line
       done
    else
-    ifconfig usb0 172.16.110.6
+    ifconfig usb0 172.32.0.93
    fi
    ifconfig usb0 up
   fi
@@ -332,7 +332,7 @@ fi
 
 case "$1" in
 rndis)
-    # config rndis
+    # config rndis (legacy; prefer ecm on modern Linux/Windows)
    mkdir /sys/kernel/config/usb_gadget/rockchip/functions/rndis.gs0
    echo "uvc_rndis" > ${USB_CONFIGS_DIR}/strings/0x409/configuration
    if [ $UVC_MULTI = one ];then
@@ -343,6 +343,19 @@ rndis)
      ln -s ${USB_FUNCTIONS_DIR}/rndis.gs0 ${USB_CONFIGS_DIR}/f2
    fi
    echo "config uvc and rndis..."
+   ;;
+ncm)
+   # config standard CDC-NCM network function
+   mkdir /sys/kernel/config/usb_gadget/rockchip/functions/ncm.gs0
+   echo "uvc_ncm" > ${USB_CONFIGS_DIR}/strings/0x409/configuration
+   if [ $UVC_MULTI = one ];then
+     ln -s ${USB_FUNCTIONS_DIR}/ncm.gs0 ${USB_CONFIGS_DIR}/f3
+   elif [ $UVC_MULTI = two ];then
+     ln -s ${USB_FUNCTIONS_DIR}/ncm.gs0 ${USB_CONFIGS_DIR}/f4
+   else
+     ln -s ${USB_FUNCTIONS_DIR}/ncm.gs0 ${USB_CONFIGS_DIR}/f2
+   fi
+   echo "config uvc and ncm..."
    ;;
 uac1)
    uac1_device_config uac1

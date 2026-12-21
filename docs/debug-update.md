@@ -4,7 +4,9 @@
 
 - 板型：RV1106 Luckfox Pico Pro Max，SPI NAND，Buildroot
 - 登录：`root` / `luckfox`
-- USB 静态 IP：`172.32.0.93`
+- USB 静态 IP：`172.32.0.93`（USB CDC-NCM，标准 USB Ethernet）
+- eth0 静态 IP：`192.168.10.93/24`（SBC 调试网口，PC 直连侧可用 `192.168.10.10/24`）
+  配置位于 `project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-buildroot-init/etc/network/interfaces`
 - 内核：`5.10.160`，rootfs：`ubi0:rootfs`（UBIFS，读写）
 - 工具脚本：`project/scripts/debug/update-kernel.sh`、`project/scripts/debug/update-rootfs.sh`
 

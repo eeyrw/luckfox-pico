@@ -1,34 +1,50 @@
 #!/bin/sh
+export HOME=/oem
+export PATH=$PATH:/oem/usr/bin:/oem/usr/sbin
+export LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:$LD_LIBRARY_PATH
+USB_NET_IP=172.32.0.93
+
+setup_usb() {
+	# Keep the SBC USB gadget manager (S50usbdevice) in control and just
+	# select UVC + CDC-NCM, so USB camera and standard USB network coexist.
+	killall S99usb0config 2>/dev/null
+	if [ -x /etc/init.d/S50usbdevice ]; then
+		cat > /tmp/.usb_config <<EOC
+usb_uvc_en
+usb_ncm_en
+EOC
+		/etc/init.d/S50usbdevice restart
+	elif [ -x /oem/usr/bin/usb_config.sh ]; then
+		/oem/usr/bin/usb_config.sh ncm
+	fi
+	sleep 1
+	ifconfig usb0 "$USB_NET_IP" netmask 255.255.255.0 up 2>/dev/null
+}
+
+start_uvc() {
+	if [ -d "/oem/usr/share/iqfiles" ]; then
+		/oem/usr/bin/rk_mpi_uvc -c /tmp/rkuvc.ini -a /oem/usr/share/iqfiles &
+	else
+		/oem/usr/bin/rk_mpi_uvc -c /tmp/rkuvc.ini &
+	fi
+}
+
 check_usb_state()
 {
-   if [[ ! -f "/oem/usr/bin/rk_mpi_uvc"  && ! -f "/usr/bin/rk_mpi_uvc" ]]; then
-   return 1
-  fi
-  PID=`ps |grep rk_mpi_uvc |grep -v grep | wc -l`
-  if [ $PID -le 0 ];then
-       echo " exit rk_mpi_uvc ,restart it for uvc recovery..."
-       killall adbd
-       sleep 1
-       killall -9 adbd
-       rm -rf /sys/kernel/config/usb_gadget/rockchip/configs/b.1/f*
-       echo none > /sys/kernel/config/usb_gadget/rockchip/UDC
-       rmdir /sys/kernel/config/usb_gadget/rockchip/functions/ffs.adb
-       rmdir /sys/kernel/config/usb_gadget/rockchip/functions/uac*
-       UDC=`ls /sys/class/udc/| awk '{print $1}'`
-       echo $UDC  > /sys/bus/platform/drivers/dwc3/unbind
-       echo $UDC  > /sys/bus/platform/drivers/dwc3/bind
-       /oem/usr/bin/usb_config.sh uac1 #off #disable adb
-       if [ -d "/oem/usr/share/iqfiles" ];then
-                rk_mpi_uvc -c /tmp/rkuvc.ini -a /oem/usr/share/iqfiles &
-        else
-                rk_mpi_uvc &
-        fi
-  fi
+	if [ ! -f "/oem/usr/bin/rk_mpi_uvc" ] && [ ! -f "/usr/bin/rk_mpi_uvc" ]; then
+		return 1
+	fi
+	PID=$(ps | grep rk_mpi_uvc | grep -v grep | wc -l)
+	if [ "$PID" -le 0 ]; then
+		echo "exit rk_mpi_uvc, restart for uvc recovery..."
+		setup_usb
+		start_uvc
+	fi
 }
 
 post_chk()
 {
-	#TODO: ensure /userdata mount done
+	# ensure /userdata mount done
 	cnt=0
 	while [ $cnt -lt 30 ];
 	do
@@ -41,25 +57,24 @@ post_chk()
 
 	# if ko exist, install ko first
 	default_ko_dir=/ko
-	if [ -f "/oem/usr/ko/insmod_ko.sh" ];then
+	if [ -f "/oem/usr/ko/insmod_ko.sh" ]; then
 		default_ko_dir=/oem/usr/ko
 	fi
-	if [ -f "$default_ko_dir/insmod_ko.sh" ];then
-		cd $default_ko_dir && sh insmod_ko.sh && cd -
+	if [ -f "$default_ko_dir/insmod_ko.sh" ]; then
+		cd "$default_ko_dir" && sh insmod_ko.sh && cd -
 	fi
 
-	# if /data/rkuvc not exist, cp /usr/share
 	rkuvc_ini=/tmp/rkuvc.ini
 	default_rkuvc_ini=/usr/share/rkuvc.ini
-	if [ ! -f "$default_rkuvc_ini" ];then
+	if [ ! -f "$default_rkuvc_ini" ]; then
 		default_rkuvc_ini=/oem/usr/share/rkuvc.ini
 	fi
-	if [ ! -f "$default_rkuvc_ini" ];then
+	if [ ! -f "$default_rkuvc_ini" ]; then
 		echo "Error: not found rkuvc.ini !!!"
-		exit -1
+		exit 1
 	fi
 	if [ ! -f "$rkuvc_ini" ]; then
-		cp $default_rkuvc_ini $rkuvc_ini -f
+		cp "$default_rkuvc_ini" "$rkuvc_ini"
 	fi
 
 	export rt_log_level=3
@@ -67,38 +82,32 @@ post_chk()
 	export uac_app_log_level=2
 
 	touch /tmp/uvc_no_timeout
-	/oem/usr/bin/usb_config.sh uac1
+	setup_usb
 	ifconfig lo 127.0.0.1
+	start_uvc
 
-	if [ -d "/oem/usr/share/iqfiles" ];then
-		rk_mpi_uvc -c /tmp/rkuvc.ini -a /oem/usr/share/iqfiles &
-	else
-		rk_mpi_uvc &
-	fi
+	while true
+	do
+		sleep 2
+		if [ -f "/tmp/uvc_stop_check" ]; then
+			echo " stop check usb state sh " && break
+		else
+			check_usb_state
+		fi
 
-        while true
-        do
-           sleep 2
-           if [ -f "/tmp/uvc_stop_check" ]; then
-              echo " stop check usb state sh " && break
-           else
-              check_usb_state
-           fi
-
-           if [ -f "/tmp/reboot_loader" ]; then
-              echo "exec reboot loader cmd..."
-              reboot loader &
-           fi
-        done
+		if [ -f "/tmp/reboot_loader" ]; then
+			echo "exec reboot loader cmd..."
+			reboot loader &
+		fi
+	done
 }
+
 start_app()
 {
-  if [ -f "/etc/init.d/S50usbdevice" ];then
-     mv /etc/init.d/S50usbdevice /etc/S50usbdevice -f
-  fi
-  echo "##### start uvc app ..."
-  post_chk &
+	echo "##### start uvc app ..."
+	post_chk &
 }
+
 ulimit -c unlimited
 echo "/data/core-%p-%e" > /proc/sys/kernel/core_pattern
 

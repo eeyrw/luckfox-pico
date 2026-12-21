@@ -46,6 +46,14 @@
   - `sysdrv/Makefile.param` 统一导出实际 `SYSDRV_JOBS`（优先取 `RK_JOBS`）
   - 驱动顶层只传一次 `-j$(SYSDRV_JOBS)`，内层继承 jobserver
   - 删除 app `MAKEFLAGS += -j...` 等重复并行参数，完整构建无 jobserver 重置警告
+- [x] **P0.12 记录板端固定地址与 UVC/USB 网卡共存**
+  - eth0 静态地址固定为 `192.168.10.93/24`，配置在
+    `overlay-luckfox-buildroot-init/etc/network/interfaces`，PC 直连侧可用
+    `192.168.10.10/24`
+  - USB CDC-NCM 地址保持 `172.32.0.93`（默认标准 CDC-NCM，替代过于 Windows 化的 RNDIS；
+    旧 RNDIS 仍保留为显式配置选项）
+  - `uvc_app_tiny` 通过 `/tmp/.usb_config` 让 `S50usbdevice` 同时启用 UVC + CDC-NCM，
+    不再移动 `S50usbdevice`；UVC 只保留单个 `uvc.gs6` function，避免 UDC 端点不足
 - [x] **P0.11 修正易混淆命名并保留旧变量兼容**
   - `RK_LIBC_TPYE` -> `RK_LIBC_TYPE`
   - `RK_ROOTFS_FS_TPYE` -> `RK_ROOTFS_FS_TYPE`
