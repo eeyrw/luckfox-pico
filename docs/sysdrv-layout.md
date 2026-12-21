@@ -135,7 +135,7 @@ boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
 
 | 组件 | 作用 | 主要开关/条件 |
 | --- | --- | --- |
-| `toolkits/` | 板端通用脚本/工具、OpenSSL/zlib 等打包 | 总是构建 |
+| `toolkits/` | 板端通用工具（`io`、`rk-reboot` 等）、OpenSSL/zlib 等打包 | 总是构建 |
 | `buildroot/` | Buildroot 2025.02.21 源码包、`external/`（BR2_EXTERNAL 定制）、busybox 配置/补丁、字体 | `TARGET_ROOTFS=buildroot` |
 | `busybox/` | 旧 busybox 配置/补丁/init（legacy rootfs 和 recovery tiny rootfs 仍使用） | legacy / recovery |
 | `eudev/` | udev 设备管理 | `RK_ENABLE_EUDEV=y` |

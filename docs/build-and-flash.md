@@ -164,12 +164,23 @@ sudo udevadm trigger
 
 ### 5.2 进入烧写模式
 
-将 USB 连接到电脑，按板子的 BOOT/MASKROM 说明让设备进入 Loader 或 Maskrom 模式。
+- 系统可正常启动并 SSH/ADB 登录时，可在板端执行 `rk-reboot loader`，或主机执行：
+
+  ```bash
+  ./project/scripts/debug/enter-loader.sh --wait
+  ```
+
+  板子会自动重启进入 Rockchip USB 下载模式，不需要按 BOOT 键。
+  （Buildroot 里 BusyBox 自带的 `reboot loader` 不支持参数，不要用它；`rk-reboot`
+  是 SDK `toolkits` 提供的 RESTART2 小工具。）
+- 系统无法启动时，将 USB 连接到电脑，按住板子的 BOOT 键重新上电/连接，进入
+  Loader/Maskrom 模式。
 
 连接成功后可检查 USB 设备：
 
 ```bash
 lsusb
+./tools/linux/Linux_Upgrade_Tool/upgrade_tool ld
 ```
 
 ### 5.3 烧写完整固件（推荐）

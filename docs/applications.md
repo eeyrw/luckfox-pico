@@ -41,7 +41,7 @@ app_src := $(wildcard ./*/Makefile ./component/fastboot_server/Makefile)
 | `RK_APP_TYPE` | 选择要构建的参考应用/变体，可包含多个 token（空格分隔） |
 | `RK_ENABLE_WIFI` | `y` 时强制构建 `wifi_app` |
 | `RK_ENABLE_WIFI_CHIP` | 选择 Wi-Fi 芯片相关分支（如 `AIC8800DC`、`ATBM6441`、`HI3861L`、`AP6XXX`） |
-| `RK_ENABLE_FASTBOOT` | 使能 fastboot 相关客户端/服务端 |
+| `RK_ENABLE_FASTBOOT` | 使能 Rockchip Thunder Boot（源码中简称 fastboot/TB）相关客户端/服务端；不是 Android USB fastboot 协议 |
 | `RK_APP_IPCWEB_BACKEND` | `y` 时构建 `ipcweb` 后端 |
 | `RK_BUILD_APP_TO_OEM_PARTITION` | 影响 `smart_door` 等安装根路径及最终应用打包位置 |
 | `LF_WIFI_SSID` / `LF_WIFI_PSK` | `build_app` 生成 `wpa_supplicant.conf`，不写入源码树 |
@@ -195,6 +195,8 @@ project/app/rkipc/
 > 板级工作区，不再覆盖源码树的 `wifi/librkwifibt.so`。
 
 ### 2.6 `fastboot_client/`
+
+> 这里的 fastboot 指 Rockchip **Thunder Boot** 快速启动技术（TB），不是 Android `fastboot` 刷机协议。详细说明见 [debug-update.md](debug-update.md#fastboot-到底是什么)。
 
 - 单文件 `fastboot_client.c`，由 `Makefile` 直接用 GCC 编译。
 - 触发条件：`RK_ENABLE_FASTBOOT=y` 且 `RK_APP_TYPE` 包含 `RK_FASTBOOT_CLIENT`。
