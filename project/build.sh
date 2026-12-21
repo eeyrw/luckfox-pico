@@ -19,8 +19,6 @@ GLOBAL_FS_TYPE_SUFFIX=_fs_type
 GLOBAL_INITRAMFS_BOOT_NAME=""
 GLOBAL_PARTITIONS=""
 GLOBAL_SDK_VERSION=""
-WIFI_NEW_CONF=${SDK_APP_DIR}/wifi_app/wpa_supplicant_new.conf
-WIFI_CONF=${SDK_APP_DIR}/wifi_app/wpa_supplicant.conf
 BUILDROOT_VERSION=2025.02.21
 BUILDROOT_PATH=${SDK_SYSDRV_DIR}/source/buildroot/buildroot-${BUILDROOT_VERSION}
 BUILDROOT_EXTERNAL_DIR=${SDK_SYSDRV_DIR}/tools/board/buildroot/external
@@ -33,6 +31,50 @@ CUSTOM_ROOT=${SDK_ROOT_DIR}/custom_root
 source "${PROJECT_TOP_DIR}/scripts/lib/common.sh"
 unset_board_config
 source "${SDK_SYSDRV_DIR}/tools/pc/toolkits/partition_common.sh"
+
+# Allow selecting a BoardConfig without changing the .BoardConfig.mk symlink.
+BOARD_CONFIG_ARG=""
+REMAINING_ARGS=()
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--board | -b)
+		if [ $# -lt 2 ]; then
+			msg_error "--board requires a BoardConfig path or filename"
+			exit 1
+		fi
+		BOARD_CONFIG_ARG="$2"
+		shift 2
+		;;
+	--board=*)
+		BOARD_CONFIG_ARG="${1#*=}"
+		shift
+		;;
+	*)
+		REMAINING_ARGS+=("$1")
+		shift
+		;;
+	esac
+done
+set -- "${REMAINING_ARGS[@]}"
+
+if [ -n "$BOARD_CONFIG_ARG" ]; then
+	_resolved_board_config=""
+	for _candidate in \
+		"$BOARD_CONFIG_ARG" \
+		"$SDK_ROOT_DIR/$BOARD_CONFIG_ARG" \
+		"$TARGET_PRODUCT_DIR/$BOARD_CONFIG_ARG" \
+		"$TARGET_PRODUCT_DIR/BoardConfig_IPC/$BOARD_CONFIG_ARG"; do
+		if [ -f "$_candidate" ]; then
+			_resolved_board_config=$(realpath "$_candidate")
+			break
+		fi
+	done
+	if [ -z "$_resolved_board_config" ]; then
+		msg_error "Board config not found: $BOARD_CONFIG_ARG"
+		exit 1
+	fi
+	BOARD_CONFIG="$_resolved_board_config"
+fi
 
 export RK_JOBS=$(($(getconf _NPROCESSORS_ONLN) / 2 + 1))
 export RK_BUILD_VERSION_TYPE=RELEASE
@@ -49,6 +91,8 @@ export RK_PROJECT_OUTPUT_IMAGE=$SDK_ROOT_DIR/output/image
 export RK_PROJECT_PATH_RAMDISK=$SDK_ROOT_DIR/output/out/ramdisk
 export RK_PROJECT_PATH_FASTBOOT=$SDK_ROOT_DIR/output/out/fastboot
 export RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS=$RK_PROJECT_PATH_RAMDISK/tiny_rootfs
+export RK_PROJECT_WIFI_CONFIG=$RK_PROJECT_OUTPUT/wifi/wpa_supplicant.conf
+WIFI_CONFIG_FILE=$RK_PROJECT_WIFI_CONFIG
 
 export PATH=$RK_PROJECT_PATH_PC_TOOLS:$PATH
 
@@ -107,6 +151,7 @@ fi
 [ -f "$BOARD_CONFIG" ] && source "$BOARD_CONFIG"
 __SHOW_ACTIVE_CONFIG
 export RK_PROJECT_BOARD_DIR=$(dirname "$(realpath "$BOARD_CONFIG")")
+export RK_PROJECT_BOARD_CONFIG=$(realpath "$BOARD_CONFIG")
 export RK_PROJECT_TOOLCHAIN_CROSS=$RK_TOOLCHAIN_CROSS
 export PATH="${SDK_ROOT_DIR}/tools/linux/toolchain/${RK_PROJECT_TOOLCHAIN_CROSS}/bin":$PATH
 
@@ -145,12 +190,6 @@ export RK_PROJECT_PACKAGE_ROOTFS_DIR=$RK_PROJECT_OUTPUT/rootfs_${RK_LIBC_TPYE}_$
 export RK_PROJECT_PACKAGE_OEM_DIR=$RK_PROJECT_OUTPUT/oem
 export RK_PROJECT_PACKAGE_USERDATA_DIR=$RK_PROJECT_OUTPUT/userdata
 export RK_PROJECT_PATH_BOARD_BIN=$RK_PROJECT_PATH_SYSDRV/board_${RK_LIBC_TPYE}_${RK_CHIP}
-
-build_check
-__PREPARE_BOARD_CFG
-
-msg_info "Board: ${LF_ORIGIN_BOARD_CONFIG} | chip: ${RK_CHIP} | boot: ${RK_BOOT_MEDIUM} | rootfs: ${LF_TARGET_ROOTFS}"
-msg_info "Output directory: ${RK_PROJECT_OUTPUT_IMAGE}"
 
 command_name=""
 command_arg=""
@@ -193,6 +232,23 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
+
+build_check
+
+# Read-only/clean commands must not create output/image files or generated
+# startup scripts via __PREPARE_BOARD_CFG. Build commands also persist the
+# effective board config for direct subsystem make invocations.
+case "${command_name:-build_allsave}" in
+usage | build_check | build_info | build_tool | build_clean | build_save | build_ota | build_unpack_updateimg | build_factory)
+	;;
+*)
+	__PREPARE_BOARD_CFG
+	write_board_config_mk
+	;;
+esac
+
+msg_info "Board: ${LF_ORIGIN_BOARD_CONFIG} | chip: ${RK_CHIP} | boot: ${RK_BOOT_MEDIUM} | rootfs: ${LF_TARGET_ROOTFS}"
+msg_info "Output directory: ${RK_PROJECT_OUTPUT_IMAGE}"
 
 case "${command_name:-build_allsave}" in
 build_save) build_save "$command_arg" ;;

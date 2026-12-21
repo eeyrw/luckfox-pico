@@ -17,8 +17,9 @@ function build_app() {
 	if [ "$RK_ENABLE_WIFI" = "y" ]; then
 		echo "Set Wifi SSID and PASSWD"
 		check_config LF_WIFI_PSK LF_WIFI_SSID || return 0
-		touch $WIFI_NEW_CONF
-		cat >$WIFI_NEW_CONF <<EOF
+		local wifi_tmp="${WIFI_CONFIG_FILE}.tmp"
+		mkdir -p "$(dirname "$WIFI_CONFIG_FILE")"
+		cat >"$wifi_tmp" <<EOF
 ctrl_interface=/var/run/wpa_supplicant
 ap_scan=1
 update_config=1
@@ -29,7 +30,8 @@ network={
 	key_mgmt=WPA-PSK
 }
 EOF
-		mv $WIFI_NEW_CONF $WIFI_CONF
+		chmod 600 "$wifi_tmp"
+		mv -f "$wifi_tmp" "$WIFI_CONFIG_FILE"
 	fi
 
 	check_config RK_APP_TYPE || return 0

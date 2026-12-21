@@ -1,5 +1,7 @@
 SYSDRV_DIR=$(shell pwd)
 
+include $(abspath $(SYSDRV_DIR)/../project/mk/board_config.mk)
+
 export LC_ALL=C
 SHELL:=/bin/bash
 MAKE=make
@@ -580,7 +582,8 @@ $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.sdk_prepared:
 buildroot: prepare $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.sdk_prepared
 	@echo -e "$(C_GREEN) ==sysdrv== build buildroot   $(C_NORMAL)"
 	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) $(BUILDROOT_DEFCONFIG) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
-	$(SYSDRV_DIR)/tools/board/mirror_select/buildroot_mirror_select.sh $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.config
+	# Primary/backup sites are defined deterministically in the BR2_EXTERNAL
+	# defconfig; do not mutate .config based on build-time network probing.
 	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) source -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
 	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -j$(SYSDRV_JOBS) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
 

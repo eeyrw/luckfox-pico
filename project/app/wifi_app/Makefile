@@ -123,7 +123,8 @@ build-wifi: libnl
 ifeq ($(RK_APP_CHIP),rv1126)
 	@cp -fa $(CURRENT_DIR)/wpa_supplicant_rv1126.conf $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/etc/wpa_supplicant.conf;
 else
-	@cp -fa $(CURRENT_DIR)/wpa_supplicant.conf $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/etc;
+	@test -f "$(RK_PROJECT_WIFI_CONFIG)" || { echo "Missing generated Wi-Fi config: $(RK_PROJECT_WIFI_CONFIG); run ./build.sh app"; exit 1; }
+	@cp -fa "$(RK_PROJECT_WIFI_CONFIG)" $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/etc/wpa_supplicant.conf;
 endif
 	@cp -fa $(CURRENT_DIR)/wifi/test/rkwifi_server $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/usr/bin;
 	@cp -fa $(CURRENT_DIR)/bin/wifi_start.sh $(CURRENT_DIR)/$(PKG_BIN_INSTALL)/usr/bin;

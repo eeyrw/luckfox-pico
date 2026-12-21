@@ -1,6 +1,8 @@
 
 CURRENT_DIR := $(shell dirname $(realpath $(lastword $(MAKEFILE_LIST))))
 
+include $(abspath $(CURRENT_DIR)/../project/mk/board_config.mk)
+
 C_BLACK  = \e[30;1m
 C_RED    = \e[31;1m
 C_GREEN  = \e[32;1m

@@ -24,12 +24,37 @@
   - 新增 `sysdrv/tools/pc/toolkits/partition_common.sh` 作为唯一分区解析实现
   - `build.sh` 和 `get_part_info.sh` 都复用该实现
   - `get_part_info.sh` 不再依赖 `bc`，统一输出十六进制偏移
+- [x] **P0.6 统一板级配置入口，消除直接 make 的隐式默认配置**
+  - `build.sh` 从 BoardConfig 生成统一的 `output/config/board.mk`，包含板级变量、派生路径、分区派生变量和实际并行数；不写入 Wi-Fi 密码
+  - `sysdrv`、`media`、`project/app` 的 Makefile 统一通过 `project/mk/board_config.mk` 加载该配置；缺少配置时明确报错，不再静默回退到 evb/emmc 默认值
+  - `board.mk` 使用 `?=` + `export`，激活中的 `build.sh` 环境和命令行覆盖优先
+  - 新增 `--board <path|filename>` 非交互选择 BoardConfig，不修改 `.BoardConfig.mk` 符号链接；移除 app 对 `.BoardConfig.mk` 的内部 fallback
+  - 已实测直接 `make -C sysdrv kernel` 使用当前 Pro Max 配置成功
+- [~] **P0.7 构建工具显式路径与依赖**
+  - kernel 镜像阶段 `mkimage` 已显式传入 `sysdrv/tools/pc/uboot_tools/mkimage`，不再依赖 PATH 中是否已经复制过工具
+  - 其余工具（`mkenvimage`、`mk-fitimage.sh`、`compress_tool` 等）逐步改为显式路径或 target prerequisite
+- [x] **P0.8 只读命令无副作用**
+  - `build.sh` 先解析命令，再判断是否需要 `__PREPARE_BOARD_CFG`
+  - `info`、`check`、`tool`、`clean`、`save` 等命令不再通过 `__PREPARE_BOARD_CFG` 写 `output/image/.env.txt`、生成 `S20linkmount` 或覆盖 `board.mk`
+  - 已验证 `./build.sh info` 前后 `board.mk`、`.env.txt`、`S20linkmount` 的内容和 mtime 均不变化
+- [~] **P0.9 构建过程不修改源码树**
+  - `build_app` 生成的 Wi-Fi 配置改到 `output/out/wifi/wpa_supplicant.conf`，不再写 `project/app/wifi_app/wpa_supplicant.conf`
+  - Buildroot 构建不再调用 `curl` 测速后 `sed -i` 修改 `.config`，镜像源固定由 BR2_EXTERNAL defconfig 决定
+  - 剩余：fastboot 驱动仍会修改 kernel `drivers/` 符号链接和 `drivers/Makefile`，需要改为 out-of-tree 或 staging 方式
+- [x] **P0.10 清理硬编码并行数与 jobserver 警告**
+  - `sysdrv/Makefile.param` 统一导出实际 `SYSDRV_JOBS`（优先取 `RK_JOBS`）
+  - 驱动顶层只传一次 `-j$(SYSDRV_JOBS)`，内层继承 jobserver
+  - 删除 app `MAKEFLAGS += -j...` 等重复并行参数，完整构建无 jobserver 重置警告
 
 ## P1：中期结构整理
 
+- [ ] 抽离 `media/cfg/cfg.mk` 中的芯片/package 开关到板级配置默认层，不再让 media 私有配置覆盖 BoardConfig
+- [ ] 收敛 `build.sh` 与 `sysdrv/Makefile` 的重复依赖图，明确各组件依赖与 stamp 校验，避免 `firmware` 静默打包旧产物
+- [ ] 按板级隔离输出目录（如 `output/<board>/...`），避免切换板子残留 `sysdrv/out`、`objs_kernel`、`media/out`、`app/out`
+- [ ] 将 `rootfs.sh`/`package.sh` 中大量 heredoc 与 `eval` 动态变量拆成模板和明确参数的分区打包脚本
 - [ ] 抽出 `sysdrv/Makefile.param`、`project/app/Makefile.param`、`media/Makefile.param` 的公共宏到统一 `project/mk/common.mk`
 - [ ] 将 `sysdrv/Makefile` 按 uboot/kernel/buildroot/busybox/rootfs/tools 拆成 include 文件
-- [ ] 镜像源选择从构建时静默修改 `.config` 改为显式配置或 fragment
+- [x] 镜像源选择从构建时静默修改 `.config` 改为显式配置（当前由 BR2_EXTERNAL defconfig 中的 `BR2_PRIMARY_SITE` 固定；`buildroot_mirror_select.sh` 保留但构建流程不再自动调用）
 - [ ] 预编译库、工具链、源码和资源包边界整理（下载/安装脚本或 Git LFS）
 - [ ] 合并根目录重复文档和更新记录
 

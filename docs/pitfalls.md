@@ -236,7 +236,25 @@
 - 修复：`sysdrv/Makefile` 在调用内核镜像目标时显式传入
   `MKIMAGE=$(SYSDRV_DIR)/tools/pc/uboot_tools/mkimage`，不依赖 PATH 中是否
   已经包含该工具。
-- 另注意：直接 `make -C sysdrv kernel` 没有经过 `project/build.sh` 时不会
-  自动 source `.BoardConfig.mk`，可能使用默认的 `rv1106`/evb 配置而不是
-  当前板级配置；推荐使用 `./build.sh kernel`，或显式传入板级 `KERNEL_CFG`、
-  `KERNEL_DTS`。
+- 另注意：直接 `make -C sysdrv kernel` 以前不会 source `.BoardConfig.mk`，
+  会回退到默认 `rv1106`/evb 配置。现在 `build.sh` 会生成
+  `output/config/board.mk`，`project/mk/board_config.mk` 由 sysdrv/media/app
+  Makefile 统一加载；缺少配置时明确报错。另支持 `./build.sh --board <config>`
+  非交互选择板级配置。
+## 12. 构建流水线的隐藏状态与副作用
+
+- 问题：构建入口、配置来源、工具查找和源代码树副作用耦合在一起；直接 make
+  会使用私有默认配置，`info` 等只读命令也会写输出文件。
+- 已做的第一阶段整理：
+  - `build.sh` 生成 `output/config/board.mk`，sysdrv/media/app 统一加载；
+    变量使用 `?=` + `export`，激活中的 `build.sh` 环境和命令行覆盖优先。
+  - 新增 `./build.sh --board <path|filename>`，可在不修改 `.BoardConfig.mk`
+    符号链接的情况下临时选择板级配置。
+  - `info`、`check`、`tool`、`clean`、`save` 等命令不再调用
+    `__PREPARE_BOARD_CFG` 写 `.env.txt`/启动脚本；`info` 前后输出文件不变。
+  - Wi-Fi 配置改写到 `output/out/wifi/wpa_supplicant.conf`，不再污染
+    `project/app/wifi_app/` 源码目录。
+  - Buildroot 构建不再调用测速脚本动态 `sed -i` 修改 `.config`，镜像源固定
+    由 BR2_EXTERNAL defconfig 决定。
+- 仍待整理（见 `docs/backlog.md`）：媒体配置与板级配置分离、build.sh 与
+  Makefile 重复依赖图、板级隔离输出目录、fastboot 驱动源码树符号链接/修改。

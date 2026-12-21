@@ -180,6 +180,9 @@ function usage() {
 Usage: build.sh [OPTIONS]
 
 Board / configuration:
+  --board <config>   - Use the given BoardConfig for this invocation only
+                       (path or filename under project/cfg); does not modify
+                       .BoardConfig.mk
   lunch              - Select target board configuration
   info               - Show current board and build configuration
   check              - Check host build dependencies
@@ -230,8 +233,9 @@ function build_get_sdk_version() {
 
 
 function build_info() {
-	if [ ! -L $BOARD_CONFIG ]; then
+	if [ ! -f "$BOARD_CONFIG" ]; then
 		echo "No found target board config!!!"
+		return 1
 	fi
 
 	build_get_sdk_version
