@@ -1,6 +1,12 @@
 
 MAKE_PARAM_DIR := $(shell dirname $(realpath $(lastword $(MAKEFILE_LIST))))
 
+# CMake 4.x removed compatibility with cmake_minimum_required(VERSION <3.5).
+# Vendor app CMakeLists may still request older versions; use a 3.5 policy
+# floor only for the build environment (CMake <4 ignores it).
+CMAKE_POLICY_VERSION_MINIMUM ?= 3.5
+export CMAKE_POLICY_VERSION_MINIMUM
+
 ifeq ($(RK_PROJECT_OUTPUT),)
 -include $(MAKE_PARAM_DIR)/../../.BoardConfig.mk
 RK_PROJECT_OUTPUT:=$(MAKE_PARAM_DIR)/../../output/out
@@ -107,7 +113,6 @@ endif
 ################################################################################
 ##   Public function and export
 ################################################################################
-MAKEFLAGS += -j$(RK_APP_JOBS)
 
 #
 # $(1) destination folder

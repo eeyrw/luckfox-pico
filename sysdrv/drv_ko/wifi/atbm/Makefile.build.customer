@@ -147,7 +147,7 @@ get_ver:
 	@echo "**************************************"
 modules:clean
 	@echo "arch=$(ARCH)"						
-	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -C $(KDIR) M=$(CURDIR) $(KERNEL_O) modules -j8
+	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -C $(KDIR) M=$(CURDIR) $(KERNEL_O) modules
 #	$(MAKE) -C $(KDIR) M=$(PWD) modules
 	
 strip:

@@ -140,13 +140,13 @@
   对真实构建目录做 dry-run 可能触发 `syncconfig` 等副作用；调试时尽量备份
   `O=` 目录或使用临时目录。
 
-### atbm Makefile 仍可优化的点（未改动行为）
+### atbm Makefile 仍可优化的点
 
 - `modules: clean` 使每次编译前都清掉 `hal_apollo/*.o`，无法增量编译，只是
   效率问题，不是卡死原因。
-- 子 make 硬编码 `-j8`，会覆盖外层 jobserver，出现
-  `子 make 中强制 -j8: 重置 jobserver 模式` 警告；如需统一并行度可去掉
-  子 make 中的 `-j8`。
+- 原先子 make 硬编码 `-j8` / `-j12` 已清理：现在由 `sysdrv/Makefile.param`
+  导出实际并行数 `SYSDRV_JOBS`（优先取 `build.sh` 的 `RK_JOBS`），只在驱动
+  顶层 make 传入一次，内层 make 继承 jobserver，不再反复重置 jobserver。
 - 顶层 Makefile 的 `KERDIR` 默认路径和实际使用的 `KERNEL_DIR` 变量命名不
   一致，修改相关变量时注意 SDK 导出的是 `KERNEL_DIR`。
 
@@ -172,3 +172,71 @@
 - 中断卡死构建后要注意清理残留进程和临时文件，再重新执行构建。
 - 修改生成器/构建脚本后优先跑最小目标验证（例如单独编译 atbm 模块、单独
   `get_ver` 目标），确认不再卡死后再跑完整 `rootfs`。
+
+## 9. CMake 4.x 与旧版 `cmake_minimum_required` 不兼容
+
+- 现象：编译 `media/common_algorithm` 时失败：
+  ```text
+  CMake Error at CMakeLists.txt:2 (cmake_minimum_required):
+    Compatibility with CMake < 3.5 has been removed from CMake.
+  ```
+- 原因：宿主机升级到 CMake 4.2.3，而 Buildroot/SDK 内的媒体和 app 源码仍有
+  大量 `cmake_minimum_required(VERSION 2.8/3.0/3.2)` 的旧 `CMakeLists.txt`。
+  CMake 4.x 已删除对 `< 3.5` 的兼容（后续版本还会继续要求更高）。
+- 修复：在 `media/Makefile.param` 和 `project/app/Makefile.param` 中导出：
+  ```make
+  CMAKE_POLICY_VERSION_MINIMUM ?= 3.5
+  export CMAKE_POLICY_VERSION_MINIMUM
+  ```
+  CMake 4.x 会通过该环境变量把旧工程按 3.5 policy 配置；CMake 3.x/旧版本
+  会忽略该变量，不需要修改大量第三方 `CMakeLists.txt`。
+- 说明：
+  - 也可以在每个 `cmake` 命令前加 `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`，
+    但集中放在 Makefile.param 更不容易漏掉媒体/app 下的多个子工程。
+  - 配置时仍可能出现 `Compatibility with CMake < 3.10 will be removed` 的
+    警告，这是下一版 CMake 的弃用警告；不要盲目把项目版本
+    改到很高，以免启用不兼容的新 policy。
+  - 已通过 `./build.sh media` 完整验证媒体包可正常编译。
+
+## 10. 并行编译 warning 与硬编码 `-j8` / `-j12`
+
+- 警告现象：
+  ```text
+  make[5]: warning: -j8 forced in submake: resetting jobserver mode.
+  ```
+- 原因：递归 make 之间共享 jobserver；如果子 make 命令行又显式带 `-jN`，
+  GNU Make 会丢弃父 jobserver 并重新建立自己的并行池。多个厂商 Makefile
+  把 `-j8` / `-j12` 写死在不同递归层级，所以警告会重复出现，并且实际并行
+  度与顶层 `RK_JOBS` 不一致。
+- 修复方式：
+  - `sysdrv/Makefile.param` 统一确定并 `export SYSDRV_JOBS`（优先用
+    `build.sh` 导出的 `RK_JOBS`，否则按 CPU 数计算）。
+  - 各 WiFi/驱动 Makefile 顶层只传一次 `-j$(SYSDRV_JOBS)`；内层
+    `Makefile.build.customer` / atbm6441 等子 make 不再重复传 `-j`，直接
+    继承 jobserver。
+  - 删除 `project/app/Makefile.param` 里的 `MAKEFLAGS += -j$(RK_APP_JOBS)`；
+    它会随每个子 make 反复附加，从而产生大量 jobserver 重置警告。
+  - `project/make_meta/zlib/Makefile` 的 `-j4` 也改为使用实际 `RK_JOBS`。
+- 不要把“硬编码 `-j8`”误认为安全并行数；真正安全的是统一由顶层 jobserver
+  控制并行度。
+
+## 11. 内核镜像打包阶段 `exit 1`：缺少 `mkimage`
+
+- `sysdrv` 的 `kernel` 目标最后会执行 `rv1106g-*.img`，它调用
+  `arch/arm/Makefile` 的 `%.img` 规则和 `scripts/mkimg`；当存在 `BOOT_ITS`
+  时，`mkimg` 需要执行 `mkimage -f boot.its boot.img`。
+- 如果当前 PATH 中没有 `mkimage`，会看到：
+  ```text
+  Image:  resource.img (...) is ready
+  "mkimage" command not found - U-Boot images will not be built
+  make[1]: *** [arch/arm/Makefile:376: rv1106g-....img] 错误 1
+  ```
+  最终外层看到 `exit 1`。直接单独调用内核 make 时最容易触发，因为可能
+  没有经过 `sysdrv/Makefile.param` 或 `build.sh` 的 PATH 设置。
+- 修复：`sysdrv/Makefile` 在调用内核镜像目标时显式传入
+  `MKIMAGE=$(SYSDRV_DIR)/tools/pc/uboot_tools/mkimage`，不依赖 PATH 中是否
+  已经包含该工具。
+- 另注意：直接 `make -C sysdrv kernel` 没有经过 `project/build.sh` 时不会
+  自动 source `.BoardConfig.mk`，可能使用默认的 `rv1106`/evb 配置而不是
+  当前板级配置；推荐使用 `./build.sh kernel`，或显式传入板级 `KERNEL_CFG`、
+  `KERNEL_DTS`。

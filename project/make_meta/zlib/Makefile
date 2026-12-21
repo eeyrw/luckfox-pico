@@ -38,7 +38,7 @@ all: host-pc-lib-build
 		CXXFLAGS="$(PKG_CONF_OPTS)" LDFLAGS="$(PKG_CONF_OPTS)" \
 			./configure \
 			--prefix=$(CURRENT_DIR)/$(PKG_BIN) ;\
-		make -j4 > /dev/null || exit -1; \
+		make -j$(if $(RK_JOBS),$(RK_JOBS),$(shell getconf _NPROCESSORS_ONLN)) > /dev/null || exit -1; \
 		make install > /dev/null; \
 	popd; )
 
@@ -51,7 +51,7 @@ host-pc-lib-build:
 	pushd $(CURRENT_DIR)/$(PKG_NAME_ZLIB)/; \
 			./configure \
 			--prefix=$(CURRENT_DIR)/$(PKG_HOST_PC_BIN) ;\
-		make -j4 > /dev/null || exit -1; \
+		make -j$(if $(RK_JOBS),$(RK_JOBS),$(shell getconf _NPROCESSORS_ONLN)) > /dev/null || exit -1; \
 		make install > /dev/null; \
 		cp -f minigzip $(CURRENT_DIR)/$(PKG_HOST_PC_BIN)/bin; \
 	popd; )

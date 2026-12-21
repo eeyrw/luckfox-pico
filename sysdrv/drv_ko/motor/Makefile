@@ -27,7 +27,7 @@ $(MODULE_NAME)-objs := motor_24byj48.o
 obj-m := $(MODULE_NAME).o
 
 modules:
-	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -C $(KERNEL_DIR) M=$(shell pwd) $@ -j12
+	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -C $(KERNEL_DIR) M=$(shell pwd) $@ -j$(SYSDRV_JOBS)
 	cp $(shell pwd)/motor.ko $(M_OUT_DIR)
 	@rm -rf *.o *~ .depend .*.cmd  *.mod.c .tmp_versions *.symvers modules.order *.mod
 	@make -C $(shell pwd)/src;

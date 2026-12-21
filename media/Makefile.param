@@ -1,6 +1,12 @@
 
 MAKE_PARAM_DIR := $(shell dirname $(realpath $(lastword $(MAKEFILE_LIST))))
 
+# CMake 4.x removed compatibility with cmake_minimum_required(VERSION <3.5).
+# Several vendor CMakeLists still request 2.8/3.0/3.2; let CMake 4 configure
+# them with a 3.5 policy floor. Older CMake ignores this environment variable.
+CMAKE_POLICY_VERSION_MINIMUM ?= 3.5
+export CMAKE_POLICY_VERSION_MINIMUM
+
 ################################################################################
 ##   Platform Specified  Configuraton
 ################################################################################

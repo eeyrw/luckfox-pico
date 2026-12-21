@@ -49,11 +49,16 @@ PATH:=$(CURRENT_DIR)/tools/pc/toolkits:$(PATH)
 ##   Public Configuraton
 ################################################################################
 ifeq ($(SYSDRV_JOBS),)
-SYSDRV_JOBS:=$(shell echo `getconf _NPROCESSORS_ONLN`)
+ifneq ($(RK_JOBS),)
+SYSDRV_JOBS := $(RK_JOBS)
+else
+SYSDRV_JOBS := $(shell getconf _NPROCESSORS_ONLN)
+endif
 endif
 ifeq ($(SYSDRV_JOBS),0)
-SYSDRV_JOBS:=6
+SYSDRV_JOBS := 6
 endif
+export SYSDRV_JOBS
 
 SYSDRV_OPTS := -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64
 KERNEL_DIR := $(CURRENT_DIR)/source/kernel
