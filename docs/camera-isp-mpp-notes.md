@@ -475,6 +475,16 @@ RGA 不适合复杂逐像素滤镜（例如强卷积、风格化），复杂效�
 - CPU + OpenCV/自研算法（Cortex-A7 上 1080p30 压力大，可能要降分辨率）
 - NPU + RKNN 模型（人像虚化、检测、分割等 AI 效果，需模型和额外延迟/功耗）
 
+### 6.6 RKIVE / RVE
+
+RV1106 带独立的 RKIVE（Rockchip Intelligent Video Engine，节点 `rve@ffad0000`），
+SDK 中有 `librve`、`RK_MPI_IVE_*` API 和内核 `rve` 驱动。但本板实测所有有效算子
+（opcode 0..21）都会在约 34ms 后触发硬件 timeout，registers/clock/IRQ 看似正常但
+无 AXI 事务、无完成中断，根因尚未定位。**当前不要把 RVE 当作可用加速路径**，
+SAD/滤波等请用 CPU NEON、RGA 或 ISP 替代。
+
+详见 [RKIVE / RVE 调研与超时排查记录](ive-rve-notes.md)。
+
 ## 7. 调研来源
 
 ### 官方/驱动源码
