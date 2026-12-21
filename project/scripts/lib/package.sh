@@ -236,7 +236,7 @@ function build_firmware() {
 
 	__RUN_POST_BUILD_SCRIPT
 	# Buildroot applies RK_POST_OVERLAY through its post-build hook during
-	# rootfs generation. Legacy busybox/custom rootfs still needs it here.
+	# rootfs generation. Legacy busybox rootfs still needs it here.
 	if [ "$LF_TARGET_ROOTFS" != "buildroot" ] && [ -n "$RK_POST_OVERLAY" ]; then
 		"$BUILDROOT_EXTERNAL_DIR/board/luckfox/post-build.sh" "$RK_PROJECT_PACKAGE_ROOTFS_DIR"
 	fi

@@ -280,7 +280,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 - 输入：无（Buildroot 模式下只清理并创建 `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`）
 - 输出：空的 `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
-- legacy busybox/custom 模式才会额外解压 legacy rootfs/toolchain runtime
+- legacy `busybox` 模式才会额外解压 legacy rootfs/toolchain runtime（`custom` 路径已移除）
 
 #### 3.4.2 Buildroot
 

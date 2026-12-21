@@ -118,17 +118,18 @@ endif
 ifneq ($(LF_TARGET_ROOTFS),)
    TARGET_ROOTFS := $(LF_TARGET_ROOTFS)
 else
+# Legacy default when invoked outside a generated board.mk.
 #    TARGET_ROOTFS := buildroot
      TARGET_ROOTFS := busybox
-#    TARGET_ROOTFS := custom
 endif
 
-ifneq ($(findstring $(TARGET_ROOTFS),custom),)
-   ROOTFS_BUILD_ENV := custom drv 
-else ifneq ($(findstring $(TARGET_ROOTFS),buildroot),)
+ifeq ($(TARGET_ROOTFS),buildroot)
    ROOTFS_BUILD_ENV := rootfs_prepare pctools buildroot boardtools drv
- else #busybox
+else ifeq ($(TARGET_ROOTFS),busybox)
+   # Legacy busybox rootfs, kept for the two FASTBOOT BoardConfigs.
    ROOTFS_BUILD_ENV := rootfs_prepare pctools busybox boardtools drv
+else
+   $(error Unsupported rootfs type '$(TARGET_ROOTFS)': supported values are 'buildroot' and legacy 'busybox'; the old 'custom' rootfs build path has been removed)
 endif
 
 ################################################################################
@@ -136,11 +137,11 @@ endif
 ################################################################################
 include $(SYSDRV_DIR)/Makefile.param
 
-ifeq ($(TARGET_ROOTFS),buildroot)
-LEGACY_ROOTFS_CLEAN_TARGETS :=
-else
+ifeq ($(TARGET_ROOTFS),busybox)
 LEGACY_ROOTFS_CLEAN_TARGETS := busybox_clean
 include $(SYSDRV_DIR)/legacy/rootfs.mk
+else
+LEGACY_ROOTFS_CLEAN_TARGETS :=
 endif
 
 ifneq ($(RK_PARTITION_CMD_IN_ENV),)
@@ -289,8 +290,6 @@ BUILDROOT_CFG ?= config_normal
 BUILDROOT_VER ?= buildroot-2025.02.21
 BUILDROOT_DIR ?= $(SYSDRV_DIR)/source/buildroot
 BUILDROOT_EXTERNAL ?= $(SYSDRV_DIR)/tools/board/buildroot/external
-
-CUSTOM_VER ?= custom
 
 TOOLCHAIN_RUNTIME_LIB_C:=lib.tar.bz2
 

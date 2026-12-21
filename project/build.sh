@@ -24,8 +24,6 @@ BUILDROOT_VERSION=2025.02.21
 BUILDROOT_EXTERNAL_DIR=${SDK_SYSDRV_DIR}/tools/board/buildroot/external
 KERNEL_PATH=${SDK_SYSDRV_DIR}/source/kernel
 UBOOT_PATH=${SDK_SYSDRV_DIR}/source/uboot/u-boot
-#for custom rootfs
-CUSTOM_ROOT=${SDK_ROOT_DIR}/custom_root
 
 source "${PROJECT_TOP_DIR}/scripts/lib/common.sh"
 unset_board_config

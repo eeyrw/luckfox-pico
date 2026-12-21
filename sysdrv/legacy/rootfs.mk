@@ -1,5 +1,7 @@
-# Legacy BusyBox/custom rootfs targets.
-# This file is only included when LF_TARGET_ROOTFS/TARGET_ROOTFS is not buildroot.
+# Legacy BusyBox rootfs targets.
+# Only included when LF_TARGET_ROOTFS=busybox (currently used by the two
+# FASTBOOT BoardConfigs and the optional recovery tiny-rootfs build).
+# The old custom rootfs path was removed; no in-tree BoardConfig uses it.
 
 ##########################################################################################
 #	build busybox
@@ -39,22 +41,3 @@ endif
 busybox_clean:
 	$(AT)rm -rf $(BUSYBOX_DIR)/$(BUSYBOX_VER)
 	$(AT)rm -rf $(BUSYBOX_DIR)/objs_*
-
-
-##########################################################################################
-#   build custom
-#   author :luckfox team
-#	date:2024-08-31
-##########################################################################################
-custom: prepare
-	@echo -e "$(C_GREEN) ==sysdrv== build custom   $(C_NORMAL)"
-	@echo -e "$(C_GREEN) ==$(LF_TARGET_ROOTFS)== $(C_NORMAL)"
-	test ! -f $(SYSDRV_DIR)/tools/board/custom/$(CUSTOM_VER).tar.gz || (\
-		mkdir -p $(SYSDRV_DIR_OUT_ROOTFS) ;\
-		rm $(SYSDRV_DIR_OUT_ROOTFS)/* -rf ;\
-		tar xzf $(SYSDRV_DIR)/tools/board/custom/$(CUSTOM_VER).tar.gz -C $(SYSDRV_DIR_OUT_ROOTFS) ;\
-	);
-
-custom_clean:
-	$(AT)rm -rf $(SYSDRV_DIR_OUT_ROOTFS)
-

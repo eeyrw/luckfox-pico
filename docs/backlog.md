@@ -9,13 +9,13 @@
   - 去掉 `eval "${option}"` 动态分发
   - 修正错误分支里的 `exit 0`，确保失败返回非 0
 - [x] **P0.2 隔离 legacy rootfs 路径**
-  - Buildroot、busybox、custom 三套 rootfs 路径不要继续混在主流程里
+  - 原 Buildroot、busybox、custom 三套 rootfs 路径不要继续混在主流程里
   - legacy 逻辑集中到明确目录/开关，默认 Pico Max Buildroot 流程不依赖
 - [x] **P0.3 收敛 rootfs 组装逻辑**
   - 统一 `__PACKAGE_ROOTFS` / `__PACKAGE_OEM` / `__PACKAGE_USERDATA` / overlay / coredump / post clean
   - 已将组装逻辑拆入 `project/scripts/lib/rootfs.sh` 和 `package.sh`
   - legacy `rootfs_script.tar` 中不与 Buildroot 冲突的文件已迁入 `external/board/luckfox/rootfs-overlay`
-  - Buildroot 模式不再重复解压 legacy rootfs/toolchain runtime 文件；busybox/custom 模式保留旧逻辑
+  - Buildroot 模式不再重复解压 legacy rootfs/toolchain runtime 文件；busybox 模式保留旧逻辑，custom 路径已在 P2 评估中移除
 - [x] **P0.4 精简 BoardConfig**
   - 抽出 `project/cfg/BoardConfig_IPC/board-common.sh`（芯片/架构/工具链/misc）
   - 抽出 `project/cfg/BoardConfig_IPC/board-buildroot-common.sh`（Buildroot 公共默认项）
@@ -90,4 +90,8 @@
 
 - [ ] app/media 构建和 rootfs/oem 组装接入 Buildroot package 或 post-image 流程
 - [ ] 板级 DTS/DTSI 从 vendor kernel 树中分离维护，降低内核升级冲突
-- [ ] 评估移除/归档不再维护的 legacy busybox/custom rootfs 构建路径
+- [x] 评估移除/归档不再维护的 legacy busybox/custom rootfs 构建路径
+  - 结论：`custom` rootfs 无 BoardConfig/资产引用且实现残缺，已移除并改为对未知 rootfs 类型明确报错
+  - `busybox` rootfs 仍被两个 FASTBOOT 板级配置依赖，且 recovery tiny rootfs 复用其 `busybox` 目标，暂保留为 legacy 路径
+  - 归档前置条件记录在 `docs/sysdrv-layout.md`（FATBOOT 板退役/迁移 Buildroot、recovery 独立 tiny rootfs 方案）
+  - 待确认是否废弃 FASTBOOT busybox 板型后再执行真正归档

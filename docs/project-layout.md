@@ -119,7 +119,7 @@ project/cfg/BoardConfig_IPC/
 
 - `BoardConfig-*.mk` 是 bash 脚本格式，通过 `source board-common.sh` /
   `source board-buildroot-common.sh` 复用默认值，再 `export RK_*` / `LF_*` 指定板级差异。
-- 当前共 15 个板级配置，覆盖 RV1103/RV1106、EMMC/SPI NAND/SD 卡、Buildroot/Busybox(fastboot)。
+- 当前共 15 个板级配置，覆盖 RV1103/RV1106、EMMC/SPI NAND/SD 卡、Buildroot 与两个 legacy Busybox FASTBOOT 配置。
 - `RK_POST_OVERLAY` 中的名称对应 `project/cfg/BoardConfig_IPC/overlay/<name>/`，
   例如 `overlay-luckfox-config`、`overlay-luckfox-buildroot-init`、
   `overlay-luckfox-buildroot-shadow`、`overlay-luckfox-wifibt-firmware`。

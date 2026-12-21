@@ -30,7 +30,7 @@
 - 原流程在 Buildroot 组装阶段仍会解压 legacy 的 `rootfs_script.tar` 和工具链
   runtime 文件，导致目录来源混杂、重复覆盖、难以定位文件来自哪个包。
 - 处理方式：
-  - 将 legacy BusyBox/custom rootfs 目标隔离到 `sysdrv/legacy/rootfs.mk`，
+  - 将 legacy BusyBox rootfs 目标隔离到 `sysdrv/legacy/rootfs.mk`（`custom` 路径已移除），
     仅在 `TARGET_ROOTFS != buildroot` 时引入。
   - 不与 Buildroot 冲突的 legacy rootfs 文件迁入
     `external/board/luckfox/rootfs-overlay/`。
