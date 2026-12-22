@@ -61,6 +61,22 @@ function __PACKAGE_RESOURCES() {
 
 	__COPY_FILES $RK_PROJECT_PATH_SYSDRV/kernel_drv_ko/ $_install_dir/ko
 
+	if [ -n "${RK_SOLUTION_MODULE_LOADER:-}" ]; then
+		local _loader_src
+		case "$RK_SOLUTION_MODULE_LOADER" in
+		/*) _loader_src=$RK_SOLUTION_MODULE_LOADER ;;
+		*) _loader_src=$RK_PROJECT_TOP_DIR/$RK_SOLUTION_MODULE_LOADER ;;
+		esac
+		if [ -f "$_loader_src" ]; then
+			cp -f "$_loader_src" "$_install_dir/ko/insmod_ko.sh"
+			chmod 755 "$_install_dir/ko/insmod_ko.sh"
+			msg_info "Installed solution module loader: $RK_SOLUTION_MODULE_LOADER"
+		else
+			msg_error "Solution module loader not found: $_loader_src"
+			exit 1
+		fi
+	fi
+
 	__COPY_FILES $RK_PROJECT_PATH_MEDIA/bin $_install_dir/bin/
 	__COPY_FILES $RK_PROJECT_PATH_MEDIA/lib $_install_dir/lib/
 	__COPY_FILES $RK_PROJECT_PATH_MEDIA/share $_install_dir/share/

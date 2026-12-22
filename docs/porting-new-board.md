@@ -492,9 +492,13 @@ sysdrv/source/uboot/u-boot/...
 2. 在板级工作树中修改并生成 patch（相对 kernel/U-Boot 源码根的 `-p1` 格式），放入：
 
    ```text
-   project/patches/linux/5.10.160/0001-xxx.patch
+   project/patches/linux/5.10.160/0001-xxx.patch       # 所有方案共用的公共 patch
+   project/solutions/<name>/kernel/patches/0001-xxx.patch # 仅某个 solution 使用的 patch
    project/patches/uboot/2017.09/0001-xxx.patch
    ```
+
+   构建时公共 `patches/linux/5.10.160/` 先应用，再按 `load_solution` 顺序追加
+   各方案的 `kernel/patches/`。
 
 3. 如果同时存在 vendor 本地修改，先恢复 vendor 树，保证
    `sync-patched-source.sh` 从干净基线应用 patch；不要留两份 patch 副本。

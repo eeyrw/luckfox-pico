@@ -278,12 +278,16 @@ UBOOT_CFG ?=
 UBOOT_CFG_FRAGMENT ?=
 
 # Board-level DTS/config fragments live outside the vendor kernel/U-Boot
-# trees under project/boards/<soc>/<board>/ and .../common/.
+# trees under project/boards/<soc>/<board>/ and .../common/. Solution
+# fragments live under project/solutions/<name>/kernel/.
 SDK_PROJECT_DIR ?= $(abspath $(SYSDRV_DIR)/../project)
 BOARD_DEFS_DIR ?= $(SDK_PROJECT_DIR)/boards
 BOARD_DTB_SCRIPT ?= $(SDK_PROJECT_DIR)/scripts/build-dtb.sh
 SYNC_PATCHED_SOURCE_SCRIPT ?= $(SDK_PROJECT_DIR)/scripts/sync-patched-source.sh
+# Common patches are always applied; solution patches are appended after them
+# in the order selected by load_solution in the active BoardConfig.
 KERNEL_PATCH_DIR ?= $(SDK_PROJECT_DIR)/patches/linux/5.10.160
+KERNEL_PATCH_DIRS ?= $(KERNEL_PATCH_DIR) $(foreach d,$(RK_SOLUTION_KERNEL_PATCH_DIRS),$(if $(filter /%,$(d)),$(d),$(SDK_PROJECT_DIR)/$(d)))
 UBOOT_PATCH_DIR ?= $(SDK_PROJECT_DIR)/patches/uboot/2017.09
 KERNEL_PATCH_MANIFEST ?= $(SYSDRV_OUT_DIR)/kernel_patches.list
 UBOOT_PATCH_MANIFEST ?= $(SYSDRV_OUT_DIR)/uboot_patches.list
@@ -291,7 +295,9 @@ UBOOT_PATCH_MANIFEST ?= $(SYSDRV_OUT_DIR)/uboot_patches.list
 KERNEL_BOARD_DTS_SEARCH := $(wildcard $(BOARD_DEFS_DIR)/*/*/dts/$(KERNEL_DTS))
 KERNEL_DTS_SRC ?= $(strip $(or $(firstword $(KERNEL_BOARD_DTS_SEARCH)),$(firstword $(wildcard $(KERNEL_VENDOR_DIR)/arch/$(ARCH)/boot/dts/$(KERNEL_DTS)))))
 
-KERNEL_FRAGMENT_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/linux/config) $(wildcard $(BOARD_DEFS_DIR)/*/*/linux/config)
+KERNEL_FRAGMENT_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/linux/config) $(wildcard $(BOARD_DEFS_DIR)/*/*/linux/config) $(foreach s,$(RK_SOLUTION_NAMES),$(SDK_PROJECT_DIR)/solutions/$(s)/kernel/config)
+SOLUTION_DTS_FRAGMENTS := $(foreach f,$(RK_SOLUTION_DTS_FRAGMENTS),$(if $(filter /%,$(f)),$(f),$(abspath $(SDK_PROJECT_DIR)/$(f))))
+$(foreach f,$(RK_SOLUTION_DTS_FRAGMENTS),$(if $(wildcard $(if $(filter /%,$(f)),$(f),$(SDK_PROJECT_DIR)/$(f))),,$(error Solution DTS fragment not found: $(f))))
 UBOOT_DEFCONFIG_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/uboot/defconfigs) $(wildcard $(BOARD_DEFS_DIR)/*/*/uboot/defconfigs)
 UBOOT_FRAGMENT_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/uboot/config) $(wildcard $(BOARD_DEFS_DIR)/*/*/uboot/config)
 UBOOT_DTS_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/uboot/dts) $(wildcard $(BOARD_DEFS_DIR)/*/*/uboot/dts)
@@ -301,7 +307,7 @@ $(firstword $(foreach dir,$(2),$(wildcard $(dir)/$(1))))
 endef
 
 define resolve_board_config_file
-$(strip $(or $(call find_board_file,$(1),$(2)),$(firstword $(wildcard $(3)/$(1)))))
+$(strip $(or $(wildcard $(1)),$(wildcard $(SDK_PROJECT_DIR)/$(1)),$(call find_board_file,$(1),$(2)),$(firstword $(wildcard $(3)/$(1)))))
 endef
 
 KERNEL_CFG_FRAGMENT_PATHS := $(foreach f,$(KERNEL_CFG_FRAGMENT),$(call resolve_board_config_file,$(f),$(KERNEL_FRAGMENT_DIRS),$(KERNEL_VENDOR_DIR)/arch/$(ARCH)/configs))
@@ -323,6 +329,9 @@ BUILDROOT_CFG ?= config_normal
 BUILDROOT_VER ?= buildroot-2025.02.21
 BUILDROOT_DIR ?= $(SYSDRV_DIR)/source/buildroot
 BUILDROOT_EXTERNAL ?= $(abspath $(SYSDRV_DIR)/../project/buildroot)
+BUILDROOT_FRAGMENT_SCRIPT ?= $(SDK_PROJECT_DIR)/scripts/merge-buildroot-fragments.sh
+BUILDROOT_FRAGMENT_PATHS := $(foreach f,$(RK_SOLUTION_BUILDROOT_FRAGMENTS),$(if $(filter /%,$(f)),$(f),$(abspath $(SDK_PROJECT_DIR)/$(f))))
+$(foreach f,$(RK_SOLUTION_BUILDROOT_FRAGMENTS),$(if $(wildcard $(if $(filter /%,$(f)),$(f),$(SDK_PROJECT_DIR)/$(f))),,$(error Solution Buildroot fragment not found: $(f))))
 
 TOOLCHAIN_RUNTIME_LIB_C:=lib.tar.bz2
 

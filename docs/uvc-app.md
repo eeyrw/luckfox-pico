@@ -15,8 +15,8 @@
 - USB CDC-NCM：板端 `172.32.0.93`，运行 UVC 时与 USB 摄像头、ADB 共存；
 - root 密码 `luckfox`。
 
-启动链按三层维护，板级脚本在
-`project/rootfs/overlays/overlay-luckfox-buildroot-uvc-ncm/`：
+启动链按三层维护，UVC solution 的板级脚本在
+`project/solutions/uvc/rootfs/overlay/`：
 
 1. `/etc/init.d/S22luckfox-kmod` + `/usr/sbin/luckfox-kmod-load.sh`：按当前
    `uname -r` 校验并加载 `/oem/usr/ko` 内核模块；
@@ -31,8 +31,10 @@
 切换 gadget 时脚本会等待 `adbd` 退出、轮询 FunctionFS endpoint 就绪并检查写 `UDC`
 返回值。RV1106 5.10 vendor DWC3 的 `pullup` 超时 / `ffs_func_unbind` 问题已通过内核
 补丁 `project/patches/linux/5.10.160/0004-dwc3-gadget-fix-endpoint-teardown.patch`
-和 `0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch` 修复并验证；当前板端运行
-非 RT `5.10.160 #10`（含 `0001` + `0004` + `0005`），连续多次
+（公共）和 `0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch`（公共），以及
+UVC 方案补丁 `project/solutions/uvc/kernel/patches/0001-uvc-gadget-track-queued-usb-requests.patch`
+修复并验证；当前板端运行非 RT `5.10.160 #10`（含 `0001` + `0004` + `0005`），
+UVC solution 默认 BoardConfig 构建非 RT 内核，连续多次
 `ncm-adb <-> uvc-ncm-adb`、应用推流/停止、H264 1080p 推流中 `kill -9` 后均可恢复
 ADB/NCM，无 -110 和 `rx_complete` oops。
 日常仍建议通过 `app.sh stop` 优雅停止。

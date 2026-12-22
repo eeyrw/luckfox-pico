@@ -12,11 +12,12 @@
 project/
 ├── build.sh                    # 顶层构建入口（根目录 build.sh 指向它）
 ├── rkflash.sh                  # 烧写脚本（根目录 rkflash.sh 指向它）
-├── targets/                    # 15 个 BoardConfig 成品组合（唯一入口）
+├── targets/                    # 16 个 BoardConfig 成品组合（唯一入口）
 ├── profiles/                   # storage/system/features 可复用配置表
+├── solutions/                  # 全栈应用方案（kernel patch/config、DTS、构建配置、模块、overlay、app 引用）
 ├── boards/                     # SoC/board 硬件事实、DTS、fragment、U-Boot 配置
-├── rootfs/                     # rootfs overlays 与 pre/post 打包钩子
-├── patches/                    # linux/uboot/buildroot/packages patch 仓库（media 无 patch）
+├── rootfs/                     # 公共 rootfs overlays 与 pre/post 打包钩子
+├── patches/                    # 公共 linux/uboot/buildroot/packages patch 仓库
 ├── buildroot/                  # BR2_EXTERNAL（defconfig、公共 overlay、post-build）
 ├── cfg-all-items-introduction.txt  # 厂商变量说明（历史参考）
 ├── mk/                         # 子 Makefile 共享的配置加载与公共定义
@@ -75,8 +76,9 @@ project/
 | `mk-fitimage.sh`、`compress_tool`、`mk-tftp_sd_update.sh` | FIT/压缩/更新描述打包工具（含 SPI NAND fastboot） |
 | `debug/app.sh` | 单应用构建/部署/运行（[applications.md](applications.md)） |
 | `debug/update-kernel.sh`、`update-rootfs.sh`、`enter-loader.sh` | 在线更新与进入 Loader（[debug-update.md](debug-update.md)） |
-| `sync-patched-source.sh` | 从干净 vendor 基线创建板级源码工作树并应用 kernel/U-Boot patch |
-| `build-dtb.sh` | 外部板级 DTS -> 板级工作区 dtb |
+| `sync-patched-source.sh` | 从干净 vendor 基线创建板级源码工作树并按 common + solution 顺序应用 kernel/U-Boot patch |
+| `merge-buildroot-fragments.sh` | 将 solution 的 Buildroot config fragment 合并到 defconfig 生成的 `.config` |
+| `build-dtb.sh` | 外部板级 DTS 组合 solution DTS 增量 -> 板级工作区 dtb |
 | `RkLunch-recovery.sh`、`*-boot-tb*.its`、`boot4recovery.its` | recovery/fastboot 启动资源 |
 | `blank-misc.img`、`recovery-misc.img` | misc 分区辅助镜像 |
 | `build-depend-tools.txt` | 宿主机依赖清单（`./build.sh check`） |

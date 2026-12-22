@@ -86,7 +86,14 @@ function hash_stage_paths() {
 
 function stage_dependency_fingerprint() {
 	local stage=$1 project=${RK_PROJECT_TOP_DIR:-${RK_SDK_PROJECT_DIR:-}}
+	local solution_kernel_paths=() solution_rootfs_paths=() s
 	[ -n "$project" ] || project="$SDK_ROOT_DIR/project"
+
+	for s in ${RK_SOLUTION_NAMES:-}; do
+		solution_kernel_paths+=("$project/solutions/$s/kernel")
+		solution_rootfs_paths+=("$project/solutions/$s/rootfs" "$project/solutions/$s/modules")
+		[ -d "$project/solutions/$s/buildroot" ] && solution_rootfs_paths+=("$project/solutions/$s/buildroot")
+	done
 
 	case "$stage" in
 	uboot)
@@ -101,13 +108,15 @@ function stage_dependency_fingerprint() {
 			"$project"/boards/*/*/dts \
 			"$project"/boards/*/common/linux/config \
 			"$project"/boards/*/*/linux/config \
-			"$project"/patches/linux
+			"$project"/patches/linux \
+			"${solution_kernel_paths[@]}"
 		;;
 	rootfs)
 		hash_stage_paths \
 			"$project"/buildroot \
 			"$project"/rootfs/overlays \
-			"$project"/patches/buildroot
+			"$project"/patches/buildroot \
+			"${solution_rootfs_paths[@]}"
 		;;
 	media)
 		hash_stage_paths \
@@ -275,7 +284,13 @@ write_board_config_mk() {
 	local fragment path
 	: >"${config_dir}/linux.fragments"
 	for fragment in ${RK_KERNEL_DEFCONFIG_FRAGMENT:-}; do
-		path=$(find "$SDK_ROOT_DIR/project/boards" -type f -path "*/linux/config/$fragment" -print -quit 2>/dev/null || true)
+		if [[ "$fragment" = /* ]]; then
+			path=$fragment
+		elif [ -f "$SDK_ROOT_DIR/project/$fragment" ]; then
+			path="$SDK_ROOT_DIR/project/$fragment"
+		else
+			path=$(find "$SDK_ROOT_DIR/project/boards" -type f -path "*/linux/config/$fragment" -print -quit 2>/dev/null || true)
+		fi
 		[ -n "$path" ] || path="$SDK_ROOT_DIR/sysdrv/source/kernel/arch/arm/configs/$fragment"
 		echo "$path" >>"${config_dir}/linux.fragments"
 	done
@@ -298,6 +313,12 @@ write_board_config_mk() {
 		echo "kernel_dts: ${RK_KERNEL_DTS:-}"
 		echo "kernel_defconfig: ${RK_KERNEL_DEFCONFIG:-}"
 		echo "kernel_fragments: ${RK_KERNEL_DEFCONFIG_FRAGMENT:-}"
+		echo "solutions: ${RK_SOLUTION_NAMES:-}"
+		echo "solution_kernel_patches: ${RK_SOLUTION_KERNEL_PATCH_DIRS:-}"
+		echo "solution_dts_fragments: ${RK_SOLUTION_DTS_FRAGMENTS:-}"
+		echo "solution_buildroot_fragments: ${RK_SOLUTION_BUILDROOT_FRAGMENTS:-}"
+		echo "solution_module_loader: ${RK_SOLUTION_MODULE_LOADER:-}"
+		echo "solution_apps: ${RK_SOLUTION_APPS:-}"
 		echo "uboot_defconfig: ${RK_UBOOT_DEFCONFIG:-}"
 		echo "uboot_fragments: ${RK_UBOOT_DEFCONFIG_FRAGMENT:-}"
 		echo "rootfs_overlays: ${RK_POST_OVERLAY:-}"

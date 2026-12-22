@@ -52,8 +52,10 @@ BR2_TARGET_GENERIC_ROOT_PASSWD="luckfox"
 ```
 
 当前完整 defconfig 已启用 `BR2_PACKAGE_LIBGLIB2=y` 供 `fluidsynth_rt` 等应用使用
-（slim defconfig 仍保持精简）；如新增应用依赖通用库，优先按此处方式加入 Buildroot，
-不要把通用库 vendored 到应用或 `media/`。
+（slim defconfig 仍保持精简）；基础 defconfig 不再包含 Python/Python 包，个别
+solution 需要 Python 时由该方案提供 Buildroot fragment（`solution_add_buildroot_fragment
+"buildroot/xxx.config"`，构建时在 defconfig 后合并并执行 `olddefconfig`）。如新增
+应用依赖通用库，优先按此处方式加入 Buildroot，不要把通用库 vendored 到应用或 `media/`。
 
 工具链保持 external uClibc，不要改成 glibc/musl 或修改工具链路径表达式，否则预编译
 媒体库/应用库的 ABI 不兼容：
@@ -84,10 +86,12 @@ BR2_TOOLCHAIN_EXTERNAL_CUSTOM_PREFIX="arm-rockchip830-linux-uclibcgnueabihf"
 
 | 用途 | 位置 |
 | --- | --- |
+| solution Buildroot fragment | `project/solutions/<name>/buildroot/`（`solution_add_buildroot_fragment`） |
 | BusyBox 配置 | `project/buildroot/board/luckfox/busybox.config`（中文显示使用标准 `CONFIG_UNICODE_SUPPORT`/`UNICODE_WIDE_WCHARS`，不再打补丁） |
 | 公共 rootfs 文件 | `project/buildroot/board/luckfox/rootfs-overlay/` |
-| rootfs post-build 脚本 | `project/buildroot/board/luckfox/post-build.sh`（应用 `RK_POST_OVERLAY`） |
+| rootfs post-build 脚本 | `project/buildroot/board/luckfox/post-build.sh`（应用 `RK_POST_OVERLAY`，支持公共 overlay 名与 solution 相对路径） |
 | 板级 rootfs overlay | `project/rootfs/overlays/overlay-*/` |
+| 方案 rootfs overlay | `project/solutions/<name>/rootfs/overlay/` |
 | Buildroot 全局 patch | `project/patches/buildroot/<pkg>/<version>/` |
 | uClibc/旧工具链兼容 patch 说明 | [porting-new-board.md](porting-new-board.md) |
 

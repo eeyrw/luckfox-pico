@@ -5,11 +5,15 @@
 
 ```text
 patches/
-├── linux/5.10.160/               # kernel 项目 patch（板级 kernel_src 工作树，-p1）
+├── linux/5.10.160/               # 公共 kernel patch（所有方案都应用）
 ├── uboot/2017.09/                # U-Boot 项目 patch（当前无 delta）
 ├── buildroot/<pkg>/<ver>/        # Buildroot 全局 patch（BR2_GLOBAL_PATCH_DIR）
 └── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd）
 ```
+
+方案专属 kernel patch 位于 `project/solutions/<name>/kernel/patches/`（如 UVC 的
+`0001`、RT 的 `0002`/`0003`）；构建时先应用 `patches/linux/5.10.160/` 公共 patch，
+再按 `load_solution` 顺序应用各方案的 patch。
 
 media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot package
 提供，media 通过 Buildroot staging sysroot 使用它们。详见
@@ -38,17 +42,24 @@ media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot
   `reboot loader` 改用独立的 `rk-reboot`（Linux RESTART2 syscall），不修改标准 BusyBox。
   `project/app/uvc_app_tiny/uvc_app/RkLunch.sh` 也改为调用 `rk-reboot loader`。
 
-### Kernel
+### Kernel（公共部分 `project/patches/linux/5.10.160/`）
 
-- `linux/5.10.160/0001-uvc-gadget-track-queued-usb-requests.patch`：跟踪 UVC gadget USB
+- `linux/5.10.160/0004-dwc3-gadget-fix-endpoint-teardown.patch`：RV1103/RV1106 DWC3
+  endpoint dequeue/stall/ENDTRANSFER 修复，所有 USB 方案共用。
+- `linux/5.10.160/0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch`：DWC3 EP0
+  断开超时恢复修复，所有 USB 方案共用。
+
+### Kernel（solution 专属）
+
+- `solutions/uvc/kernel/patches/0001-uvc-gadget-track-queued-usb-requests.patch`：跟踪 UVC gadget USB
   request 是否真正入队，STREAMOFF 时只 dequeue 已入队 request，修复控制端点超时和
   `dwc3 ... was not queued` 刷屏；vendor kernel 5.10.160 中不存在该修复，必须保留。
-- `linux/5.10.160/0002-preempt-rt-5.10.180-rt89-rockchip.patch`：Orange Pi
+- `solutions/audio_rt/kernel/patches/0002-preempt-rt-5.10.180-rt89-rockchip.patch`：Orange Pi
   `orangepi-xunlong/linux-orangepi` commit
   `a0ad355f96b28f13720f436a651d45469ed2b583` 的 Rockchip 适配版
   `patch-5.10.180-rt89`（411 文件）；用于在 Pro Max 上启用 PREEMPT_RT。来源/验证见
   [docs/preempt-rt.md](../../docs/preempt-rt.md)。
-- `linux/5.10.160/0003-arm32-rv1106-preempt-rt-fixes.patch`：RV1106 ARM32 单核
+- `solutions/audio_rt/kernel/patches/0003-arm32-rv1106-preempt-rt-fixes.patch`：RV1106 ARM32 单核
   `CONFIG_SMP=n`/`CONFIG_HOTPLUG_CPU=n` 下 RT 编译所需的两处最小适配：
   `rockchip_system_monitor.c` 未使用 mutex 条件化、`rockchip-cpufreq.c` 的
   `wake_up_if_idle` 仅在 `CONFIG_SMP` 下调用。
@@ -118,7 +129,8 @@ legacy `busybox/1.27.2`：**0 个 patch**。标准 BusyBox 1.27.2 在 uClibc/GCC
 
 - kernel/U-Boot 构建由 `project/scripts/sync-patched-source.sh` 从干净 vendor
   基线在板级工作区创建硬链接源码树并应用 patch，不直接修改 `sysdrv/source`；
-- patch 默认按文件名排序，存在 `series` 时按 `series` 顺序应用；
+- patch 默认按目录顺序应用：公共 `patches/linux/5.10.160/` 在前，solution
+  `solutions/<name>/kernel/patches/` 追加在后；每个目录内按 `series` 或文件名排序；
 - 实际应用列表及 SHA-256 记录到
   `output/boards/<board-id>/build/work/sysdrv/{kernel,uboot}_patches.list`；
 - 验证前如 vendor 树有解包/旧构建残留，先清理未跟踪文件（例如

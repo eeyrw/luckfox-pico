@@ -208,8 +208,9 @@ ssh root@172.32.0.93 \
 
 注意：
 
-- `CONFIG_SND_SEQUENCER=y` 已加入 `rv1106-preempt-rt.config`，只更新内核 `boot`
-  分区后 `/dev/snd/seq` 即出现；无需额外加载模块；
+- `CONFIG_SND_SEQUENCER=y` 已加入 audio_rt solution 的
+  `project/solutions/audio_rt/kernel/config/rv1106-preempt-rt.config`，只更新内核
+  `boot` 分区后 `/dev/snd/seq` 即出现；无需额外加载模块；
 - `--headphones` 是 RPi2 留下的参数，在 RV1106 上无对应声卡；当前使用
   `rvacodec` 真实硬件声卡。
 

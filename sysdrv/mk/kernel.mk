@@ -3,7 +3,7 @@
 ##########################################################################################
 kernel_prepare_src:
 	@$(SYNC_PATCHED_SOURCE_SCRIPT) kernel "$(KERNEL_VENDOR_DIR)" "$(KERNEL_DIR)" \
-		"$(KERNEL_PATCH_DIR)" "$(KERNEL_PATCH_MANIFEST)"
+		"$(KERNEL_PATCH_DIRS)" "$(KERNEL_PATCH_MANIFEST)"
 
 kernel_menuconfig: kernel_prepare_src
 	cp  $(KERNEL_DIR)/arch/arm/configs/$(KERNEL_CFG)  $(KERNEL_DIR)/.config
@@ -37,7 +37,8 @@ endif
 		CROSS_COMPILE=$(CROSS_COMPILE) zImage Image.gz -j$(SYSDRV_JOBS) || exit 1
 	@test -f "$(KERNEL_DTS_SRC)" || { echo "Kernel DTS not found: $(KERNEL_DTS_SRC)" >&2; exit 1; }
 	@mkdir -p $(dir $(KERNEL_DTB))
-	$(BOARD_DTB_SCRIPT) kernel $(KERNEL_DIR) $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) $(ARCH) \
+	RK_SOLUTION_DTS_FRAGMENTS="$(SOLUTION_DTS_FRAGMENTS)" \
+		$(BOARD_DTB_SCRIPT) kernel $(KERNEL_DIR) $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) $(ARCH) \
 		$(KERNEL_DTS_SRC) $(KERNEL_DTB) || exit 1
 	cd $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) && \
 		srctree=$(KERNEL_DIR) objtree=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) ARCH=$(ARCH) \

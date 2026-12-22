@@ -1,0 +1,12 @@
+#!/bin/sh
+# Load the board kernel module bundle after /oem is mounted.
+case "$1" in
+start)
+	/usr/sbin/luckfox-kmod-load.sh || true
+	;;
+stop)
+	;;
+*)
+	exit 1
+	;;
+esac

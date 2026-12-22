@@ -61,7 +61,7 @@ Buildroot）上，为现有 Rockchip vendor Linux 5.10.160 内核启用 PREEMPT_
 已作为项目 patch 加入：
 
 ```text
-project/patches/linux/5.10.160/0002-preempt-rt-5.10.180-rt89-rockchip.patch
+project/solutions/audio_rt/kernel/patches/0002-preempt-rt-5.10.180-rt89-rockchip.patch
 sha256 d05ffab73197801b0f541f5e8f3b69ee5b2747842721040382b195e6f4658248
 ```
 
@@ -93,7 +93,7 @@ vendor 5.10.160 树上应用该补丁；目前编译与基本启动通过，但�
 vendor 驱动编译问题。项目 patch：
 
 ```text
-project/patches/linux/5.10.160/0003-arm32-rv1106-preempt-rt-fixes.patch
+project/solutions/audio_rt/kernel/patches/0003-arm32-rv1106-preempt-rt-fixes.patch
 sha256 9292e5ec402c91de58ce0d0796392459e8b9dbee6b72cac66e8972e553c09595
 ```
 
@@ -118,10 +118,10 @@ RV1106 单核配置下没有该符号。RT 配置启用 `CONFIG_DEBUG_PREEMPT` �
 
 ## 4. 内核配置
 
-使用公共 fragment：
+使用 `audio_rt` solution 的 fragment：
 
 ```text
-project/boards/rv1106/common/linux/config/rv1106-preempt-rt.config
+project/solutions/audio_rt/kernel/config/rv1106-preempt-rt.config
 ```
 
 内容：
@@ -138,10 +138,18 @@ CONFIG_HZ_PERIODIC=y
 CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
 ```
 
-在 Pro Max SPI NAND Buildroot target 中启用：
+在 Pro Max AudioRT target 中通过 solution 启用：
 
-```make
-export RK_KERNEL_DEFCONFIG_FRAGMENT=rv1106-preempt-rt.config
+```bash
+load_board_config_model rv1106/luckfox-pico-pro-max spi_nand buildroot sbc \
+    config_overlay base_overlay wifibt wifi
+load_solution audio_rt
+```
+
+对应 BoardConfig：
+
+```text
+project/targets/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-AudioRT-IPC.mk
 ```
 
 生效后的关键配置：
@@ -274,8 +282,9 @@ NPU/摄像头或长时间压力测试。
 
 ### 5.4 合入 DWC3 补丁后的 RT 内核复测（`#11`）
 
-在 `0001`~`0005` 全部合入后，按当前 BoardConfig（启用
-`rv1106-preempt-rt.config`）重新构建并验证 RT 内核：
+在 `0001`~`0005` 全部合入后，按当时的临时 RT BoardConfig（启用
+`rv1106-preempt-rt.config`）重新构建并验证 RT 内核（现已拆分为 `audio_rt`
+solution 的独立目标，公共 DWC3 补丁仍在 `project/patches/linux/5.10.160/`）：
 
 ```text
 Linux luckfox 5.10.160-rt89 #11 PREEMPT_RT ...
@@ -309,24 +318,27 @@ UVC gadget 因此保持 deactivated 状态。本次已把板子恢复为可用�
 `5.10.160 #10`（模块、ADB、NCM 正常）；RT `#11` 的 boot 备份位于
 `output/debug-backups/SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC-boot-20261222-233107.img`。
 
-## 6. 后续需要更新的模块与验证项
+## 6. Solution 化后的复现与后续验证
 
-当前非 RT `#10` 为可用状态；RT `#11` 只更新内核时会出现上述 vermagic 不匹配。
-`/oem/usr/ko/` 中 41 个模块仍是旧 `5.10.160` 构建产物。启用 RT 后需要使用摄像头、
-ISP、RGA/RVE、NPU（AINR）或 rockit 时，必须用同一 RT 内核配置重建所有内核模块
-（尤其是 out-of-tree 的 `rockit.ko`/`mpp_vcodec.ko`），并更新 `/oem`（仍不必整包重刷）：
+当前默认 `...Pro_Max-IPC.mk` 已改为 `load_solution uvc`（非 RT），RT 方案使用独立
+`...Pro_Max-AudioRT-IPC.mk`（`load_solution audio_rt`）。RT solution 构建时会先应用
+公共 DWC3 patch，再应用 RT patch `0002`/`0003` 和 RT fragment；已用该目标编译出
+`5.10.160-rt89 PREEMPT_RT` 内核并确认配置生效。
+
+当前板端仍运行非 RT `5.10.160 #10`（模块、ADB、NCM 正常）；RT `#11` 只更新内核时
+会出现上述 vermagic 不匹配。`/oem/usr/ko/` 中 41 个模块仍是旧 `5.10.160` 构建产物。
+启用 RT 后需要使用摄像头、ISP、RGA/RVE、NPU（AINR）或 rockit 时，必须用同一 RT
+内核配置重建所有内核模块（尤其是 out-of-tree 的 `rockit.ko`/`mpp_vcodec.ko`），并
+更新 `/oem`（仍不必整包重刷）：
 
 ```bash
-# 重新编译内核 + in-tree/out-of-tree 模块（尚未在本阶段执行）
-./build.sh driver
+# 重新编译 RT 方案内核 + in-tree/out-of-tree 模块
+./build.sh --board BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-AudioRT-IPC.mk driver
 # 重新生成 stage/oem 等打包产物（不烧写）
-./build.sh firmware
+./build.sh --board BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-AudioRT-IPC.mk firmware
 # 只把新的 /oem 文件级同步到板端（或者只烧 oem 分区）
 ./project/scripts/debug/update-rootfs.sh --oem-only --reboot
 ```
-
-如需用 Loader 方式单独更新 `oem`，使用 `./rkflash.sh oem`，不要用
-`./rkflash.sh update`。
 
 后续验证重点：
 

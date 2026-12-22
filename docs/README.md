@@ -14,7 +14,7 @@
 
 ## 配置与移植
 
-- [板级配置文件速查](config-files-reference.md)：各层文件、15 个组合、生成配置、patch/overlay 位置。
+- [板级配置文件速查](config-files-reference.md)：各层文件、16 个组合、生成配置、patch/overlay 位置。
 - [新增一块板：SDK 移植与配置指南](porting-new-board.md)：完整新板/新介质/新功能移植步骤。
 - [设备树与设备树 Overlay](device-tree-overlay.md)：DTS/DTSI、运行时 DTBO。
 - [修改内核 defconfig](kernel-defconfig.md)
@@ -22,6 +22,7 @@
 - [修改 Buildroot defconfig](buildroot-defconfig.md)
 - [板级/打包流程与输出目录](build-flow.md)：阶段输入/输出、输出树、stage stamp。
 - [project/ 目录说明](project-layout.md)
+- [应用方案 solution 与 BoardConfig 组合](application-profiles.md)：跨 kernel/DTS/模块/overlay 的方案目录与当前边界
 - [sysdrv/ 目录说明](sysdrv-layout.md)
 - [media/ 媒体 SDK 说明](../media/README.md)：组件、Buildroot 依赖边界与输出
 

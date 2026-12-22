@@ -1,0 +1,13 @@
+#!/bin/bash
+# UVC camera solution (RV1106): UVC + CDC-NCM + ADB composite gadget.
+#
+# Owns the complete UVC stack deltas on top of the common BSP:
+#   - UVC gadget request tracking kernel patch
+#   - clean configfs gadget manager and boot init scripts
+#   - camera/ISP/MPP/NPU/RGA/rockit module loading order
+#   - rk_mpi_uvc application source reference and deployment
+
+solution_add_kernel_patch_dir "kernel/patches"
+solution_add_rootfs_overlay "rootfs/overlay"
+solution_set_module_loader "modules/insmod_ko.sh"
+solution_add_app "app/uvc_app_tiny"

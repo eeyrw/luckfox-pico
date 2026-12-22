@@ -3,9 +3,14 @@
 #
 # Load order (later layers override earlier ones):
 #   SoC common -> board -> storage -> rootfs/product -> features
-# Target files may apply a small number of explicit overrides after this call.
+# Targets may then load one or more full-stack application solutions:
+#   load_solution <name>
+# and finally apply a small number of explicit target overrides.
 
 CONFIG_MODEL_DIR=$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../.." && pwd)
+SOLUTIONS_DIR="$CONFIG_MODEL_DIR/solutions"
+SOLUTION_NAME=""
+SOLUTION_DIR=""
 
 append_var() {
 	local name=$1 value=$2 current
@@ -20,6 +25,145 @@ append_var() {
 source "$CONFIG_MODEL_DIR/profiles/storage.mk"
 source "$CONFIG_MODEL_DIR/profiles/system.mk"
 source "$CONFIG_MODEL_DIR/profiles/features.mk"
+
+# Solution contribution helpers. Paths passed by solution.mk are relative to
+# the solution directory; exported values are relative to the project root so
+# manifests and board.mk stay readable and portable.
+
+solution_require_context() {
+	[ -n "${SOLUTION_NAME:-}" ] && [ -n "${SOLUTION_DIR:-}" ] || {
+		echo "config_model: solution helper called outside load_solution" >&2
+		return 1
+	}
+}
+
+solution_project_relpath() {
+	local rel=$1
+	printf 'solutions/%s/%s' "$SOLUTION_NAME" "$rel"
+}
+
+solution_add_kernel_fragment() {
+	local rel=$1 path project_rel
+	solution_require_context || return 1
+	path="$SOLUTION_DIR/$rel"
+	[ -f "$path" ] || {
+		echo "config_model: solution $SOLUTION_NAME kernel fragment not found: $path" >&2
+		return 1
+	}
+	project_rel=$(solution_project_relpath "$rel")
+	append_var RK_KERNEL_DEFCONFIG_FRAGMENT "$project_rel"
+}
+
+solution_add_kernel_patch_dir() {
+	local rel=$1 path project_rel
+	solution_require_context || return 1
+	path="$SOLUTION_DIR/$rel"
+	[ -d "$path" ] || {
+		echo "config_model: solution $SOLUTION_NAME kernel patch dir not found: $path" >&2
+		return 1
+	}
+	project_rel=$(solution_project_relpath "$rel")
+	append_var RK_SOLUTION_KERNEL_PATCH_DIRS "$project_rel"
+}
+
+solution_add_dts_fragment() {
+	local rel=$1 path project_rel
+	solution_require_context || return 1
+	path="$SOLUTION_DIR/$rel"
+	[ -f "$path" ] || {
+		echo "config_model: solution $SOLUTION_NAME DTS fragment not found: $path" >&2
+		return 1
+	}
+	project_rel=$(solution_project_relpath "$rel")
+	append_var RK_SOLUTION_DTS_FRAGMENTS "$project_rel"
+}
+
+solution_add_buildroot_fragment() {
+	local rel=$1 path project_rel
+	solution_require_context || return 1
+	path="$SOLUTION_DIR/$rel"
+	[ -f "$path" ] || {
+		echo "config_model: solution $SOLUTION_NAME Buildroot fragment not found: $path" >&2
+		return 1
+	}
+	project_rel=$(solution_project_relpath "$rel")
+	append_var RK_SOLUTION_BUILDROOT_FRAGMENTS "$project_rel"
+}
+
+solution_add_rootfs_overlay() {
+	local rel=$1 path project_rel
+	solution_require_context || return 1
+	path="$SOLUTION_DIR/$rel"
+	[ -d "$path" ] || {
+		echo "config_model: solution $SOLUTION_NAME rootfs overlay not found: $path" >&2
+		return 1
+	}
+	project_rel=$(solution_project_relpath "$rel")
+	append_var RK_POST_OVERLAY "$project_rel"
+}
+
+solution_set_module_loader() {
+	local rel=$1 path project_rel
+	solution_require_context || return 1
+	path="$SOLUTION_DIR/$rel"
+	[ -f "$path" ] || {
+		echo "config_model: solution $SOLUTION_NAME module loader not found: $path" >&2
+		return 1
+	}
+	if [ -n "${RK_SOLUTION_MODULE_LOADER:-}" ]; then
+		echo "config_model: multiple solutions define a module loader: $RK_SOLUTION_MODULE_LOADER and $rel" >&2
+		return 1
+	fi
+	project_rel=$(solution_project_relpath "$rel")
+	export RK_SOLUTION_MODULE_LOADER="$project_rel"
+}
+
+solution_add_app() {
+	local rel=$1 path value
+	solution_require_context || return 1
+	case "$rel" in
+	/*)
+		path=$rel
+		value=$rel
+		;;
+	app/* | boards/* | rootfs/* | patches/* | solutions/*)
+		path="$CONFIG_MODEL_DIR/$rel"
+		value=$rel
+		;;
+	*)
+		path="$SOLUTION_DIR/$rel"
+		value=$(solution_project_relpath "$rel")
+		;;
+	esac
+	[ -d "$path" ] || {
+		echo "config_model: solution $SOLUTION_NAME app path not found: $path" >&2
+		return 1
+	}
+	append_var RK_SOLUTION_APPS "$value"
+}
+
+load_solution() {
+	local name=$1 solution_file
+	[ -n "$name" ] || {
+		echo "config_model: load_solution requires a solution name" >&2
+		return 1
+	}
+	solution_file="$SOLUTIONS_DIR/$name/solution.mk"
+	[ -f "$solution_file" ] || {
+		echo "config_model: unknown solution '$name' (missing $solution_file)" >&2
+		return 1
+	}
+	append_var RK_SOLUTION_NAMES "$name"
+	SOLUTION_NAME="$name"
+	SOLUTION_DIR="$SOLUTIONS_DIR/$name"
+	source "$solution_file" || {
+		SOLUTION_NAME=""
+		SOLUTION_DIR=""
+		return 1
+	}
+	SOLUTION_NAME=""
+	SOLUTION_DIR=""
+}
 
 load_board_config_model() {
 	local board=$1 storage=$2 rootfs_type=$3 product=$4

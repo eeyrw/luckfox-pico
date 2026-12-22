@@ -1,7 +1,9 @@
 # `project/app/` 用户态应用说明
 
 当前板级构建只关注板子本身：默认固件不包含应用，也不注册默认启动 daemon。
-`project/app/` 只保留按需单独实验的应用包：
+`project/app/` 只保留按需单独实验的源码包；改变 kernel patch/DTS/模块加载/USB 枚举的
+完整方案由 `project/solutions/<name>/` 描述，并通过 BoardConfig 的
+`load_solution <name>` 组合，详见 [application-profiles.md](application-profiles.md)。
 
 ```text
 project/app/

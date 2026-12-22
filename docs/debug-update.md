@@ -263,7 +263,7 @@ ssh root@172.32.0.93 'sync; (rk-reboot loader >/dev/null 2>&1 &)'
 如果板端 rootfs 暂时没有 `rk-reboot`，`enter-loader.sh` 会自动回退到下面两种方式：
 
 ```bash
-# 方法 A：Python RESTART2 syscall（板端有 python3）
+# 方法 A：Python RESTART2 syscall（仅当目标 rootfs 通过 solution fragment 启用 python3）
 ssh root@172.32.0.93 "python3 -c 'import ctypes; ctypes.CDLL(None).syscall(88, 0xfee1dead, 0x28121969, 0xa1b2c3d4, b\"loader\")'"
 
 # 方法 B：直接写 GRF OS_REG 后用 BusyBox reboot -f

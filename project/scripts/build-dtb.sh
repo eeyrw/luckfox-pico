@@ -67,6 +67,7 @@ kernel)
 		dtc_flags+=(-@)
 	fi
 
+	dts_input=$dts
 	preprocess() {
 		local out=$1
 		"$host_cc" -E -nostdinc \
@@ -74,7 +75,7 @@ kernel)
 			-I"$vendor_dts_dir" \
 			-I"$kernel_dir/scripts/dtc/include-prefixes" \
 			-undef -D__DTS__ -x assembler-with-cpp \
-			-o "$out" "$dts"
+			-o "$out" "$dts_input"
 	}
 	;;
 uboot)
@@ -82,6 +83,7 @@ uboot)
 	uboot_dir=$1
 	dts=$2
 	dtb=$3
+	dts_input=$dts
 
 	[ -f "$dts" ] || { echo "build-dtb: DTS not found: $dts" >&2; exit 1; }
 	dts_dir=$(cd "$(dirname "$dts")" && pwd)
@@ -106,7 +108,7 @@ uboot)
 			-include "$uboot_dir/include/linux/kconfig.h" \
 			-D__ASSEMBLY__ -undef -D__DTS__ \
 			-x assembler-with-cpp \
-			-o "$out" "$dts"
+			-o "$out" "$dts_input"
 	}
 	;;
 *)
@@ -116,6 +118,20 @@ esac
 
 tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/build-dtb.XXXXXX")
 trap 'rm -rf "$tmp_dir"' EXIT
+
+if [ "$mode" = "kernel" ] && [ -n "${RK_SOLUTION_DTS_FRAGMENTS:-}" ]; then
+	combined_dts="$tmp_dir/combined-solution.dts"
+	printf '#include "%s"\n' "$dts_dir/$(basename "$dts")" >"$combined_dts"
+	for frag in $RK_SOLUTION_DTS_FRAGMENTS; do
+		[ -f "$frag" ] || { echo "build-dtb: solution DTS fragment not found: $frag" >&2; exit 1; }
+		frag_dir=$(cd "$(dirname "$frag")" && pwd)
+		board_include_dirs+=(-I "$frag_dir")
+		dtc_include_args+=(-i "$frag_dir")
+		printf '#include "%s"\n' "$frag" >>"$combined_dts"
+	done
+	dts_input=$combined_dts
+fi
+
 pre="$tmp_dir/preprocessed.dts"
 preprocess "$pre"
 "$dtc_bin" "${dtc_flags[@]}" -O dtb -o "$dtb" -b 0 \

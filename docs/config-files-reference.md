@@ -15,21 +15,23 @@
 | 存储 profile | `project/profiles/storage.mk` | `emmc`/`sd_card`/`spi_nand` 的启动介质、U-Boot fragment、默认分区表 |
 | rootfs/profile | `project/profiles/system.mk` | `buildroot`/`busybox` rootfs 与 `sbc`/`fastboot` product |
 | feature | `project/profiles/features.mk` | wifi/wifibt/rgb/overlay/nocsi 等可复用能力 |
-| 成品组合 | `project/targets/BoardConfig-*.mk` | 唯一 BoardConfig 入口：调用 `load_board_config_model` + 少量覆盖 |
-| rootfs 文件 | `project/rootfs/overlays/overlay-*/` | 静态 rootfs overlay（`RK_POST_OVERLAY`） |
+| 成品组合 | `project/targets/BoardConfig-*.mk` | 唯一 BoardConfig 入口：调用 `load_board_config_model` + `load_solution` + 少量覆盖 |
+| 应用方案 | `project/solutions/<name>/` | 全栈方案：kernel patch/config、DTS 增量、Buildroot fragment、rootfs overlay、模块加载脚本、应用引用 |
+| rootfs 文件 | `project/rootfs/overlays/overlay-*/` | 公共静态 rootfs overlay（`RK_POST_OVERLAY`） |
 | 打包钩子 | `project/rootfs/scripts/*.sh` | OEM/userdata pre、board post 钩子 |
 | Buildroot | `project/buildroot/` | `BR2_EXTERNAL`：defconfig、`board/luckfox/`、公共 overlay |
-| 补丁 | `project/patches/` | linux/uboot/buildroot/packages patch 仓库（media 通用库由 Buildroot 提供） |
+| 补丁 | `project/patches/` | 公共 linux/uboot/buildroot/packages patch 仓库（方案专属 kernel patch 在 solution 内） |
 
 旧 `project/cfg/BoardConfig_IPC/` 包装层与配置文件已删除。
 
 加载顺序：SoC common → `board.mk` → storage → rootfs → product → features（按 target
-参数顺序）→ target 末尾覆盖。target 示例：
+参数顺序）→ `load_solution`（一个或多个方案）→ target 末尾覆盖。target 示例：
 
 ```bash
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../scripts/lib/config_model.sh"
 load_board_config_model rv1106/luckfox-pico-pro-max spi_nand buildroot sbc \
     config_overlay base_overlay wifibt wifi
+load_solution uvc
 ```
 
 生成结果位于 `output/boards/<board-id>/config/`：
@@ -45,7 +47,7 @@ load_board_config_model rv1106/luckfox-pico-pro-max spi_nand buildroot sbc \
 只读命令（`info`/`check` 等）不写这些文件；`--board <path|filename>` 只影响当前调用，
 不修改 `.BoardConfig.mk`。
 
-## 2. 当前 15 个目标组合
+## 2. 当前 16 个目标组合
 
 除特别标注外，所有 target 文件前缀为 `BoardConfig-`、后缀为 `.mk`，位于
 `project/targets/`。
@@ -65,7 +67,8 @@ load_board_config_model rv1106/luckfox-pico-pro-max spi_nand buildroot sbc \
 | SPI_NAND-Buildroot-RV1103_Mini | rv1103/luckfox-pico-mini | spi_nand | buildroot | sbc | config_overlay base_overlay webbee wifibt wifi |
 | SPI_NAND-Buildroot-RV1103_Plus | rv1103/luckfox-pico-plus | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi |
 | SPI_NAND-Buildroot-RV1103_WebBee | rv1103/luckfox-pico-webbee | spi_nand | buildroot | sbc | base_overlay webbee wifibt wifi nocsi |
-| SPI_NAND-Buildroot-RV1106_ProMax | rv1106/luckfox-pico-pro-max | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi |
+| SPI_NAND-Buildroot-RV1106_ProMax | rv1106/luckfox-pico-pro-max | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: uvc） |
+| SPI_NAND-Buildroot-RV1106_ProMax_AudioRT-IPC | rv1106/luckfox-pico-pro-max | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: audio_rt） |
 | SPI_NAND-Busybox-RV1106_ProMax_FASTBOOT | rv1106/luckfox-pico-pro-max | spi_nand | busybox | fastboot | legacy fastboot 覆盖 |
 
 去前缀后缀后的完整名称即 `output/boards/<board-id>/` 的 `<board-id>`。当前默认目标：
@@ -123,11 +126,15 @@ fragment 在板级工作区与 defconfig 合并，不修改 vendor configs。
 
 ```text
 project/patches/
-├── linux/5.10.160/               # kernel 项目 patch（板级 kernel_src 工作树应用）
+├── linux/5.10.160/               # 公共 kernel patch（所有方案先应用）
 ├── uboot/2017.09/                # U-Boot 项目 patch（当前无 delta）
 ├── buildroot/<pkg>/<ver>/        # Buildroot 全局 patch（仅保留必要 uClibc 兼容 patch）
 └── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd 必要 patch）
 ```
+
+方案专属 kernel patch 位于 `project/solutions/<name>/kernel/patches/`；方案还可以通过
+`solution.mk` 提供 kernel/Buildroot fragment、DTS dtsi、rootfs overlay、模块加载脚本
+和应用引用。详见 [application-profiles.md](application-profiles.md)。
 
 通用用户态库（alsa-lib、libdrm、libv4l 等）由 Buildroot package 提供到 staging sysroot，
 `media/` 不再维护重复副本或 media patch；`media/Makefile.param` 自动使用 Buildroot
@@ -143,8 +150,10 @@ staging。详见 [media/README.md](../media/README.md) 与 [audio-notes.md](audi
 
 `project/rootfs/`：
 
-- `overlays/overlay-*/`：静态 rootfs overlay，由 Buildroot post-build 脚本按
-  `RK_POST_OVERLAY` 应用；
+- `overlays/overlay-*/`：公共静态 rootfs overlay，由 Buildroot post-build 脚本按
+  `RK_POST_OVERLAY` 应用；方案 overlay 路径（如 `solutions/uvc/rootfs/overlay`）也
+  通过 `RK_POST_OVERLAY` 应用，且 `build_rootfs` 在 sysdrv boardtools 完成后会对
+  staged rootfs 再次应用，确保方案文件覆盖 vendor 同名文件；
 - `scripts/luckfox-buildroot-oem-pre.sh`、`luckfox-buildroot-nocsi-oem-pre.sh`：
   SBC OEM 前裁剪；
 - `scripts/luckfox-rv1106-tb-pre-oem.sh`：FASTBOOT 20M ramdisk 适配裁剪；

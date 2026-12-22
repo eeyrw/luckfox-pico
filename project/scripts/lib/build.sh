@@ -203,6 +203,12 @@ function build_rootfs() {
 
 	mkdir -p "$RK_PROJECT_OUTPUT"
 	stage_rootfs_tree "$rootfs_src" "$rootfs_out_dir"
+	# sysdrv boardtools may install vendor files after Buildroot's post-build
+	# hook has run; re-apply project/solution overlays on the staged rootfs so
+	# BoardConfig-selected overlays remain authoritative.
+	if [ -n "${RK_POST_OVERLAY:-}" ]; then
+		"$BUILDROOT_EXTERNAL_DIR/board/luckfox/post-build.sh" "$rootfs_out_dir"
+	fi
 	msg_info "Add custom files before running firmware packaging if needed."
 	finish_build
 }
