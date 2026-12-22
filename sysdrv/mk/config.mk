@@ -364,12 +364,12 @@ endif
 
 ifeq ($(SYSDRV_DRIVER_MODULE), y)
 sysdrv_kernel_driver_rockit_dir :=	$(shell test -d $(SYSDRV_DIR)/drv_ko/rockit/rockit-ko && \
-		echo "../../../drv_ko/rockit/rockit-ko" ||\
-		echo "../../../drv_ko/rockit/release_rockit-ko_rv1106_arm_asm" \
+		echo "$(SYSDRV_DIR)/drv_ko/rockit/rockit-ko" ||\
+		echo "$(SYSDRV_DIR)/drv_ko/rockit/release_rockit-ko_$(CHIP)_$(ARCH)_asm" \
 		)
 sysdrv_kernel_driver_kmpp_dir :=	$(shell test -d $(SYSDRV_DIR)/drv_ko/kmpp/kmpp && \
-		echo "../../../drv_ko/kmpp/kmpp" ||\
-		echo "../../../drv_ko/kmpp/release_kmpp_rv1106_arm_asm" \
+		echo "$(SYSDRV_DIR)/drv_ko/kmpp/kmpp" ||\
+		echo "$(SYSDRV_DIR)/drv_ko/kmpp/release_kmpp_$(CHIP)_$(ARCH)_asm" \
 		)
 endif
 
