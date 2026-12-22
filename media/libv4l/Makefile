@@ -11,7 +11,6 @@ CURRENT_DIR := $(shell pwd)
 
 PKG_TARBALL := v4l-utils-1.16.5.tar.bz2
 PKG_NAME := v4l-utils-1.16.5
-PKG_PATCHES_LIBV4L := ../../project/patches/media/libv4l/1.16.5
 PKG_BIN ?= out
 PKG_BIN_NEED_INSTALL_ROOT := $(RK_MEDIA_NEED_INSTALL_ROOT_DIR_NAME)
 PKG_DEPEN_BUILD:=
@@ -21,7 +20,6 @@ pkg-build += pre-built
 ifeq ($(RK_MEDIA_LIB_TYPE),uclibc)
 PKG_NAME_ARGP:= argp-standalone-1.3
 PKG_TARBALL_ARGP:= argp-standalone-1.3.tar.gz
-PKG_PATCHES_ARGP:=../../project/patches/media/argp/1.3
 PKG_DEPEN_BUILD:= \
 		CPPFLAGS="-I$(CURRENT_DIR)/$(PKG_NAME_ARGP) -L$(CURRENT_DIR)/$(PKG_NAME_ARGP)" \
 		LDFLAGS="$(RK_MEDIA_CROSS_CFLAGS) -L$(CURRENT_DIR)/$(PKG_NAME_ARGP) -largp"
@@ -46,8 +44,6 @@ libv4l-build: $(pkg-build)
 	mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/stage; \
 	mkdir -p $(CURRENT_DIR)/$(PKG_BIN); \
 	pushd $(CURRENT_DIR)/$(PKG_NAME); \
-		cp -af $(CURRENT_DIR)/$(PKG_PATCHES_LIBV4L)/* ./; \
-		$(SHELL) ./libv4l.patch.sh; \
 		autoreconf -f -i; \
 		CFLAGS="$(RK_MEDIA_CROSS_CFLAGS) -fPIC" \
 		$(PKG_DEPEN_BUILD) \
@@ -125,8 +121,6 @@ build-argp:
 	rm -rf $(PKG_NAME_ARGP); \
 	tar -xf $(PKG_TARBALL_ARGP); \
 	pushd $(CURRENT_DIR)/$(PKG_NAME_ARGP); \
-		cp -af $(CURRENT_DIR)/$(PKG_PATCHES_ARGP)/* ./; \
-		$(SHELL) ./argp.patch.sh; \
 		CFLAGS="$(RK_MEDIA_CROSS_CFLAGS) -fPIC -fgnu89-inline" \
 		./configure --target=$(RK_MEDIA_CROSS) \
 					--host=$(RK_MEDIA_CROSS) \

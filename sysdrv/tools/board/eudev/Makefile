@@ -22,15 +22,12 @@ endif
 
 PKG_TARBALL_EUDEV := eudev-3.2.7.tar.gz
 PKG_NAME_EUDEV := eudev-3.2.7
-PKG_PATCHES_EUDEV := ../../../../project/patches/packages/eudev/3.2.7
 
 PKG_TARBALL_KMOD := kmod-29.tar.xz
 PKG_NAME_KMOD := kmod-29
-PKG_PATCHES_KMOD := ../../../../project/patches/packages/kmod/29
 
 PKG_TARBALL_UTIL_LINUX := util-linux-2.37.2.tar.xz
 PKG_NAME_UTIL_LINUX := util-linux-2.37.2
-PKG_PATCHES_UTIL_LINUX := ../../../../project/patches/packages/util-linux/2.37.2
 
 PKG_BIN := out
 
@@ -46,8 +43,6 @@ all: kmod util-linux
 	tar -xf $(PKG_TARBALL_EUDEV); \
 	mkdir -p $(CURRENT_DIR)/$(PKG_BIN); \
 	pushd $(CURRENT_DIR)/$(PKG_NAME_EUDEV)/; \
-		cp -af $(CURRENT_DIR)/$(PKG_PATCHES_EUDEV)/* ./; \
-		$(SHELL) ./eudev.patch.sh; \
 		PKG_CONFIG_PATH="$(CURRENT_DIR)/$(PKG_BIN)/lib/pkgconfig" \
 		CFLAGS="$(PKG_CONF_OPTS)" CPPFLAGS="$(PKG_CONF_OPTS)" \
 		./configure \
@@ -110,8 +105,6 @@ util-linux:
 	tar -xf $(PKG_TARBALL_UTIL_LINUX); \
 	mkdir -p $(CURRENT_DIR)/$(PKG_BIN); \
 	pushd $(CURRENT_DIR)/$(PKG_NAME_UTIL_LINUX)/; \
-		cp -af $(CURRENT_DIR)/$(PKG_PATCHES_UTIL_LINUX)/* ./; \
-		$(SHELL) ./util-linux.patch.sh; \
 		scanf_cv_type_modifier=no \
 		CFLAGS="$(PKG_CONF_OPTS)" CPPFLAGS="$(PKG_CONF_OPTS)" \
 		./configure \

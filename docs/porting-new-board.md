@@ -515,21 +515,26 @@ output/boards/<board-id>/build/work/sysdrv/uboot_patches.list
 
 ### 4.2 板级工具包 patch
 
-sysdrv 板级工具包（android-tools/eudev/kmod/util-linux/openssl/busybox 等）的 patch 统一在：
+sysdrv 板级工具包只保留当前构建/功能确实需要的 patch（目前仅 `android-tools/4.2.2`），
+统一在：
 
 ```text
 project/patches/packages/<pkg>/<version>/
 ```
 
 对应 Makefile 通过 `PKG_PATCHES_*` 引用，构建时复制到包工作区应用；不要放回
-`sysdrv/tools/board/<pkg>/` 源码目录。
+`sysdrv/tools/board/<pkg>/` 源码目录。能用新版本或标准配置解决的（如 BusyBox 中文显示
+改用 `CONFIG_UNICODE_SUPPORT`、`reboot loader` 改用独立 `rk-reboot`）不再保留 patch。
+完整清点见 `project/patches/README.md`。
 
 ### 4.3 Buildroot / media patch
 
 - Buildroot 全局 patch：`project/patches/buildroot/<pkg>/<version>/*.patch`
-  - 通过 `BR2_GLOBAL_PATCH_DIR` 生效；
-- media 第三方包 patch：`project/patches/media/<pkg>/<version>/*.patch`
-  - 对应 media Makefile 使用相对路径引用。
+  - 通过 `BR2_GLOBAL_PATCH_DIR` 生效；当前只保留 uClibc/旧工具链无法绕过的最小兼容 patch
+    （bluez5_utils、mpv、pppd、procps-ng）；
+- media 源码 patch：`project/patches/media/alsa-lib/1.1.5/`
+  - 仅在 `CONFIG_ALSA_LIB=y` 且走源码重建时使用；当前 `libv4l`/`argp` 及 ALSA 构建均使用
+    仓库自带 prebuilt 库，不再维护旧 vendor patch。详见 `docs/audio-notes.md`。
 
 ### 4.4 设备驱动加载与媒体/IQ 数据
 

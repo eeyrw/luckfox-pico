@@ -96,8 +96,8 @@ post_chk()
 		fi
 
 		if [ -f "/tmp/reboot_loader" ]; then
-			echo "exec reboot loader cmd..."
-			reboot loader &
+			echo "exec rk-reboot loader cmd..."
+			rk-reboot loader &
 		fi
 	done
 }

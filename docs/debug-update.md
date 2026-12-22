@@ -222,10 +222,8 @@ recovery/离线环境，不要在正在运行的 rootfs 上直接对 `/dev/mtd6`
 即物理地址 `0xFF020200`），Linux 通过 `reboot(RESTART2, "loader")` 通知内核
 reboot-mode 驱动写入 `0x5242C301`；下次启动时进入 Rockchip USB 下载模式。
 
-> 当前 Buildroot 的 BusyBox 1.37.0 已应用
-> `project/patches/buildroot/busybox/1.37.0/0101-halt-Support-rebooting-with-arg.patch`，
-> 所以 `busybox reboot loader` 也可用（`reboot --help` 不会显示参数，但实测能进入下载模式）。
-> `rk-reboot` 仍保留，作为显式、可校验模式参数的独立工具，且不依赖 BusyBox 补丁。
+> 标准 BusyBox 的 `reboot` applet 不接收模式参数；SDK 使用独立工具 `rk-reboot` 通过
+> Linux `RESTART2` syscall 进入指定模式，不再修改 BusyBox。
 
 ### 4.1 推荐：`rk-reboot` + `enter-loader.sh`
 
@@ -262,8 +260,7 @@ ssh root@172.32.0.93 'sync; (rk-reboot loader >/dev/null 2>&1 &)'
 
 > 注意用 `(... &)` 让板端 ssh 命令提前返回，否则主机 ssh 可能因 USB 网络突然断开而挂住。
 
-如果板端暂时还没有 `rk-reboot`（旧 rootfs），也可以直接执行 `busybox reboot loader`
-（需要对应 BusyBox 补丁）；`enter-loader.sh` 还会自动回退到下面两种方式：
+如果板端 rootfs 暂时没有 `rk-reboot`，`enter-loader.sh` 会自动回退到下面两种方式：
 
 ```bash
 # 方法 A：Python RESTART2 syscall（板端有 python3）
@@ -279,7 +276,7 @@ ssh root@172.32.0.93 'devmem 0xFF020200 32 0x5242C301 && sync && reboot -f'
 
 - 正常系统读取 `cat /sys/kernel/boot_mode` 为 `normal`，`devmem 0xFF020200 32` 为
   `0x5242C300`。
-- 执行 `rk-reboot loader`（或当前 Buildroot 的 `busybox reboot loader`）后，USB 设备从
+- 执行 `rk-reboot loader` 后，USB 设备从
   网卡模式变为 `2207:110c`，`upgrade_tool ld` 显示 `DevNo=1 ... Mode=Maskrom`
   （空 SerialNo），即已经进入 USB 下载模式，无需再按 BOOT 键。
 - 如果只是测试进入后想回到正常系统而不刷机，直接 `upgrade_tool rd` 可能报

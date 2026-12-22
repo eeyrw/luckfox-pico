@@ -80,7 +80,7 @@ BR2_TOOLCHAIN_EXTERNAL_CUSTOM_PREFIX="arm-rockchip830-linux-uclibcgnueabihf"
 
 | 用途 | 位置 |
 | --- | --- |
-| BusyBox 配置 | `project/buildroot/board/luckfox/busybox.config` |
+| BusyBox 配置 | `project/buildroot/board/luckfox/busybox.config`（中文显示使用标准 `CONFIG_UNICODE_SUPPORT`/`UNICODE_WIDE_WCHARS`，不再打补丁） |
 | 公共 rootfs 文件 | `project/buildroot/board/luckfox/rootfs-overlay/` |
 | rootfs post-build 脚本 | `project/buildroot/board/luckfox/post-build.sh`（应用 `RK_POST_OVERLAY`） |
 | 板级 rootfs overlay | `project/rootfs/overlays/overlay-*/` |

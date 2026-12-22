@@ -28,6 +28,7 @@
 - [用户态应用说明](applications.md)：应用包、独立构建/部署、归档列表。
 - [uvc_app_tiny 试跑指南](uvc-app.md)：UVC 运行、主机验证、延迟/画质排查。
 - [摄像头链路 / ISP / MPP 调研](camera-isp-mpp-notes.md)
+- [音频栈现状与 ALSA patch 说明](audio-notes.md)
 - [RKIVE / RVE 调研与超时排查](ive-rve-notes.md)
 - [踩坑记录](pitfalls.md)
 - [Buildroot 体积分析工具](buildroot-size-profile.md)

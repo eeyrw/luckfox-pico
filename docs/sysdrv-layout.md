@@ -180,9 +180,9 @@ sysdrv/
   `sysdrv/mk/config.mk` 直接报错。
 - `busybox` 仅限 `LF_TARGET_ROOTFS=busybox` 时加载，当前只被两个 FASTBOOT 板级组合和
   `build_recovery` 的 recovery tiny rootfs 使用；Thunder Boot 本身不强制要求 BusyBox。
-- `0009-halt-Support-rebooting-with-arg.patch` 的 `reboot loader` 能力已迁移到 Buildroot
-  BusyBox 1.37.0，且另有独立 `rk-reboot`。是否废弃 FASTBOOT legacy 组合见
-  [debug-update.md#5-fastboot-到底是什么](debug-update.md#5-fastboot-到底是什么)。
+- legacy BusyBox 1.27.2 与 Buildroot BusyBox 1.37.0 均按标准上游源码构建，不再打
+  vendor 补丁；`reboot loader` 能力由独立 `rk-reboot` 提供。是否废弃 FASTBOOT legacy
+  组合见 [debug-update.md#5-fastboot-到底是什么](debug-update.md#5-fastboot-到底是什么)。
 
 归档/移除 busybox 路径的前置条件：
 

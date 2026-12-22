@@ -15,7 +15,6 @@ endif
 
 PKG_TARBALL_OPENSSL := openssl-1.1.1h.tar.gz
 PKG_NAME_OPENSSL := openssl-1.1.1h
-PKG_PATCHES_OPENSSL := ../../../../../project/patches/packages/openssl/1.1.1h
 ifeq ($(SYSDRV_ARCH_TYPE),arm)
 PKG_OS_COMPILE_FLAG_OPENSSL := linux-armv4
 else
@@ -40,8 +39,6 @@ all: zlib-dep
 	tar -xf $(PKG_TARBALL_OPENSSL); \
 	mkdir -p $(CURRENT_DIR)/$(PKG_BIN); \
 	pushd $(CURRENT_DIR)/$(PKG_NAME_OPENSSL)/; \
-		cp -af $(CURRENT_DIR)/$(PKG_PATCHES_OPENSSL)/* ./; \
-		$(SHELL) ./openssl-1.1.1h.patch.sh ; \
 		CFLAGS="$(PKG_CONF_OPTS)" CPPFLAGS="$(PKG_CONF_OPTS)" \
 		CXXFLAGS="$(PKG_CONF_OPTS)" LDFLAGS="$(PKG_CONF_OPTS)" \
 			./Configure \

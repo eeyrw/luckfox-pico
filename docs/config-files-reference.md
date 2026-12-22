@@ -124,10 +124,13 @@ fragment 在板级工作区与 defconfig 合并，不修改 vendor configs。
 project/patches/
 ├── linux/5.10.160/               # kernel 项目 patch（板级 kernel_src 工作树应用）
 ├── uboot/2017.09/                # U-Boot 项目 patch（当前无 delta）
-├── buildroot/<pkg>/<ver>/        # Buildroot 全局 patch（BR2_GLOBAL_PATCH_DIR）
-├── media/<pkg>/<ver>/            # media 第三方包 patch
-└── packages/<pkg>/<ver>/         # sysdrv/tools/board 板级工具包 patch
+├── buildroot/<pkg>/<ver>/        # Buildroot 全局 patch（仅保留必要 uClibc 兼容 patch）
+├── media/alsa-lib/1.1.5/         # ALSA 源码重建 fallback（当前默认用 prebuilt）
+└── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd 必要 patch）
 ```
+
+各 patch 是否保留、原因及已清理清单见 [project/patches/README.md](../project/patches/README.md)；
+音频相关分析与后续建议见 [audio-notes.md](audio-notes.md)。
 
 - kernel patch 应用清单：`build/work/sysdrv/kernel_patches.list`；
 - U-Boot patch 应用清单：`build/work/sysdrv/uboot_patches.list`；
