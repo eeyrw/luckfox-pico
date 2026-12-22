@@ -79,6 +79,10 @@ f2、VENC 显式 `fps: 30:30`。主机侧优先选择 MJPEG（兼容性最好）
   手工启动时保持同样环境。
 - **USB 网络/ADB 丢失**：板端执行 `/usr/sbin/luckfox-usb-gadget.sh ncm-adb`
   恢复默认 CDC-NCM+ADB；若 DWC3 已因异常停止锁死，需要物理复位。
+- **直接 `kill -9 rk_mpi_uvc` 后主机看不到 USB/ADB**：`#10` 下内核没有 oops，
+  但 UVC 退出会 deactivate 整个复合设备且 gadget 仍停在 `uvc-ncm-adb`；通过 eth0
+  执行 `/usr/sbin/luckfox-usb-gadget.sh ncm-adb` 即可恢复，或改用
+  `app.sh uvc_tiny stop`。
 - **无图像/出图异常**：确认 `/oem/usr/share/iqfiles/` 存在 SC3336 IQ 文件，且
   `/usr/sbin/luckfox-kmod-load.sh` 已成功加载驱动。
 

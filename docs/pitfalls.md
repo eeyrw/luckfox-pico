@@ -227,6 +227,17 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
   - 说明：完整社区 `rv1103-rv1106-usb-hotplug-full.patch`（含物理线缆拔插后的
     DWC3 重连 worker 和 FFS UDC rebind）未合入；当前软件切 gadget、正常/异常停应用
     场景由 `0004` + `0005` 覆盖。
+- 直接 `kill -9 rk_mpi_uvc`（或普通 `kill`）后的“没有恢复”不等于内核又坏了：
+  - `#10` 内核下 `kill -9` 实测无 oops、无 `-110`、无 configfs/UDC 锁死，eth0 仍可
+    SSH；说明 DWC3 补丁正常。
+  - 但进程被强制结束后内核关闭 `/dev/video21` fd，仍会走
+    `uvc_v4l2_release -> uvc_v4l2_disable -> uvc_function_disconnect ->
+    usb_function_deactivate`，整个复合 gadget 被 deactivate；此时 gadget 配置仍停留在
+    `uvc-ncm-adb`，主机侧 UVC/ADB/NCM 一起消失。
+  - 恢复：通过 eth0 执行 `/usr/sbin/luckfox-usb-gadget.sh ncm-adb`；或停应用时使用
+    `app.sh uvc_tiny stop`（它会切回 `ncm-adb`）。
+  - 若需要直接 `kill -9` 后自动恢复，需要额外的板级监测脚本检测 `rk_mpi_uvc` 退出并
+    自动切回 `ncm-adb`；当前未启用该守护。
 - 当前软件侧规避：
   - `luckfox-usb-gadget.sh` 切换时 `kill -9 adbd` 并等待进程退出；
   - 启动 adbd 后轮询 `/dev/usb-ffs/adb/ep1`、`ep2`，确认 FFS 描述符就绪后再写
