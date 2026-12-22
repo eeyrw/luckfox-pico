@@ -155,7 +155,7 @@ Pro Max 暴露的 I2S0 引脚（GPIO2）：
 
 ```bash
 ./build.sh info
-# 确认 BoardConfig 为 SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
+# 确认 BoardConfig 为 BoardConfig-pro-max-nand-uvc.mk
 ```
 
 ### 3.1 修改 Pro Max 板级 DTS

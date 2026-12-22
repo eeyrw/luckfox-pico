@@ -8,14 +8,24 @@ load_profile_feature() {
 	base_overlay)
 		append_var RK_POST_OVERLAY "overlay-luckfox-buildroot-init overlay-luckfox-buildroot-shadow"
 		;;
+	bt)
+		append_var RK_KERNEL_DEFCONFIG_FRAGMENT "rv1106-bt.config"
+		;;
 	config_overlay)
 		append_var RK_POST_OVERLAY "overlay-luckfox-config"
+		;;
+	gt911)
+		append_var RK_KERNEL_DEFCONFIG_FRAGMENT "rv1106-gt911-module.config"
+		;;
+	w_defconfig)
+		export RK_BUILDROOT_DEFCONFIG=luckfox_pico_w_defconfig
 		;;
 	nocsi)
 		export RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-nocsi-oem-pre.sh
 		;;
 	ppp_sim7600g)
 		append_var RK_POST_OVERLAY "overlay-luckfox-ppp overlay-luckfox-buildroot-sim7600g"
+		append_var RK_KERNEL_DEFCONFIG_FRAGMENT "luckfox_rv1106-wwan-ndis-ppp.config"
 		;;
 	rgb)
 		append_var RK_POST_OVERLAY "overlay-luckfox-buildroot-rgb"

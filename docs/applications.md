@@ -28,7 +28,7 @@ project/app/
 应用编译依赖板级 media 输出，首次使用前先完成一次媒体构建：
 
 ```bash
-./build.sh --board BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk media
+./build.sh --board BoardConfig-pro-max-nand-uvc.mk media
 ```
 
 单个应用通过 `project/scripts/debug/app.sh` 编译、部署到板端 `/oem/usr` 并手动运行：

@@ -41,7 +41,7 @@ project/
 ./build.sh lunch
 ./build.sh info
 ./build.sh all
-./build.sh --board BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk kernel
+./build.sh --board BoardConfig-pro-max-nand-uvc.mk kernel
 ```
 
 `--board` 只影响本次调用，不修改 `.BoardConfig.mk`。

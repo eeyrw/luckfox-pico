@@ -184,13 +184,13 @@ rsync -aH --no-times --checksum --delete --numeric-ids --itemize-changes \
   --exclude=/etc/mtab --exclude='/var/run' --exclude='/var/log' --exclude='/var/lock' \
   --exclude='/var/tmp' --exclude='/var/lib/misc' --exclude='/var/lib/seedrng' \
   --exclude='/var/db/dhcpcd' --exclude='/var/empty' --exclude='/etc/random-seed' \
-  -e ssh output/boards/SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC/stage/rootfs/ \
+  -e ssh output/boards/pro-max-nand-uvc/stage/rootfs/ \
   root@172.32.0.93:/
 
 # OEM
 rsync -aH --no-times --checksum --delete --numeric-ids --itemize-changes \
   --exclude='/.*' -e ssh \
-  output/boards/SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC/stage/oem/ \
+  output/boards/pro-max-nand-uvc/stage/oem/ \
   root@172.32.0.93:/oem/
 ```
 

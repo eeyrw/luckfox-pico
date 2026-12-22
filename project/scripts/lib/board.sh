@@ -3,111 +3,20 @@
 
 
 function choose_target_board() {
-	local LF_HARDWARE=(
-		"RV1103_Luckfox_Pico"
-		"RV1103_Luckfox_Pico_Mini"
-		"RV1103_Luckfox_Pico_Plus"
-		"RV1103_Luckfox_Pico_WebBee"
-		"RV1106_Luckfox_Pico_Pro_Max"
-		"RV1106_Luckfox_Pico_Ultra"
-		"RV1106_Luckfox_Pico_Pi"
-		"RV1106_Luckfox_Pico_86Panel"
-		"RV1106_Luckfox_Pico_Zero"
-	)
-	local space8="        "
-	local HW_INDEX BM_INDEX SYS_INDEX menu_index=0 item
-
+	local item i choice
 	echo "You're building on Linux"
-	echo -e "${C_GREEN} "${space8}Lunch menu...pick the Luckfox Pico hardware version:"${C_NORMAL}"
-	echo -e "${C_GREEN} "${space8}选择 Luckfox Pico 硬件版本:"${C_NORMAL}"
-	for item in "${LF_HARDWARE[@]}"; do
-		echo "${space8}${space8}[${menu_index}] ${item}"
-		menu_index=$((menu_index + 1))
+	echo -e "${C_GREEN}Lunch menu...pick a target BoardConfig:${C_NORMAL}"
+	for i in "${!RK_TARGET_BOARD_ARRAY[@]}"; do
+		item=${RK_TARGET_BOARD_ARRAY[$i]}
+		echo -e "  ${C_GREEN}[${i}]${C_NORMAL} ${item#BoardConfig-}"
 	done
-	echo "${space8}${space8}[${menu_index}] custom"
-
-	read -r -p "Which would you like? [0~${menu_index}][default:0]: " HW_INDEX
-	HW_INDEX=${HW_INDEX:-0}
-	if ! [[ "$HW_INDEX" =~ ^[0-9]+$ ]]; then
-		msg_error "Error: HW_INDEX is not a number."
+	read -r -p "Which would you like? [0~$((RK_TARGET_BOARD_ARRAY_LEN - 1))][default:0]: " choice
+	choice=${choice:-0}
+	if ! [[ "$choice" =~ ^[0-9]+$ ]] || ((choice >= RK_TARGET_BOARD_ARRAY_LEN)); then
+		msg_error "Input index is error"
 		exit 1
 	fi
-	if ((HW_INDEX > menu_index)); then
-		msg_error "Error: HW_INDEX is not in the range 0-${menu_index}."
-		exit 1
-	fi
-
-	# custom board selection
-	if ((HW_INDEX == menu_index)); then
-		local i f0 boot_medium sys_ver hardware_version product_name
-		for i in "${!RK_TARGET_BOARD_ARRAY[@]}"; do
-			item=${RK_TARGET_BOARD_ARRAY[$i]}
-			echo "----------------------------------------------------------------"
-			echo -e "${C_GREEN}${i}. ${item}${C_NORMAL}"
-			f0=${item#BoardConfig*-}
-			boot_medium=${f0%%-*}
-			f0=${f0#*-}
-			sys_ver=${f0%%-*}
-			f0=${f0#*-}
-			hardware_version=${f0%%-*}
-			f0=${f0#*-}
-			product_name=${f0%%.mk}
-			echo "${space8}${space8}             boot medium(启动介质): ${boot_medium}"
-			echo "${space8}${space8}          system version(系统版本): ${sys_ver}"
-			echo "${space8}${space8}        hardware version(硬件版本): ${hardware_version}"
-			echo "${space8}${space8}             application(应用场景): ${product_name}"
-			echo "----------------------------------------------------------------"
-			echo ""
-		done
-
-		local INDEX
-		read -r -p "Which would you like? [default:0]: " INDEX
-		INDEX=${INDEX:-0}
-		if ! [[ "$INDEX" =~ ^[0-9]+$ ]] || ((INDEX >= RK_TARGET_BOARD_ARRAY_LEN)); then
-			msg_error "Input index is error"
-			exit 1
-		fi
-		RK_BUILD_TARGET_BOARD="${RK_TARGET_BOARD_ARRAY[$INDEX]}"
-		return
-	fi
-
-	# boot medium selection
-	local -a BOOT_MEDIA
-	case "$HW_INDEX" in
-	0) BOOT_MEDIA=("SD_CARD") ;;
-	1 | 2 | 3 | 4) BOOT_MEDIA=("SD_CARD" "SPI_NAND") ;;
-	5 | 6 | 7 | 8) BOOT_MEDIA=("EMMC") ;;
-	esac
-
-	echo -e "${C_GREEN} "${space8}Lunch menu...pick the boot medium:"${C_NORMAL}"
-	echo -e "${C_GREEN} "${space8}选择启动媒介:"${C_NORMAL}"
-	for i in "${!BOOT_MEDIA[@]}"; do
-		echo "${space8}${space8}[${i}] ${BOOT_MEDIA[$i]}"
-	done
-	local max_bm_index=$((${#BOOT_MEDIA[@]} - 1))
-	read -r -p "Which would you like? [0~${max_bm_index}][default:0]: " BM_INDEX
-	BM_INDEX=${BM_INDEX:-0}
-	if ! [[ "$BM_INDEX" =~ ^[0-9]+$ ]]; then
-		msg_error "Error: BM_INDEX is not a number."
-		exit 1
-	fi
-	if ((BM_INDEX > max_bm_index)); then
-		msg_error "Error: BM_INDEX is not in the range 0-${max_bm_index}."
-		exit 1
-	fi
-
-	# rootfs selection (only Buildroot is currently supported)
-	echo -e "${C_GREEN} "${space8}Lunch menu...pick the system version:"${C_NORMAL}"
-	echo -e "${C_GREEN} "${space8}选择系统版本:"${C_NORMAL}"
-	echo "${space8}${space8}[0] Buildroot "
-	read -r -p "Which would you like? [0][default:0]: " SYS_INDEX
-	SYS_INDEX=${SYS_INDEX:-0}
-	if [[ "$SYS_INDEX" != "0" ]]; then
-		msg_error "Error: SYS_INDEX is not in the range 0-0."
-		exit 1
-	fi
-
-	RK_BUILD_TARGET_BOARD="BoardConfig-${BOOT_MEDIA[$BM_INDEX]}-Buildroot-${LF_HARDWARE[$HW_INDEX]}-IPC.mk"
+	RK_BUILD_TARGET_BOARD="${RK_TARGET_BOARD_ARRAY[$choice]}"
 }
 
 

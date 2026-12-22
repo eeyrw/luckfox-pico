@@ -424,7 +424,7 @@ export RK_PRE_BUILD_USERDATA_SCRIPT=luckfox-userdata-pre.sh
 在 `project/targets/` 新建：
 
 ```text
-project/targets/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_My_Board-IPC.mk
+project/targets/BoardConfig-my-board-nand.mk
 ```
 
 参考模板：
@@ -446,15 +446,16 @@ load_board_config_model rv1106/my-board spi_nand buildroot sbc \
 
 - 文件名以 `BoardConfig-` 开头、`.mk` 结尾；
 - `board-id` = 去掉 `BoardConfig-` 前缀和 `.mk` 后缀（用于 `output/boards/<board-id>/`）；
-- 建议沿用 `存储-<rootfs>-<硬件>-IPC.mk` 形式，便于 `lunch` 和脚本识别；
+- 使用短名：`<硬件>-<存储>[-<方案/模式>]`，如 `my-board-nand`、`pro-max-nand-uvc`、`ultra-emmc-fastboot`；
+  存储用 `nand`/`sd`/`emmc`，方案后缀用于区分同一硬件的固件变体；
 - `lunch` 和 `--board <filename>` 直接读取 `project/targets/`，不再有旧
   `project/cfg/BoardConfig_IPC/BoardConfig-*.mk` 包装层。
 
 生成配置并检查：
 
 ```bash
-./build.sh --board BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_My_Board-IPC.mk config
-cat output/boards/SPI_NAND-Buildroot-RV1106_Luckfox_My_Board-IPC/config/manifest.txt
+./build.sh --board BoardConfig-my-board-nand.mk config
+cat output/boards/my-board-nand/config/manifest.txt
 ```
 
 确认 manifest 中的 board/model、kernel/U-Boot defconfig 与 fragment、rootfs overlay、
@@ -679,8 +680,8 @@ cd /home/yuan/luckfox-pico
 仓库当前保留两个 legacy Fastboot 目标作为历史组合：
 
 ```text
-SPI_NAND-Busybox-RV1106_Luckfox_Pico_Pro_Max-IPC_FASTBOOT
-EMMC-Busybox-RV1106_Luckfox_Pico_Ultra-IPC_FASTBOOT
+pro-max-nand-fastboot
+ultra-emmc-fastboot
 ```
 
 它们的 `RK_ENABLE_FASTBOOT=y` 指 Rockchip Thunder Boot（不是 Android USB fastboot）：

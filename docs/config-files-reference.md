@@ -14,8 +14,8 @@
 | 板级硬件 | `project/boards/<soc>/<board>/board.mk` | DTS 文件名、CMA、sensor IQ/CAC、Wi-Fi 芯片等硬件事实 |
 | 存储 profile | `project/profiles/storage.mk` | `emmc`/`sd_card`/`spi_nand` 的启动介质、U-Boot fragment、默认分区表 |
 | rootfs/profile | `project/profiles/system.mk` | `buildroot`/`busybox` rootfs 与 `sbc`/`fastboot` product |
-| feature | `project/profiles/features.mk` | wifi/wifibt/rgb/overlay/nocsi 等可复用能力 |
-| 成品组合 | `project/targets/BoardConfig-*.mk` | 唯一 BoardConfig 入口：调用 `load_board_config_model` + `load_solution` + 少量覆盖 |
+| feature | `project/profiles/features.mk` | wifi/wifibt/bt/gt911/w_defconfig/rgb/overlay/ppp/nocsi 等可复用能力 |
+| 成品组合 | `project/targets/BoardConfig-*.mk` | 唯一入口：只组合 board/storage/rootfs/features/solution，不内联特定配置 |
 | 应用方案 | `project/solutions/<name>/` | 全栈方案：kernel patch/config、DTS 增量、Buildroot fragment、rootfs overlay、模块加载脚本、应用引用 |
 | rootfs 文件 | `project/rootfs/overlays/overlay-*/` | 公共静态 rootfs overlay（`RK_POST_OVERLAY`） |
 | 打包钩子 | `project/rootfs/scripts/*.sh` | OEM/userdata pre、board post 钩子 |
@@ -54,27 +54,27 @@ load_solution uvc
 
 | Target（去前后缀） | Board | Storage | Rootfs | Product | Features |
 | --- | --- | --- | --- | --- | --- |
-| EMMC-Buildroot-RV1106_86Panel | rv1106/luckfox-pico-86panel | emmc | buildroot | sbc | base_overlay rgb 86panel wifi |
-| EMMC-Buildroot-RV1106_Pi | rv1106/luckfox-pico-pi | emmc | buildroot | sbc | config_overlay base_overlay ppp_sim7600g wifi |
-| EMMC-Buildroot-RV1106_Ultra | rv1106/luckfox-pico-ultra | emmc | buildroot | sbc | config_overlay base_overlay rgb wifi |
-| EMMC-Buildroot-RV1106_Zero | rv1106/luckfox-pico-zero | emmc | buildroot | sbc | config_overlay base_overlay wifi |
-| EMMC-Busybox-RV1106_Ultra_FASTBOOT | rv1106/luckfox-pico-ultra | emmc | busybox | fastboot | legacy fastboot 覆盖 |
-| SD_CARD-Buildroot-RV1103_Pico | rv1103/luckfox-pico | sd_card | buildroot | sbc | config_overlay base_overlay |
-| SD_CARD-Buildroot-RV1103_Mini | rv1103/luckfox-pico-mini | sd_card | buildroot | sbc | config_overlay base_overlay |
-| SD_CARD-Buildroot-RV1103_Plus | rv1103/luckfox-pico-plus | sd_card | buildroot | sbc | config_overlay base_overlay |
-| SD_CARD-Buildroot-RV1103_WebBee | rv1103/luckfox-pico-webbee | sd_card | buildroot | sbc | base_overlay webbee nocsi |
-| SD_CARD-Buildroot-RV1106_ProMax | rv1106/luckfox-pico-pro-max | sd_card | buildroot | sbc | config_overlay base_overlay |
-| SPI_NAND-Buildroot-RV1103_Mini | rv1103/luckfox-pico-mini | spi_nand | buildroot | sbc | config_overlay base_overlay webbee wifibt wifi |
-| SPI_NAND-Buildroot-RV1103_Plus | rv1103/luckfox-pico-plus | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi |
-| SPI_NAND-Buildroot-RV1103_WebBee | rv1103/luckfox-pico-webbee | spi_nand | buildroot | sbc | base_overlay webbee wifibt wifi nocsi |
-| SPI_NAND-Buildroot-RV1106_ProMax | rv1106/luckfox-pico-pro-max | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: uvc） |
-| SPI_NAND-Buildroot-RV1106_ProMax_AudioRT-IPC | rv1106/luckfox-pico-pro-max | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: audio_rt） |
-| SPI_NAND-Busybox-RV1106_ProMax_FASTBOOT | rv1106/luckfox-pico-pro-max | spi_nand | busybox | fastboot | legacy fastboot 覆盖 |
+| `86panel-emmc` | rv1106/luckfox-pico-86panel | emmc | buildroot | sbc | base_overlay rgb 86panel bt gt911 wifi w_defconfig |
+| `pi-emmc` | rv1106/luckfox-pico-pi | emmc | buildroot | sbc | config_overlay base_overlay bt ppp_sim7600g wifi w_defconfig |
+| `ultra-emmc` | rv1106/luckfox-pico-ultra | emmc | buildroot | sbc | config_overlay base_overlay rgb wifi bt w_defconfig |
+| `zero-emmc` | rv1106/luckfox-pico-zero | emmc | buildroot | sbc | config_overlay base_overlay wifi bt w_defconfig |
+| `ultra-emmc-fastboot` | rv1106/luckfox-pico-ultra | emmc | busybox | fastboot | fastboot profile |
+| `pico-sd` | rv1103/luckfox-pico | sd_card | buildroot | sbc | config_overlay base_overlay |
+| `mini-sd` | rv1103/luckfox-pico-mini | sd_card_256k | buildroot | sbc | config_overlay base_overlay |
+| `plus-sd` | rv1103/luckfox-pico-plus | sd_card_256k | buildroot | sbc | config_overlay base_overlay |
+| `webbee-sd` | rv1103/luckfox-pico-webbee | sd_card_256k | buildroot | sbc | base_overlay webbee nocsi |
+| `pro-max-sd` | rv1106/luckfox-pico-pro-max | sd_card_256k | buildroot | sbc | config_overlay base_overlay |
+| `mini-nand` | rv1103/luckfox-pico-mini | spi_nand | buildroot | sbc | config_overlay base_overlay webbee wifibt wifi |
+| `plus-nand` | rv1103/luckfox-pico-plus | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi |
+| `webbee-nand` | rv1103/luckfox-pico-webbee | spi_nand | buildroot | sbc | base_overlay webbee wifibt wifi nocsi |
+| `pro-max-nand-uvc` | rv1106/luckfox-pico-pro-max | spi_nand_pro_max | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: uvc） |
+| `pro-max-nand-audio-rt` | rv1106/luckfox-pico-pro-max | spi_nand_pro_max | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: audio_rt） |
+| `pro-max-nand-fastboot` | rv1106/luckfox-pico-pro-max | spi_nand | busybox | fastboot | fastboot profile |
 
 去前缀后缀后的完整名称即 `output/boards/<board-id>/` 的 `<board-id>`。当前默认目标：
 
 ```text
-BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
+BoardConfig-pro-max-nand-uvc.mk
 ```
 
 ## 3. 可复用 feature
@@ -87,22 +87,27 @@ BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
 | `base_overlay` | 追加 `overlay-luckfox-buildroot-init overlay-luckfox-buildroot-shadow` |
 | `wifi` | `RK_ENABLE_WIFI=y` |
 | `wifibt` | 追加 `overlay-luckfox-wifibt-firmware` |
+| `bt` | 追加 `rv1106-bt.config` kernel fragment |
+| `gt911` | 追加 `rv1106-gt911-module.config` kernel fragment |
+| `w_defconfig` | 选择 `RK_BUILDROOT_DEFCONFIG=luckfox_pico_w_defconfig` |
 | `rgb` | 追加 RGB overlay 与 U-Boot fragment `rv1106-luckfox-rgb-reset.config` |
 | `webbee` | 追加 `overlay-luckfox-buildroot-webbee` |
 | `86panel` | 追加 `overlay-luckfox-buildroot-86panel` |
-| `ppp_sim7600g` | 追加 PPP / sim7600g overlay |
+| `ppp_sim7600g` | 追加 PPP / sim7600g overlay 与 `luckfox_rv1106-wwan-ndis-ppp.config` |
 | `nocsi` | 设置 `RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-nocsi-oem-pre.sh` |
 
 product/profile 要点：
 
 - `buildroot`：`LF_TARGET_ROOTFS=buildroot`，默认 `luckfox_pico_defconfig`；
 - `busybox`：legacy，仅两个 FASTBOOT target 和 recovery tiny rootfs 使用；
-- `sbc`：`RK_BUILD_APP_TO_OEM_PARTITION=y`，OEM 为独立分区；
-- `fastboot`：`RK_ENABLE_FASTBOOT=y`、`RK_ENABLE_RNDIS=y`、`RK_META_SIZE=393216`、
-  `RK_UBOOT_RKBIN_MCU_CFG=rv1106_evb-SC3338-ADC`、fastboot kernel/recovery
-  fragment 与 `overlay-luckfox-fastboot`、`luckfox-rv1106-tb-pre-oem.sh`；
+- `sbc`：非 SD 卡方案 `RK_BUILD_APP_TO_OEM_PARTITION=y`，SD 卡自动禁用 OEM 分区；
+- `fastboot`：完整封装 fastboot 共用的 DTS 变体、sensor IQ、kernel fragment、meta、
+  U-Boot defconfig、post-build 脚本和按 `emmc`/`spi_nand` 选择的分区表；
 - 分区使用 `set_partition_table` 单表定义，具体语法和示例见
-  [porting-new-board.md#35-选择或新增存储分区配置](porting-new-board.md#35-选择或新增存储分区配置)。
+  [porting-new-board.md#35-选择或新增存储分区配置](porting-new-board.md#35-选择或新增存储分区配置)；
+- `profiles/storage.mk` 中 `sd_card_256k` 对应 Mini/Plus/WebBee/ProMax 的 256K U-Boot
+  SD 卡布局，`spi_nand_pro_max` 对应 Pro Max IPC 的 30M oem / 10M userdata / 210M
+  rootfs 布局；BoardConfig 只选择 profile 名，不在 target 中写分区表。
 
 ## 4. DTS 与 fragment
 

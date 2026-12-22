@@ -9,9 +9,9 @@
 ```text
 project/
 ├── targets/
-│   ├── BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
+│   ├── BoardConfig-pro-max-nand-uvc.mk
 │   │   # 默认 UVC 方案（非 RT），load_solution uvc
-│   └── BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-AudioRT-IPC.mk
+│   └── BoardConfig-pro-max-nand-audio-rt.mk
 │       # RT 音频方案，load_solution audio_rt
 ├── boards/rv1106/...                 # 硬件事实、基础 DTS、板级 fragment
 ├── patches/linux/5.10.160/           # 所有方案共用的 kernel patch（DWC3 0004/0005）
@@ -58,7 +58,7 @@ solution_set_module_loader "modules/insmod_ko.sh"
 solution_add_app "app/uvc_app_tiny"
 ```
 
-- 默认 `...Pro_Max-IPC.mk` 调用 `load_solution uvc`，生成非 RT 内核上的 UVC +
+- 默认 `BoardConfig-pro-max-nand-uvc.mk` 调用 `load_solution uvc`，生成非 RT 内核上的 UVC +
   CDC-NCM + ADB 方案；
 - USB 枚举策略、configfs 脚本、相机/ISP 模块加载和 UVC 专属 patch 都归该方案；
 - 公共 patch `patches/linux/5.10.160/0004/0005` 仍对所有方案生效。
@@ -74,14 +74,15 @@ solution_add_app "app/fluidsynth_rt"
 ```
 
 - 使用独立目标
-  `BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-AudioRT-IPC.mk`；
+  `BoardConfig-pro-max-nand-audio-rt.mk`；
 - 与 UVC 方案共享公共 DWC3 patch，但保留自己的 RT patch、config、模块加载和输出
-  目录 `output/boards/SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-AudioRT-IPC/`。
+  目录 `output/boards/pro-max-nand-audio-rt/`。
 
 ## 3. 构建组合流程
 
 1. **BoardConfig**：`load_board_config_model` 加载 SoC/board/storage/rootfs/features，
-   然后 `load_solution <name>` 追加方案输入；target 末尾保留少量显式覆盖。
+   然后 `load_solution <name>` 追加方案输入。普通 target 全部使用 profile/feature/
+   solution 组合，不再在 BoardConfig 中内联分区表、fragment 或 overlay 列表。
 2. **Kernel patch**：`sync-patched-source.sh` 先应用公共
    `project/patches/linux/5.10.160/`，再按 `load_solution` 顺序应用各方案的
    `kernel/patches/`；实际顺序与 SHA-256 写入 `kernel_patches.list`。

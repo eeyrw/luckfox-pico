@@ -141,7 +141,7 @@ CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
 在 Pro Max AudioRT target 中通过 solution 启用：
 
 ```bash
-load_board_config_model rv1106/luckfox-pico-pro-max spi_nand buildroot sbc \
+load_board_config_model rv1106/luckfox-pico-pro-max spi_nand_pro_max buildroot sbc \
     config_overlay base_overlay wifibt wifi
 load_solution audio_rt
 ```
@@ -149,7 +149,7 @@ load_solution audio_rt
 对应 BoardConfig：
 
 ```text
-project/targets/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-AudioRT-IPC.mk
+project/targets/BoardConfig-pro-max-nand-audio-rt.mk
 ```
 
 生效后的关键配置：
@@ -320,8 +320,8 @@ UVC gadget 因此保持 deactivated 状态。本次已把板子恢复为可用�
 
 ## 6. Solution 化后的复现与后续验证
 
-当前默认 `...Pro_Max-IPC.mk` 已改为 `load_solution uvc`（非 RT），RT 方案使用独立
-`...Pro_Max-AudioRT-IPC.mk`（`load_solution audio_rt`）。RT solution 构建时会先应用
+当前默认 `BoardConfig-pro-max-nand-uvc.mk` 已改为 `load_solution uvc`（非 RT），RT 方案使用独立
+`BoardConfig-pro-max-nand-audio-rt.mk`（`load_solution audio_rt`）。RT solution 构建时会先应用
 公共 DWC3 patch，再应用 RT patch `0002`/`0003` 和 RT fragment；已用该目标编译出
 `5.10.160-rt89 PREEMPT_RT` 内核并确认配置生效。
 
@@ -333,9 +333,9 @@ UVC gadget 因此保持 deactivated 状态。本次已把板子恢复为可用�
 
 ```bash
 # 重新编译 RT 方案内核 + in-tree/out-of-tree 模块
-./build.sh --board BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-AudioRT-IPC.mk driver
+./build.sh --board BoardConfig-pro-max-nand-audio-rt.mk driver
 # 重新生成 stage/oem 等打包产物（不烧写）
-./build.sh --board BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-AudioRT-IPC.mk firmware
+./build.sh --board BoardConfig-pro-max-nand-audio-rt.mk firmware
 # 只把新的 /oem 文件级同步到板端（或者只烧 oem 分区）
 ./project/scripts/debug/update-rootfs.sh --oem-only --reboot
 ```

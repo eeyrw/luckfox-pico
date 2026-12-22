@@ -14,12 +14,12 @@
 ```
 
 结果保存在根目录 `.BoardConfig.mk` 符号链接，指向
-`project/targets/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk`。
+`project/targets/BoardConfig-pro-max-nand-uvc.mk`。
 
 不修改 `.BoardConfig.mk` 时可临时指定任意 target：
 
 ```bash
-./build.sh --board BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk <命令>
+./build.sh --board BoardConfig-pro-max-nand-uvc.mk <命令>
 ./build.sh info          # 查看当前配置
 ```
 
