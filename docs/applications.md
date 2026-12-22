@@ -8,12 +8,12 @@ project/app/
 ├── Makefile.param        # 应用包公共工具链/媒体库路径配置
 ├── uvc_app_tiny/         # 当前使用的 UVC 摄像头应用（独立构建/部署）
 ├── fluidsynth_rt/        # RV1106 实时 FluidSynth 合成器（独立构建/部署）
+├── rk_smart_door/        # 从 archive 移出的 Smart Door demo（调研/移植中）
 └── archive/              # 不再用于当前 SBC 板级流程的旧应用，仅作参考
     ├── component/
     ├── fastboot_client/
     ├── ipcweb/
     ├── rkipc/
-    ├── rk_smart_door/
     └── wifi_app/
 ```
 
@@ -77,8 +77,20 @@ make -C project/app/uvc_app_tiny RK_APP_TYPE=UVC_TINY \
 - 详情与 1812 重负载、RT 对照数据见
   [fluidsynth-rt.md](fluidsynth-rt.md)。
 
+### `rk_smart_door/`（调研/移植中）
+
+- 从 `project/app/archive/rk_smart_door/` 移出的 Rockchip Smart Door demo；
+- 当前平台适用变体为 `RK_APP_TYPE=SMART_DOOR_RV1106_NORMAL`，可交叉编译；
+- 无显示屏/触摸代码，UVC 预览（或 RTSP）是当前平台的显示方向；
+- 硬编码 sensor `sc3338`、遗留 debug 拉流、旧 UVC 栈及板端模块版本不匹配等
+  待修改/验证项见 [rk-smart-door.md](rk-smart-door.md)。
+
 ## 3. 已归档应用
 
-`rkipc/`、`ipcweb/`、`rk_smart_door/`、`wifi_app/`、`fastboot_client/` 及
-`component/` 位于 `project/app/archive/`，不再随板级配置构建，也不再被
-`BoardConfig` 的 `RK_APP_TYPE`/模型变量特化。
+`rkipc/`、`ipcweb/`、`wifi_app/`、`fastboot_client/` 及 `component/` 位于
+`project/app/archive/`，不再随板级配置构建，也不再被 `BoardConfig` 的
+`RK_APP_TYPE`/模型变量特化。
+
+`rk_smart_door/` 已从 archive 移出，当前处于调研阶段（详见
+[rk-smart-door.md](rk-smart-door.md)），并不随默认固件构建，也尚未接入
+`app.sh` 快捷入口。
