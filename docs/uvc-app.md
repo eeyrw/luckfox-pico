@@ -1,7 +1,8 @@
 # `uvc_app_tiny` 运行与验证指南
 
 当前硬件为 RV1106 + SC3336 摄像头（ISP 走 RKAIQ/VI/VPSS/VENC），板子按普通 Linux SBC
-使用：基础系统不自启应用，`uvc_app_tiny` 只暴露 MJPEG/H264/H265（480p/720p/1080p@30）。
+使用：基础系统不自启应用，`uvc_app_tiny` 暴露 MJPEG/H264/H265（480p/720p/1080p@30），
+并在 UVC 输出上叠加 RockIVA 人脸检测框。
 
 - 编译、部署、启停命令见 [applications.md](applications.md#1-构建与部署)；
 - 摄像头数据流、ISP/HDR、SC3336、增益/曝光和 MPP 能力见
@@ -11,19 +12,28 @@
 ## 1. 连接与 USB gadget 行为
 
 - `eth0`：板端 `192.168.10.93/24`，PC 直连侧可用 `192.168.10.10/24`；
-- USB CDC-NCM：板端 `172.32.0.93`，运行 UVC 时与 USB 摄像头共存；
+- USB CDC-NCM：板端 `172.32.0.93`，运行 UVC 时与 USB 摄像头、ADB 共存；
 - root 密码 `luckfox`。
 
-`RkLunch.sh` 写入 `/tmp/.usb_config`（`usb_uvc_en` + `usb_ncm_en`）后重启
-`S50usbdevice`，不移动 `S50usbdevice` 本体：
+启动链按三层维护，板级脚本在
+`project/rootfs/overlays/overlay-luckfox-buildroot-uvc-ncm/`：
 
-- 复合设备同时包含 UVC + CDC-NCM，`usb0` 保持 `172.32.0.93`；
-- 运行期间临时停用 `S99usb0config` 避免重复重启 gadget；
-- 停止脚本清除 `/tmp/.usb_config`，恢复默认 CDC-NCM + ADB；
-- UVC 只创建单个 function `uvc.gs6`（RV1106 UDC 端点有限）；
-- 不暴露 YUYV，只暴露 MJPEG/H264/H265，`streaming_maxpacket=3072`；
-- H264/H265 走硬件 VENC（frame-based f1/f2），`uvc_mpi_cfg.conf` 设置 `fps: 30:30`。
+1. `/etc/init.d/S22luckfox-kmod` + `/usr/sbin/luckfox-kmod-load.sh`：按当前
+   `uname -r` 校验并加载 `/oem/usr/ko` 内核模块；
+2. `/etc/init.d/S50usbdevice` + `/usr/sbin/luckfox-usb-gadget.sh`：用 configfs 创建
+   `ncm-adb`（默认）或 `uvc-ncm-adb`（应用运行时），保留 ADB，不创建
+   MTP/UMS/UAC/RNDIS/HID；`/usr/bin/usbdevice` 是 no-op stub，`S99usb0config` 只配置
+   `usb0` 地址；
+3. `rk_mpi_uvc` 由 `app.sh`（或手工命令）直接启动，不再经过 `RkLunch.sh` /
+   `RkLunch-stop.sh` / `usb_config.sh`。
 
+`app.sh uvc_tiny run` 启动前切换到 `uvc-ncm-adb`，停止时杀掉应用并切回 `ncm-adb`。
+切换 gadget 时脚本会等待 `adbd` 退出、轮询 FunctionFS endpoint 就绪并检查写 `UDC`
+返回值。注意：RV1106 5.10 vendor DWC3 在频繁热切换/异常停止 UVC 时存在已知
+`pullup` 超时和 `ffs_func_unbind` 风险；应用应通过 `app.sh stop` 优雅停止并等待进程退出，
+不要 UVC 流式输出期间直接 `kill -9`。
+
+旧 `RkLunch.sh` 的 USB 配置、启动/停止脚本已删除。
 ## 2. 主机侧验证
 
 ```bash
@@ -60,12 +70,13 @@ f2、VENC 显式 `fps: 30:30`。主机侧优先选择 MJPEG（兼容性最好）
 - **主机找不到 UVC**：`dmesg | grep -E 'uvc|configfs'` 查是否有
   `Unable to allocate streaming EP`；确认只创建一个 `uvc.gs6`，`usb0` 上 UVC + CDC-NCM
   已绑定且 UDC 有值。
-- **找不到 `librkaiq.so`**：`RkLunch.sh` 已导出 `HOME=/oem`、
-  `LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib` 和 `/oem/usr/bin` PATH。
-- **USB 网络丢失**：板端执行
-  `rm -f /tmp/.usb_config; /etc/init.d/S50usbdevice restart` 恢复默认 CDC-NCM+ADB。
-- **无图像/出图异常**：确认 `/oem/usr/share/iqfiles/` 存在 SC3336 IQ 文件，
-  `RkLunch.sh` 会执行 `/oem/usr/ko/insmod_ko.sh` 加载驱动和 IQ。
+- **找不到 `librkaiq.so`**：`app.sh` 启动时导出 `HOME=/oem`、
+  `LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib` 和 `/oem/usr/bin` PATH；
+  手工启动时保持同样环境。
+- **USB 网络/ADB 丢失**：板端执行 `/usr/sbin/luckfox-usb-gadget.sh ncm-adb`
+  恢复默认 CDC-NCM+ADB；若 DWC3 已因异常停止锁死，需要物理复位。
+- **无图像/出图异常**：确认 `/oem/usr/share/iqfiles/` 存在 SC3336 IQ 文件，且
+  `/usr/sbin/luckfox-kmod-load.sh` 已成功加载驱动。
 
 ## 4. 延迟与启动时延
 
@@ -105,6 +116,20 @@ ffplay -fflags nobuffer -flags low_delay -probesize 32 -analyzeduration 0 \
 VLC 3.0.23 默认可打开 H264，但不建议强行 `--live-caching=0 --clock-jitter=0
 --clock-synchro=0`（容易出现 late video / buffer deadlock），优先用 ffplay/mpv 或保留默认
 缓存。
+
+
+## 4.1 人脸检测与 OSD 叠加
+
+- 模型：RockIVA RV1106 PFP `object_detection_pfp.data`，部署在
+  `/oem/usr/share/rockiva/`；初始化后从 VI NN channel 2（640x360 NV12）抓帧推理，
+  约 10 fps，结果写成线程安全快照。
+- OSD：VENC channel 0 上使用 `RK_FMT_RGBA8888` overlay，按 `640x368` 分块为
+  2x2 共 4 个 RGN region 覆盖 1280x720 屏幕；当前 vendor RGN 对单个 1280x720 大画布
+  不生效，分块后正常显示。每个检测框按 tile 裁剪后绘制白框，约 25 fps 刷新。
+- 调试：`UVC_FACE_TEST_BOX=1` 在无人脸时画一个固定测试框，便于验证链路。
+- 相机较暗/无真实人脸时只验证推理与测试框；真实人脸框需把镜头对准人脸。
+- 相关配置在 `uvc_mpi_cfg.conf`：`nn_enable=on`、VI NN channel 2、`osd_cfg.enable=on`、
+  VENC `channel_id=0`。
 
 ## 5. 图像发暗 / 噪点大 / 颜色异常
 

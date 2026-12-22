@@ -52,16 +52,21 @@ make -C project/app/uvc_app_tiny RK_APP_TYPE=UVC_TINY \
 ```
 
 构建产物在 `output/out/apps/<app>/`（`app.sh` 通过 rsync 同步到板端
-`/oem/usr/{bin,lib,share,etc}`）；启动脚本为 `/oem/usr/bin/RkLunch.sh`，日志在板端
-`/tmp/app.log`。运行/停止方式、UVC 格式与验证见 [uvc-app.md](uvc-app.md)。
+`/oem/usr/{bin,lib,share,etc}`）；`uvc_tiny` 由 `app.sh` 直接启动 `rk_mpi_uvc`（不再使用
+`RkLunch.sh`），日志在板端 `/tmp/app.log`。运行/停止方式、USB gadget 三层脚本、UVC
+格式与人脸 OSD 验证见 [uvc-app.md](uvc-app.md)。
 
 ## 2. 当前应用包
 
 ### `uvc_app_tiny/`
 
 - `RK_APP_TYPE=UVC_TINY`，RV1106 下构建 `rk_mpi_uvc`；
-- 输入 `uvc_mpi_cfg.conf`、`rkuvc.ini`，通过 UVC + CDC-NCM 复合设备输出；
-- 暴露 MJPEG/H264/H265 480p/720p/1080p@30fps，不暴露 YUYV。
+- 输入 `uvc_mpi_cfg.conf`、`rkuvc.ini`，应用运行时通过 UVC + CDC-NCM + ADB 复合设备输出；
+- 暴露 MJPEG/H264/H265 480p/720p/1080p@30fps，不暴露 YUYV；
+- 集成 RockIVA RV1106 PFP 人脸检测与分块 RGN OSD 人脸框叠加，模型安装到
+  `/oem/usr/share/rockiva/object_detection_pfp.data`；
+- 启动链中的内核模块加载和 USB gadget 由板级 overlay 脚本负责，应用不再携带
+  `RkLunch.sh`/`usb_config.sh`。
 
 ### `fluidsynth_rt/`
 

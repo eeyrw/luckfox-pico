@@ -1,0 +1,16 @@
+#!/bin/sh
+# usb0 is configured by /usr/sbin/luckfox-usb-gadget.sh whenever the gadget
+# is bound. The old Android uevent watcher is intentionally not used.
+case "$1" in
+start)
+	if [ -d /sys/class/net/usb0 ]; then
+		ifconfig usb0 172.32.0.93 netmask 255.255.255.0 up 2>/dev/null || \
+			ifconfig usb0 172.32.0.93 up 2>/dev/null || true
+	fi
+	;;
+stop)
+	;;
+*)
+	exit 1
+	;;
+esac

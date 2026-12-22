@@ -2,7 +2,7 @@
 # Build/deploy/run one user-space app on the board without rebuilding firmware.
 #
 # This is intentionally a small SBC-style helper:
-#   compile one app -> rsync it to /oem/usr -> run its RkLunch.sh manually.
+#   compile one app -> rsync it to /oem/usr -> start the binary manually.
 # No application is registered as a boot daemon.
 set -euo pipefail
 
@@ -20,8 +20,8 @@ Apps:
 Actions (default: build):
   build    Build only into output/out/apps/<app>
   deploy   rsync the built app into /oem/usr on the board
-  run      Start /oem/usr/bin/RkLunch.sh on the board (logs to /tmp/app.log)
-  stop     Run /oem/usr/bin/RkLunch-stop.sh on the board
+  run      Start the app directly on the board (uvc_tiny logs to /tmp/app.log)
+  stop     Stop the app on the board
   status   Show app processes and /tmp/app.log
   all      build + deploy + run
 
@@ -125,32 +125,89 @@ do_deploy() {
 
 do_run() {
 	setup_board_auth
+	if [ "$APP_PKG" = "uvc_app_tiny" ]; then
+		info "Starting rk_mpi_uvc directly on board ..."
+		board_ssh "set -e
+if [ ! -x /oem/usr/bin/rk_mpi_uvc ]; then
+	echo 'Missing /oem/usr/bin/rk_mpi_uvc; run deploy first' >&2
+	exit 1
+fi
+if pidof rk_mpi_uvc >/dev/null 2>&1; then
+	echo 'App already running; run stop first to avoid duplicate RKMPI resources' >&2
+	exit 1
+fi
+if [ -x /usr/sbin/luckfox-kmod-load.sh ]; then
+	/usr/sbin/luckfox-kmod-load.sh
+fi
+if [ -x /usr/sbin/luckfox-usb-gadget.sh ]; then
+	/usr/sbin/luckfox-usb-gadget.sh uvc-ncm-adb
+elif [ -x /etc/init.d/S50usbdevice ]; then
+	printf 'usb_uvc_en\nusb_ncm_en\n' > /tmp/.usb_config
+	/etc/init.d/S50usbdevice restart
+fi
+cp -f /oem/usr/share/rkuvc.ini /tmp/rkuvc.ini
+sync
+nohup env HOME=/oem \\
+	LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib \\
+	PATH=/oem/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin \\
+	rk_mpi_uvc_log_level=2 \\
+	/oem/usr/bin/rk_mpi_uvc -c /tmp/rkuvc.ini -a /oem/usr/share/iqfiles \\
+	>/tmp/app.log 2>&1 </dev/null &
+sleep 1
+ps | grep -E 'rk_mpi_uvc' | grep -v grep || true"
+		info "See logs with: $0 $APP_NAME status"
+		return
+	fi
 	info "Starting app on board (manual, no boot autostart) ..."
 	board_ssh "if [ ! -f /oem/usr/bin/RkLunch.sh ]; then
-		echo 'Missing /oem/usr/bin/RkLunch.sh; run deploy first' >&2
-		exit 1
-	fi
-	if pidof rk_mpi_uvc >/dev/null 2>&1; then
-		echo 'App already running; run stop first to avoid duplicate RKMPI resources' >&2
-		exit 1
-	fi
-	sync
-	nohup sh /oem/usr/bin/RkLunch.sh >/tmp/app.log 2>&1 </dev/null &
-	echo started
-	sleep 1
-	ps | grep -E 'rk_mpi_uvc|RkLunch' | grep -v grep || true"
+	echo 'Missing /oem/usr/bin/RkLunch.sh; run deploy first' >&2
+	exit 1
+fi
+if pidof rk_mpi_uvc >/dev/null 2>&1; then
+	echo 'App already running; run stop first to avoid duplicate RKMPI resources' >&2
+	exit 1
+fi
+sync
+nohup sh /oem/usr/bin/RkLunch.sh >/tmp/app.log 2>&1 </dev/null &
+echo started
+sleep 1
+ps | grep -E 'rk_mpi_uvc|RkLunch' | grep -v grep || true"
 	info "See logs with: $0 $APP_NAME status"
 }
 
 do_stop() {
 	setup_board_auth
+	if [ "$APP_PKG" = "uvc_app_tiny" ]; then
+		info "Stopping rk_mpi_uvc on board ..."
+		board_ssh "if pidof rk_mpi_uvc >/dev/null 2>&1; then
+	killall rk_mpi_uvc 2>/dev/null || true
+	i=0
+	while pidof rk_mpi_uvc >/dev/null 2>&1 && [ \$i -lt 10 ]; do
+		sleep 1
+		i=\$((i + 1))
+	done
+	if pidof rk_mpi_uvc >/dev/null 2>&1; then
+		echo 'rk_mpi_uvc still running, sending SIGKILL' >&2
+		killall -9 rk_mpi_uvc 2>/dev/null || true
+		sleep 1
+	fi
+fi
+if [ -x /usr/sbin/luckfox-usb-gadget.sh ]; then
+	/usr/sbin/luckfox-usb-gadget.sh ncm-adb >/dev/null 2>&1 || true
+elif [ -x /etc/init.d/S50usbdevice ]; then
+	rm -f /tmp/.usb_config
+	/etc/init.d/S50usbdevice restart
+fi
+echo stopped"
+		return
+	fi
 	info "Stopping app on board ..."
 	board_ssh "if [ -f /oem/usr/bin/RkLunch-stop.sh ]; then
-		sh /oem/usr/bin/RkLunch-stop.sh
-	else
-		killall rk_mpi_uvc 2>/dev/null || true
-		killall RkLunch.sh 2>/dev/null || true
-	fi"
+	sh /oem/usr/bin/RkLunch-stop.sh
+else
+	killall rk_mpi_uvc 2>/dev/null || true
+	killall RkLunch.sh 2>/dev/null || true
+fi"
 }
 
 do_status() {

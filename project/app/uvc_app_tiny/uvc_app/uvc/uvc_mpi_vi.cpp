@@ -133,7 +133,7 @@ static MPI_VI_CTX_S uvc_get_vi_ctx(UVC_MPI_CFG *uvcCfg,
     break;
   case MPI_VI_CHANNEL_TYPE_NN:
     viCtx.stChnAttr.enPixelFormat = uvcCfg->vi_cfg[chnType].format;
-    viCtx.stChnAttr.u32Depth = 0;
+    viCtx.stChnAttr.u32Depth = 1;
     break;
   default:
     LOG_ERROR("vi not support this chnType 0x%x\n", chnType);
@@ -245,15 +245,21 @@ RK_S32 uvc_vi_stop(UVC_MPI_CFG uvcCfg, MpiViChannelType chnType) {
     LOG_ERROR("RK_MPI_VI_DisableChn %x\n", s32Ret);
     goto __FAILED;
   }
+
+__FAILED:
+  return s32Ret;
+}
+
+RK_S32 uvc_vi_disable_dev(UVC_MPI_CFG uvcCfg) {
+  RK_S32 s32Ret = RK_FAILURE;
+  UVC_VI_CHN_CTX_S ctx;
+  ctx = uvc_get_vi_chn_ctx(uvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
+
   // 6.disable dev(will diabled all chn)
   s32Ret = RK_MPI_VI_DisableDev(ctx.devId);
   if (s32Ret != RK_SUCCESS) {
     LOG_ERROR("RK_MPI_VI_DisableDev %x\n", s32Ret);
-    goto __FAILED;
   }
 
-// isp&aiq deinit here
-
-__FAILED:
   return s32Ret;
 }

@@ -47,9 +47,9 @@ IQ）。
    产物 `bin/smart_door` 约 9 MB（ARM/uClibc，静态链接 rockit/MPP/RKAIQ/RGA 等，
    动态依赖只有 libc/libgcc），并安装 `rkuvc.ini`、`uvc_mpi_cfg.conf`、
    `usb_config.sh`。
-2. **UVC 显示方向可行**：当前板子 UVC+NCM 复合 gadget 方案已在 `uvc_app_tiny` 上
-   验证过（`S50usbdevice` + `/tmp/.usb_config` 的 `usb_uvc_en`/`usb_ncm_en`），
-   主机侧 `/dev/video0` 枚举为 `rk3xxx: UVC Camera`；smart door 的
+2. **UVC 显示方向可行**：当前板子 UVC+NCM（+ADB）复合 gadget 方案已在 `uvc_app_tiny`
+   上验证过（板级 `luckfox-usb-gadget.sh uvc-ncm-adb`），主机侧 `/dev/video0` 枚举为
+   `rk3xxx: UVC Camera`；smart door 的
    `rv1106_normal` 本身也带 UVC 预览路径，可用 UVC 作为“无屏显示”。
 3. **其余非显示屏功能可部分验证**：RTSP 推流、UVC 预览；音频 AI/AO、串口门锁、
    IR、Wiegand 等需要外接硬件/门锁外设，当前不能完整验证。
@@ -172,8 +172,9 @@ project/app/rk_smart_door/
     `uvc_mpi_cfg.conf`，但 `uvc_mpi_config.c` 优先读
     `/usr/share/uvc_mpi_cfg.conf`，原始备份路径写死 `/oem/usr/share/uvc_mpi_cfg.conf`；
     部署时要保证 `/usr/share` 下有文件（或补齐 `/oem/usr/share`）；
-  - 旧 `usb_config.sh` 会自己重建 `/sys/kernel/config/usb_gadget/rockchip`，
-    与当前板的 `/etc/init.d/S50usbdevice` 管理方式冲突，不建议直接使用。
+  - 旧 `usb_config.sh` 会自己重建 `/sys/kernel/config/usb_gadget/rockchip`，与当前板
+    板级 overlay 的 `S50usbdevice` + `/usr/sbin/luckfox-usb-gadget.sh` 管理方式冲突；
+    当前 `uvc_app_tiny` 已删除该脚本，不应再引入。
 
 ## 4. 当前平台硬件/运行条件
 
@@ -191,9 +192,10 @@ project/app/rk_smart_door/
 - 内核：`5.10.160-rt89 #8 PREEMPT_RT`，`CONFIG_SND_SEQUENCER=y`，
   `/dev/snd/seq` 存在；`CONFIG_USB_CONFIGFS_F_UVC=y`、`CONFIGFS_FS=y`、
   UVC gadget 驱动和当前 rootfs 的 `S50usbdevice` 可用；
-- USB 当前工作模式：默认 CDC-NCM（SSH 172.32.0.93）；写
-  `/tmp/.usb_config`（`usb_uvc_en` + `usb_ncm_en`）并重启 `S50usbdevice`
-  可切到 UVC+NCM 复合设备；设备切换会短暂断开 SSH/USB 网络；
+- USB 当前工作模式：默认 `ncm-adb`（CDC-NCM + ADB，板端 USB 地址 172.32.0.93），由板级
+  `/etc/init.d/S50usbdevice` + `/usr/sbin/luckfox-usb-gadget.sh` 管理；切到
+  `uvc-ncm-adb` 使用 `/usr/sbin/luckfox-usb-gadget.sh uvc-ncm-adb`，设备切换会短暂断开
+  USB 网络；
 - 模块：`/oem/usr/ko` 中 41 个 `.ko` 的 vermagic 为旧 `5.10.160`（非 RT），
   与当前 `5.10.160-rt89` 不匹配，`lsmod` 为空；
 - 已完成的本地构建验证：`rv1106_normal` 交叉编译通过（有 `rk_media_*`
@@ -231,9 +233,8 @@ project/app/rk_smart_door/
 3. **部署位置与启动脚本**：
    - 把 `smart_door` 放 rootfs（例如 `/usr/local/bin/smart_door` 或
      `/usr/bin/smart_door`）以避免占满 `/oem`；配置文件放到 `/usr/share/`；
-   - 启动前用现有 `S50usbdevice` 配置 UVC+NCM（类似
-     `uvc_app_tiny/RkLunch.sh` 的 `/tmp/.usb_config` 流程），不要直接跑旧
-     `usb_config.sh`；
+   - 启动前用板级 `/usr/sbin/luckfox-usb-gadget.sh uvc-ncm-adb` 配置 UVC+NCM(+ADB)，
+     不要直接跑旧 `usb_config.sh`；
    - 增加可复用的启动/停止脚本（或接入 `app.sh` 快捷入口，默认
      `RK_APP_TYPE=SMART_DOOR_RV1106_NORMAL`）。
 4. **先解决模块版本**：

@@ -1,0 +1,6 @@
+#!/bin/sh
+# The vendor usbdevice helper reacts to Android USB_STATE uevents by
+# restarting S50usbdevice, which would override our clean gadget profiles.
+# Gadget lifecycle and usb0 configuration are managed by
+# /usr/sbin/luckfox-usb-gadget.sh instead.
+exit 0

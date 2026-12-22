@@ -1,0 +1,5 @@
+#!/bin/sh
+# Clean gadget manager used for the Pro Max target. Kept under the historical
+# S50usbdevice path so the base init sequence starts USB NCM + ADB, but MTP /
+# UMS / UAC / RNDIS / HID and the Android uevent watcher are not used.
+exec /usr/sbin/luckfox-usb-gadget.sh "${1:-start}"

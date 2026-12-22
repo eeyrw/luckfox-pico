@@ -41,6 +41,7 @@ set(LIB_SOURCE
     uvc/camera_control.c
     uvc/camera_pu_control.c
     uvc/cJSON/cJSON.c
+    uvc/face_detect.c
     uvc/osd.c
     isp/isp.c
     param/dictionary.c
@@ -83,6 +84,8 @@ else()
         rt
         rkaiq
         rockit
+        rockiva
+        rknnmrt
     )
     message(STATUS "RK_ENABLE_FASTBOOT is disabled.")
 endif()
@@ -102,15 +105,13 @@ install(DIRECTORY ./uvc DESTINATION include
 install(TARGETS rk_mpi_uvc DESTINATION bin)
 install(FILES uvc_mpi_cfg.conf DESTINATION share)
 install(FILES rkuvc.ini DESTINATION share)
-install(FILES usb_config.sh DESTINATION bin
-        PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
-        GROUP_READ GROUP_WRITE GROUP_EXECUTE
-        WORLD_READ WORLD_WRITE WORLD_EXECUTE)
-install(FILES RkLunch.sh DESTINATION bin
-        PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
-        GROUP_READ GROUP_EXECUTE
-        WORLD_READ WORLD_EXECUTE)
-install(FILES RkLunch-stop.sh DESTINATION bin
-        PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
-        GROUP_READ GROUP_EXECUTE
-        WORLD_READ WORLD_EXECUTE)
+if(RK_APP_MEDIA_DIR)
+  set(ROCKIVA_MODEL "${RK_APP_MEDIA_DIR}/lib/object_detection_pfp.data")
+  if(EXISTS "${ROCKIVA_MODEL}")
+    install(FILES "${ROCKIVA_MODEL}" DESTINATION share/rockiva)
+  else()
+    message(FATAL_ERROR "RockIVA model not found: ${ROCKIVA_MODEL}")
+  endif()
+else()
+  message(FATAL_ERROR "RK_APP_MEDIA_DIR is not set")
+endif()

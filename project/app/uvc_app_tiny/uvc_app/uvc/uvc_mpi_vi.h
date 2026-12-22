@@ -44,6 +44,7 @@ typedef struct _uvcViChnCtx {
 RK_S32 uvc_vi_config(UVC_MPI_CFG *uvcCfg, MpiViChannelType chnType);
 RK_S32 uvc_vi_start(UVC_MPI_CFG uvcCfg, MpiViChannelType chnType);
 RK_S32 uvc_vi_stop(UVC_MPI_CFG uvcCfg, MpiViChannelType chnType);
+RK_S32 uvc_vi_disable_dev(UVC_MPI_CFG uvcCfg);
 UVC_VI_CHN_CTX_S uvc_get_vi_chn_ctx(UVC_MPI_CFG uvcCfg,
                                     MpiViChannelType chnType);
 

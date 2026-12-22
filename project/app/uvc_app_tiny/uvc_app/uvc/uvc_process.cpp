@@ -30,6 +30,7 @@
  * SOFTWARE.
  */
 #include "uvc_process.h"
+#include "face_detect.h"
 #include "osd.h"
 #include "uvc_mpi_config.h"
 #include "uvc_mpi_venc.h"
@@ -264,6 +265,8 @@ int UVCProcess::configVi() {
   UVCProcessCtx *ctx = getUVCProcessCtx(mCtx);
 #ifndef RK_ENABLE_FASTBOOT
   uvc_vi_config(&ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
+  if (ctx->mUvcCfg.common_cfg.nn_enable)
+    uvc_vi_config(&ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_NN);
 #endif
   ctx->viChnCtx = uvc_get_vi_chn_ctx(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
 
@@ -293,6 +296,8 @@ int UVCProcess::startVi() {
   UVCProcessCtx *ctx = getUVCProcessCtx(mCtx);
 #ifndef RK_ENABLE_FASTBOOT
   uvc_vi_start(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
+  if (ctx->mUvcCfg.common_cfg.nn_enable)
+    uvc_vi_start(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_NN);
 #endif
   return 0;
 }
@@ -301,6 +306,9 @@ int UVCProcess::stopVi() {
   UVCProcessCtx *ctx = getUVCProcessCtx(mCtx);
 #ifndef RK_ENABLE_FASTBOOT
   uvc_vi_stop(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
+  if (ctx->mUvcCfg.common_cfg.nn_enable)
+    uvc_vi_stop(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_NN);
+  uvc_vi_disable_dev(ctx->mUvcCfg);
 #endif
   return 0;
 }
@@ -662,6 +670,8 @@ int UVCProcess::startProcess() {
   }
 
   ctx->mStart = true;
+  if (ctx->mUvcCfg.common_cfg.nn_enable)
+    face_detect_start(&ctx->mUvcCfg);
   // if use one thread do uvc. do not call this thread
   ctx->mThread = new std::thread(threadLoop, reinterpret_cast<void *>(this));
 
@@ -680,6 +690,9 @@ int UVCProcess::stopProcess() {
     delete ctx->mThread;
     ctx->mThread = nullptr;
   }
+
+  if (ctx->mUvcCfg.common_cfg.nn_enable)
+    face_detect_stop();
 
   if (ctx->mUvcCfg.osd_cfg.enable)
     osd_stop(&ctx->mUvcCfg);
