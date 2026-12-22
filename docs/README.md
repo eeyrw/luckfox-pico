@@ -18,6 +18,7 @@
 - [新增一块板：SDK 移植与配置指南](porting-new-board.md)：完整新板/新介质/新功能移植步骤。
 - [设备树与设备树 Overlay](device-tree-overlay.md)：DTS/DTSI、运行时 DTBO。
 - [修改内核 defconfig](kernel-defconfig.md)
+- [PREEMPT_RT 实时内核移植与验证](preempt-rt.md)
 - [修改 Buildroot defconfig](buildroot-defconfig.md)
 - [板级/打包流程与输出目录](build-flow.md)：阶段输入/输出、输出树、stage stamp。
 - [project/ 目录说明](project-layout.md)

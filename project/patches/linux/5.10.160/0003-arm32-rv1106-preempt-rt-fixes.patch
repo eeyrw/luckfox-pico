@@ -1,0 +1,31 @@
+diff --git a/drivers/soc/rockchip/rockchip_system_monitor.c b/drivers/soc/rockchip/rockchip_system_monitor.c
+--- a/drivers/soc/rockchip/rockchip_system_monitor.c
++++ b/drivers/soc/rockchip/rockchip_system_monitor.c
+@@ -83,7 +83,9 @@
+ 
+ static DEFINE_MUTEX(system_status_mutex);
+ static DEFINE_MUTEX(video_info_mutex);
++#ifdef CONFIG_HOTPLUG_CPU
+ static DEFINE_MUTEX(cpu_on_off_mutex);
++#endif
+ 
+ static DECLARE_RWSEM(mdev_list_sem);
+ 
+diff --git a/drivers/cpufreq/rockchip-cpufreq.c b/drivers/cpufreq/rockchip-cpufreq.c
+--- a/drivers/cpufreq/rockchip-cpufreq.c
++++ b/drivers/cpufreq/rockchip-cpufreq.c
+@@ -860,12 +860,14 @@
+ 	}
+ 
+ 	if (disable) {
++#ifdef CONFIG_SMP
+ 		preempt_disable();
+ 		for_each_cpu(cpu, cpumask) {
+ 			if (cpu != smp_processor_id() && cpu_online(cpu))
+ 				wake_up_if_idle(cpu);
+ 		}
+ 		preempt_enable();
++#endif
+ 	}
+ 
+ 	return 0;

@@ -43,6 +43,15 @@ media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot
 - `linux/5.10.160/0001-uvc-gadget-track-queued-usb-requests.patch`：跟踪 UVC gadget USB
   request 是否真正入队，STREAMOFF 时只 dequeue 已入队 request，修复控制端点超时和
   `dwc3 ... was not queued` 刷屏；vendor kernel 5.10.160 中不存在该修复，必须保留。
+- `linux/5.10.160/0002-preempt-rt-5.10.180-rt89-rockchip.patch`：Orange Pi
+  `orangepi-xunlong/linux-orangepi` commit
+  `a0ad355f96b28f13720f436a651d45469ed2b583` 的 Rockchip 适配版
+  `patch-5.10.180-rt89`（411 文件）；用于在 Pro Max 上启用 PREEMPT_RT。来源/验证见
+  [docs/preempt-rt.md](../../docs/preempt-rt.md)。
+- `linux/5.10.160/0003-arm32-rv1106-preempt-rt-fixes.patch`：RV1106 ARM32 单核
+  `CONFIG_SMP=n`/`CONFIG_HOTPLUG_CPU=n` 下 RT 编译所需的两处最小适配：
+  `rockchip_system_monitor.c` 未使用 mutex 条件化、`rockchip-cpufreq.c` 的
+  `wake_up_if_idle` 仅在 `CONFIG_SMP` 下调用。
 
 ### sysdrv 板级工具（packages）
 

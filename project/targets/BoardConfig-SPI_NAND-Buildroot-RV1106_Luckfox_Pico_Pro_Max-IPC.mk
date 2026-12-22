@@ -5,6 +5,7 @@ source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../scripts/lib/config_model
 load_board_config_model rv1106/luckfox-pico-pro-max spi_nand buildroot sbc config_overlay base_overlay wifibt wifi
 
 # Target-specific overrides
+export RK_KERNEL_DEFCONFIG_FRAGMENT=rv1106-preempt-rt.config
 PARTITION_FS_ORDER="rootfs oem userdata"
 set_partition_table \
 	env:256K:raw \
