@@ -1,0 +1,58 @@
+--- a/library/sysinfo.c
++++ b/library/sysinfo.c
+@@ -93,21 +93,27 @@
+         double *restrict av15)
+ {
+     double avg_1=0, avg_5=0, avg_15=0;
++#if defined(LC_NUMERIC_MASK) && defined(LC_GLOBAL_LOCALE)
+     locale_t tmplocale;
++#endif
+     int retval=0;
+     FILE *fp;
+ 
+     if ((fp = fopen(LOADAVG_FILE, "r")) == NULL)
+         return -errno;
+ 
++#if defined(LC_NUMERIC_MASK) && defined(LC_GLOBAL_LOCALE)
+     tmplocale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
+     uselocale(tmplocale);
++#endif
+     if (fscanf(fp, "%lf %lf %lf", &avg_1, &avg_5, &avg_15) < 3)
+         retval = -ERANGE;
+ 
+     fclose(fp);
++#if defined(LC_NUMERIC_MASK) && defined(LC_GLOBAL_LOCALE)
+     uselocale(LC_GLOBAL_LOCALE);
+     freelocale(tmplocale);
++#endif
+     SET_IF_DESIRED(av1,  avg_1);
+     SET_IF_DESIRED(av5,  avg_5);
+     SET_IF_DESIRED(av15, avg_15);
+--- a/library/uptime.c
++++ b/library/uptime.c
+@@ -129,19 +129,25 @@
+         double *restrict idle_secs)
+ {
+     double up=0, idle=0;
++#if defined(LC_NUMERIC_MASK) && defined(LC_GLOBAL_LOCALE)
+     locale_t tmplocale;
++#endif
+     FILE *fp;
+     int rc;
+ 
+     if ((fp = fopen(UPTIME_FILE, "r")) == NULL)
+         return -errno;
+ 
++#if defined(LC_NUMERIC_MASK) && defined(LC_GLOBAL_LOCALE)
+     tmplocale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
+     uselocale(tmplocale);
++#endif
+     rc = fscanf(fp, "%lf %lf", &up, &idle);
+     fclose(fp);
++#if defined(LC_NUMERIC_MASK) && defined(LC_GLOBAL_LOCALE)
+     uselocale(LC_GLOBAL_LOCALE);
+     freelocale(tmplocale);
++#endif
+ 
+     if (uptime_secs)
+         *uptime_secs = up;
