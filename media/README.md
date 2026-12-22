@@ -102,7 +102,7 @@ make -C media info               # 打印当前 RK_MEDIA_* / CONFIG_RK_* 配置
 ```
 
 - 媒体/ISP/MPP 调研与调试：[docs/camera-isp-mpp-notes.md](../docs/camera-isp-mpp-notes.md)
-- 音频栈、AI 降噪（AINR）与 ALSA：[docs/audio-notes.md](../docs/audio-notes.md)
+- 音频栈、波束形成（BF）/AI 降噪（AINR）与 ALSA：[docs/audio-notes.md](../docs/audio-notes.md)
 - IVE/RVE：[docs/ive-rve-notes.md](../docs/ive-rve-notes.md)
 - 编译流程、输出目录与 stage stamp：[docs/build-flow.md](../docs/build-flow.md)
 - Buildroot 配置：[docs/buildroot-defconfig.md](../docs/buildroot-defconfig.md)

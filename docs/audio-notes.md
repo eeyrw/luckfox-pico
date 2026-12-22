@@ -1,8 +1,8 @@
-# 音频栈、AI 降噪与 ALSA 说明
+# 音频栈、波束形成/AI 降噪与 ALSA 说明
 
-本文记录当前 SDK 的音频构建路径、媒体侧 AI 降噪（AINR）现状与实测结果，以及 ALSA
-状态；平台后续重点关注音频。原则是**优先使用标准上游 ALSA/内核接口，不把 vendor
-逻辑塞进 libasound**。
+本文记录当前 SDK 的音频构建路径、多麦波束形成（BF）、媒体侧 AI 降噪（AINR）现状与
+实测结果，以及 ALSA 状态；平台后续重点关注音频。原则是**优先使用标准上游 ALSA/内核
+接口，不把 vendor 逻辑塞进 libasound**。
 
 ## 1. 当前构建路径
 
@@ -391,7 +391,230 @@ RKNN2 SDK 位于 `/home/yuan/rknn2/`：
 4. 如果确认只用传统低算力降噪而不使用 NPU，可评估在 RV1106 打开 `rkap_anr`（传统
    ANR）或 `rkap_3a`（传统 AEC/ANR/AGC）；但它们目前默认未构建，且效果与 AINR 不同。
 
-## 4. 旧 1.1.5 ALSA patch 清理记录（均不再需要）
+## 4. 双麦波束形成（BF）：硬件能力、算法来源与实测
+
+### 4.1 结论：没有独立“硬件 BF”IP，BF 是 CPU NEON 软件算法
+
+核对 RV1106 Datasheet Rev 2.0、RV1106 TRM V0.3（Chapter 16 I2S、Chapter 17
+Digital Audio Codec、Chapter 21 Audio Codec）以及本仓库内核/媒体源码后，结论是：
+
+- RV1106 的**音频硬件**只有：
+  1. `I2S0_8CH`：最多 8ch TX + 8ch RX，支持 TDM；
+  2. `Digital Audio Codec`（DSM/PWM 输出）；
+  3. `Audio Codec`（ACodec）：2 路 ADC + 1 路 DAC/LINEOUT；
+- 数据手册/TRM 中没有独立的 BF/AEC/ANR/VAD 加速器或寄存器块；`rockchip_vad.c` 也只
+  匹配 `rk1808/rk3308/rk3568/rk3588`，`rv1106.dtsi` 没有 VAD 节点；
+- 所谓“RV1106 beamforming”实际是 `media/common_algorithm` 里的 Rockchip 多麦阵列
+  算法库 `libaec_bf_process.so` 中的 `Beamforming 3.0` 软件模块（`skv_beamforming_*`、
+  `skv_BeamWEIGHTDOA_*`、`skv_swgsc_LMS_enhance_run` 等），在 Cortex-A7 的 CPU
+  + NEON 上运行；当前普通版 `libaec_bf_process.so` 只依赖 `librkaudio_common.so`、
+  `libc`、`libgcc`，**不需要 `librknnmrt.so` 或 `rknpu.ko`**；
+- NPU 只用于神经网络子模块：AINR 模型（`rkaudio_model_ainr.rknn`）以及 Wakeup/SED
+  模型。经典 BF、GSC、DOA、AEC、ANR、AGC 属于 CPU 软件处理；
+- RV1106 硬件提供的是**多路音频输入能力**（ACodec 2 个 ADC、I2S0 多通道/TDM），
+  而不是 BF 运算加速器。
+
+```text
+   MIC0 -> ADC L --\
+                    +--> 2ch capture (16kHz/16bit/16ms) --+
+   MIC1 -> ADC R --/                                     |
+                                                         v
+   playback -> I2S0 digital loopback (optional ref) --> AEC (optional)
+                                                         |
+                                                         v
+                      Beamforming 3.0 (CPU NEON) --> 1ch output
+                         |   (base BF/GSC auto when 2mic)
+                         |-- optional DOA (side result, no audio change)
+                         |-- optional ANR / AINR / AGC / EQ / ... after BF
+                                                         |
+                                                         v
+                                              PCM out / UAC / network
+```
+
+### 4.2 当前仓库里的 BF 库与限制
+
+- 普通版 `media/common_algorithm/common_algorithm/audio/rkaudio_algorithms/uclibc/libaec_bf_process.so`
+  和 AINR 版 `libaec_bf_process_ainr.so` 都编入了 Beamforming 3.0；AINR 版额外带
+  RKNN/DNS 模型链路；
+- 库内字符串明确提示：
+  - `This Beamform version is only used for 2 microphones!`
+  - `We don't support more than two channels input audio`
+  - `This AEC version is used for no more than 2 microphones!`
+  因此**当前这份 uClibc 库最多支持 2 个麦克风**，不是 8 麦版本；I2S0 虽然能采 8ch，
+  但软件 BF 库不接收 >2 路麦克风；
+- 输入/输出：16kHz、16bit、每帧 16ms（256 samples），BF 输出为单通道；2mic 无回采
+  时 `src_chan=2, ref_chan=0`；带 AEC 回采时常用 2mic+1ref（3ch）或
+  `I2STDM Digital Loopback Mode=Mode1` 的 2mic+2ref（4ch）；
+- JSON 入口（`rockaa`/Rockit VQE 读取）：
+  - `bf.status = "enable"`、`bf.targ`、`bf.drop_ref_channel`；
+  - `aec`、`fast_aec`、`aes`、`anr`、`agc`、`dereverb`、`howl`、`gsc`、`doa`、
+    `ainr` 等子模块分别开关；无参考通道时 `aec` 必须关闭；
+  - 多麦（2 麦）场景下即使 `model_en=0`，基础波束模块也会默认运行；
+  - 直接 C API 入口是 `rkaudio_preprocess.h` 的
+    `rkaudio_preprocess_init(rate, bits, src_chan, ref_chan, &param)` 和
+    `rkaudio_preprocess_short(...)`，`param.bf_param->model_bf_en` 可设置
+    `EN_Fix`/`EN_Doa`/`EN_GSC` 等子模块位，`Targ` 设置固定波束方向；
+- 需要大于 2 麦的 BF 时，当前仓库没有可用库，需要 Rockchip 提供对应的多麦版本或使用
+  外部/NPU 阵列算法；同样，RV1106 没有可单独打开的“硬件 BF”寄存器。
+
+### 4.3 Pro Max 板端离线实测（2026-12-22）
+
+用板端临时目录（测完已清理）和仓库自带
+`rkaudio_algorithms/demo/test_16k_2mic_cmd.wav`、`rkaudio_test_2a1.wav` 各截取 5s，
+使用 `rockaa_capt` + 普通版 `libaec_bf_process.so` + `librockaa.so` +
+`librkaudio_common.so` 做离线测试（未放 `librknnmrt.so`，未加载 `rk_dvbm`/`rknpu`）：
+
+```bash
+# 纯 BF：2mic、无 ref；关闭 AEC，base BF 自动运行
+LD_LIBRARY_PATH=/tmp/bf-test ./rockaa_capt \
+  -I two_mic_5s.wav -O out_bf.wav \
+  -c 2 -C 0 -b 16 -r 16000 -Z 1 -F config_bf_only.json
+
+# BF + DOA：只多输出 DOA 结果
+LD_LIBRARY_PATH=/tmp/bf-test ./rockaa_capt \
+  -I two_mic_5s.wav -O out_bf_doa.wav \
+  -c 2 -C 0 -b 16 -r 16000 -Z 1 -a -F config_bf_doa.json
+
+# 2mic + 1ref：使用仓库默认 config_aivqe.json（AEC/ANR/AGC/...）
+LD_LIBRARY_PATH=/tmp/bf-test ./rockaa_capt \
+  -I two_mic_ref_5s.wav -O out_full.wav \
+  -c 3 -C 1 -b 16 -r 16000 -Z 1 -F config_aivqe.json
+```
+
+实测结果（5 秒音频，313 帧，16ms/帧）：
+
+| 测试 | 平均单帧耗时 | 16ms 帧周期 CPU 负载 | 结果 |
+| --- | --- | --- | --- |
+| 纯 BF（2mic，无 ref） | 272us | 约 1.70% | 单通道 WAV 正常生成（160256 字节） |
+| BF + DOA（2mic，无 ref） | 305us | 约 1.91% | 单通道 WAV 与纯 BF 输出相同；DOA 仅输出角度结果 |
+| 完整 `config_aivqe.json`（2mic+1ref，AEC+FastAEC+BF+ANR+AGC+AES+Dereverb+Howling） | 1322us | 约 8.27% | 单通道 WAV 正常生成 |
+
+- 库日志确认：`BEAMFORM-RELEASE-VERSION 3.0`、`This Beamform version is only used
+  for 2 microphones!`、`This AEC version is used for no more than 2 microphones!`；
+- 完整测试中 `model_en=0x4075`，其中 `BF` 基础波束默认工作，其他模块按 JSON 开关；
+- 全程未加载 `rknpu`/`rk_dvbm`，说明 BF/AEC/ANR/AGC 不依赖 NPU；
+- 测试 `gsc.status="enable"` 时库每帧报 `The gsc isn't support low power mode`，
+  当前建议先用 `gsc.status="disable"` 的基础 BF，GSC 需后续单独验证；
+- 另在板端执行 `amixer -c 0 cset name='ADC Mode' SingadcLR` 后，
+  `arecord -D hw:0,0 -c 2 -r 16000 -f S16_LE -d 1` 可正常录出双通道 WAV
+  （64044 字节），测完已恢复为 `DiffadcL`。
+
+### 4.4 在 Pro Max 上真正用起来需要做什么
+
+#### 4.4.1 硬件接线
+
+- Pro Max 没有板载麦克风，需要从 `P4`–`P9` 焊盘引出 ACodec 的模拟输入：
+  - 2 个差分 mic：`MIC0P/N` 接第一路差分，`MIC1P/N` 接第二路差分，选
+    `ADC Mode = DiffadcLR`；
+  - 2 个单端 mic：`MIC0P`、`MIC1P` 接两只单端 mic，选
+    `ADC Mode = SingadcLR`；
+  - 两路 mic 共用 `MICBIAS`（默认 0.9×AVDD，最大约 3mA），注意两只麦克风总偏置电流；
+- 双麦阵列需要保证两只 mic 的模拟增益、灵敏度、相位/极性和物理间距一致。Rockchip
+  文档以 2mic 线阵约 3.5cm 间距作为示例，实际间距要写入 DOA 的 `rad`（默认 0.0585m）；
+- 若不使用 ACodec，也可以从 USB 声卡输入 2ch 或用外部 I2S/TDM 多麦 codec；但 RV1106
+  只有一个 I2S0，当前它已被内部 ACodec 占用（外部 I2S 需要改 DTS/路由），且当前
+  软件 BF 库仍只接受 2 个麦克风。
+
+#### 4.4.2 Mixer、ALSA 采集与参考通道
+
+```bash
+# 2 个差分 mic
+amixer -c 0 cset name='ADC Mode' DiffadcLR
+# 或 2 个单端 mic
+amixer -c 0 cset name='ADC Mode' SingadcLR
+
+# 确认双通道 16k/16bit 采集
+arecord -D hw:0,0 -c 2 -r 16000 -f S16_LE -d 5 /tmp/two_mic.wav
+
+# 如需 2mic + 2ref 硬件数字回采（4ch，ch0-1 mic / ch2-3 ref）
+amixer -c 0 cset name='I2STDM Digital Loopback Mode' Mode1
+```
+
+- 默认固件的 ACodec 是 `DiffadcL`，只启用左路单 mic，**必须先改成
+  `SingadcLR`/`DiffadcLR`**，否则软件层只能拿到 1 路 mic，无法做双麦 BF；
+- 该 mixer 设置不是 DTS 默认值；应用启动脚本或专门的音频初始化脚本需显式设置，
+  或评估修改驱动默认 `adc_mode` 的方式；
+- 纯 BF 无 AEC 时采集 2ch 即可；带 AEC 时需额外 ref（2mic+1ref 或
+  `I2STDM Digital Loopback Mode=Mode1` 的 2mic+2ref）。
+
+#### 4.4.3 软件接入路径
+
+1. **离线/在线调试：`rockaa_capt`**
+
+   当前默认 media 构建未安装 `rockaa_capt`（需要 `ROCKAA_ENABLE`），临时调试可交叉编译
+   `audio/rockaa/utils/rockaa_capt.c` 并部署 `librockaa.so`、`libaec_bf_process.so`、
+   `librkaudio_common.so`：
+
+   ```bash
+   # 离线 2mic BF-only（AEC 关闭）
+   LD_LIBRARY_PATH=/tmp/bf-test ./rockaa_capt -I two_mic.wav -O out_bf.wav \
+     -c 2 -C 0 -b 16 -r 16000 -Z 1 -F config_bf_only.json
+
+   # 在线采集 2mic BF-only
+   LD_LIBRARY_PATH=/tmp/bf-test ./rockaa_capt /tmp/cap2mic.wav -O /tmp/out_bf.wav \
+     -D 0 -d 0 -c 2 -C 0 -b 16 -r 16000 -t 10 -Z 1 -F config_bf_only.json
+
+   # 2mic + 1ref（AEC + BF）
+   LD_LIBRARY_PATH=/tmp/bf-test ./rockaa_capt two_mic_ref.wav -O out_full.wav \
+     -c 3 -C 1 -b 16 -r 16000 -Z 1 -F config_aivqe.json
+   ```
+
+   `config_bf_only.json` 可从 `config_aivqe.json` 复制，保留 `bf.status="enable"`，
+   把 `aec`、`fast_aec`、`aes`、`anr`、`agc`、`dereverb`、`howl`、`gsc`、`doa`、
+   `ainr` 全部设为 `disable`（`config_aivqe.json` 原文件已带 BF，但 AEC 需要 ref，
+   无 ref 的 2ch 测试要关闭 AEC）。
+
+2. **Rockit/AI VQE 路径**
+
+   ```bash
+   rk_mpi_ai_test --sound_card_name=hw:0,0 --device_rate 16000 --device_ch 2 \
+     --out_rate 16000 --out_ch 1 --vqe_enable 1 \
+     --vqe_cfg /oem/usr/share/vqefiles/config_bf_only.json
+   ```
+
+   `RK_MPI_AI_SetVqeAttr(..., AIO_VQE_CONFIG_LOAD_FILE, ...)` + `RK_MPI_AI_EnableVqe()`
+   使用 JSON；2mic 输入、BF 输出 1ch，因此 `--out_ch 1`。带 AEC 时
+   `--device_ch 4` 配合 `I2STDM Digital Loopback Mode=Mode1`（2mic+2ref）或外接 ref；
+   注意 JSON 需要保留在 `/oem/usr/share/vqefiles/`（当前 OEM pre hook 会清空，见 3.3）。
+
+3. **直接 C API 路径**
+
+   ```c
+   #include "rkaudio_preprocess.h"
+   /* param.model_en = RKAUDIO_EN_BF;  // 带 AEC 时再加 RKAUDIO_EN_AEC
+    * bf = (SKVPreprocessParam *)param.bf_param;
+    * bf->model_bf_en = EN_Doa | EN_Fix | ...;  // 按需选择子模块
+    * bf->Targ = ...;                           // EN_Fix 时设置波束方向
+    * bf->ref_pos / num_ref_channel / drop_ref_channel 按输入布局设置
+    */
+   rkaudio_preprocess_init(16000, 16, 2, 0, &param);   // 2mic, no ref
+   rkaudio_preprocess_short(st, in, out, in_size / 2, &wakeup);
+   ```
+
+   链接 `-laec_bf_process -lrkaudio_common` 即可做 BF；AINR 版本才需要
+   `-lrknnmrt`、`rknpu.ko` 和 `rk_dvbm.ko`。固定方向波束 `EN_Fix`、`Targ` 在
+   直接 API 中最明确；`rockaa` JSON 里 `bf.targ` 存在，但实测 JSON 入口只设置了基础
+   BF/DOA，未验证如何从 JSON 单独置 `EN_Fix` 位。
+
+4. **UVC/UAC 应用注意**
+
+   `uvc_app_tiny` 的 UAC 目前默认选 `HARDWARE_REF_MODE2`（2ch = 1mic + 1ref），而且
+   `COMPILE_FOR_UVC_UAC` 默认关闭；要做双麦 BF，必须至少改为 `Mode1` 的
+   `I2STDM Digital Loopback Mode`（4ch = 2mic + 2ref）或外部 2mic+ref 输入，并让
+   VQE 配置接收 2mic + ref，否则只有 1 个 mic，BF 不会工作。
+
+### 4.5 局限与建议
+
+- 当前库最大 2mic；8ch I2S0/TDM 只是硬件采集能力，不能直接变成 8 麦 BF；
+- BF/GSC/DOA/AEC/AGC 是 CPU 软件算法，不占 NPU；只有 AINR/Wakeup/SED 的 NN 模型
+  需要 NPU；若同时开 AINR，先完成 BF 得到单路 16k/16bit/16ms，再送 AINR；
+- 先接好 2 个相位/幅度一致的 mic，关闭 `gsc`（当前库开 GSC 会报
+  `The gsc isn't support low power mode`），用纯 BF + `config_aivqe.json`（带 ref）
+  调通，再逐步开启 DOA/ANR/AINR/AGC；
+- 建议先在 Pro Max 上焊 P4–P9 的 2 个麦克风（或使用 2ch USB 声卡）做离线/在线
+  验证；板端默认固件不会自动设置 `ADC Mode`、不会保留 vqefiles，也不会加载 rknpu。
+
+## 5. 旧 1.1.5 ALSA patch 清理记录（均不再需要）
 
 原始 `project/patches/media/alsa-lib/1.1.5/` 共 7 个 vendor patch，已全部删除：
 
@@ -411,7 +634,7 @@ RKNN2 SDK 位于 `/home/yuan/rknn2/`：
    `snd_pcm_area_silence()` 的尾部指针/24-bit 循环问题，该修复已包含在 ALSA 1.2.13 中，
    patch 已删除。
 
-## 5. 后续音频工作建议
+## 6. 后续音频工作建议
 
 - ALSA 仍以 Buildroot 2025.02.21 的 `alsa-lib 1.2.13` 为准；升级 Buildroot 时直接跟随
   其版本，不要再把 `alsa-lib` 复制回 `media/`。
