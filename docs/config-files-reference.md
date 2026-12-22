@@ -3,7 +3,8 @@
 本文只列文件位置、层级职责和当前组合；完整移植步骤见
 [porting-new-board.md](porting-new-board.md)，编译与烧写见
 [build-and-flash.md](build-and-flash.md)，各阶段输入/输出见
-[build-flow.md](build-flow.md)。
+[build-flow.md](build-flow.md)。应用导致 kernel patch/DTS/模块不同时的目录划分与
+现状边界见 [application-profiles.md](application-profiles.md)。
 
 ## 1. 配置文件放在哪里
 

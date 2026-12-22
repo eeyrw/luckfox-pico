@@ -3,7 +3,8 @@
 `project/` 是 SDK 的入口、板级配置和打包脚本中心。根目录 `build.sh`、`rkflash.sh`
 指向这里。各阶段输入/输出和输出目录见 [build-flow.md](build-flow.md)，配置文件层级见
 [config-files-reference.md](config-files-reference.md)，应用见
-[applications.md](applications.md)。
+[applications.md](applications.md)，应用差异的目录划分建议见
+[application-profiles.md](application-profiles.md)。
 
 ## 1. 目录总览
 

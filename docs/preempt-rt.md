@@ -272,11 +272,49 @@ Linux luckfox 5.10.160-rt89 #7 PREEMPT_RT ...
 该测试只验证了线程唤醒调度路径，未覆盖 USB/ISP/音频 DMA 负载、串口大量输出、
 NPU/摄像头或长时间压力测试。
 
+### 5.4 合入 DWC3 补丁后的 RT 内核复测（`#11`）
+
+在 `0001`~`0005` 全部合入后，按当前 BoardConfig（启用
+`rv1106-preempt-rt.config`）重新构建并验证 RT 内核：
+
+```text
+Linux luckfox 5.10.160-rt89 #11 PREEMPT_RT ...
+/sys/kernel/realtime = 1
+```
+
+- RT 内核本身启动正常，eth0、USB CDC-NCM、ADB 正常；
+- 连续 5 次 `uvc-ncm-adb ↔ ncm-adb` gadget 切换成功；
+- `dmesg` 未出现 `scheduling while atomic`、`rtmutex`、`WARNING`、`oops`；
+- 说明 `0004`/`0005` DWC3 补丁在 RT 配置下可以正常编译、运行。
+
+此时摄像头/UVC 应用无法启动，原因不是 RT 内核或 DWC3，而是 `/oem/usr/ko/`
+仍是旧的非 RT 预编译模块：
+
+```text
+luckfox-kmod: module vermagic does not match running kernel 5.10.160-rt89
+(/oem/usr/ko/sc3336.ko)
+```
+
+`lsmod` 为空；启动 `rk_mpi_uvc` 后日志为：
+
+```text
+rkaiq: open device() failed
+CAMHW:E:failed to open dev ()
+CAMHW:E:camerainfo of not fount!
+```
+
+即 RT 内核下缺少匹配的 `sc3336`、`video_rkisp`、`video_rkcif`、`rknpu`、
+`rga3`、`mpp_vcodec`、`rockit` 等模块，无法创建 `/dev/mpi` 和 ISP/摄像头设备；
+UVC gadget 因此保持 deactivated 状态。本次已把板子恢复为可用的非 RT
+`5.10.160 #10`（模块、ADB、NCM 正常）；RT `#11` 的 boot 备份位于
+`output/debug-backups/SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC-boot-20261222-233107.img`。
+
 ## 6. 后续需要更新的模块与验证项
 
-当前为“只更新内核分区”的验证状态，`/oem/usr/ko/` 中 41 个模块仍是旧
-`5.10.160` vermagic。需要使用摄像头、ISP、RGA/RVE、NPU（AINR）或 rockit 时，
-必须重建所有内核模块，并更新 `/oem`（但仍不必整包重刷）：
+当前非 RT `#10` 为可用状态；RT `#11` 只更新内核时会出现上述 vermagic 不匹配。
+`/oem/usr/ko/` 中 41 个模块仍是旧 `5.10.160` 构建产物。启用 RT 后需要使用摄像头、
+ISP、RGA/RVE、NPU（AINR）或 rockit 时，必须用同一 RT 内核配置重建所有内核模块
+（尤其是 out-of-tree 的 `rockit.ko`/`mpp_vcodec.ko`），并更新 `/oem`（仍不必整包重刷）：
 
 ```bash
 # 重新编译内核 + in-tree/out-of-tree 模块（尚未在本阶段执行）
