@@ -209,7 +209,8 @@
   - 对比迁移前后各分区镜像的 offset/size、env 内容、bootargs 和 update.img 结构
   - 至少验证 `spi_nand`、`emmc`、`sd_card` 三种打包路径
   - 已通过 15 个 target 的 config 生成和 Pro Max SPI_NAND firmware 验证；Pro Max SPI_NAND 整包 `update.img` 已通过 Loader 模式实机烧写启动验证
-  - SD/EMMC 与非 Pro Max 板型的完整镜像 host 回归待补
+  - SD_CARD RV1103 Pico 完整 host 构建通过：`rootfs.img` 227M ext4、`userdata.img` 9.6M ext4、`sd_update.img` 516M（偏移按 manifest 分区表，rootfs growup 至末尾）、`update.img` 15M；FIT boot、env bootargs（`root=/dev/mmcblk1p6 rootfstype=ext4`）验证通过
+  - EMMC RV1106 Ultra 首次完整 Buildroot 构建发现 uClibc 兼容问题：已补 `procps-ng` xlocale、`pppd` getauxval patch；完整镜像回归进行中
 
 ### P2.5 patch 与第三方源码边界整理
 
