@@ -243,6 +243,41 @@ write_board_config_mk() {
 		done
 	} >"$tmp_file"
 	mv -f "$tmp_file" "$out_file"
+	cp -f "$out_file" "${config_dir}/resolved.mk"
+
+	# Materialized lists for review/debug (same semantics as sysdrv/mk/config.mk).
+	local fragment path
+	: >"${config_dir}/linux.fragments"
+	for fragment in ${RK_KERNEL_DEFCONFIG_FRAGMENT:-}; do
+		path=$(find "$SDK_ROOT_DIR/project/boards" -type f -path "*/linux/config/$fragment" -print -quit 2>/dev/null || true)
+		[ -n "$path" ] || path="$SDK_ROOT_DIR/sysdrv/source/kernel/arch/arm/configs/$fragment"
+		echo "$path" >>"${config_dir}/linux.fragments"
+	done
+	: >"${config_dir}/uboot.fragments"
+	for fragment in ${RK_UBOOT_DEFCONFIG_FRAGMENT:-}; do
+		path=$(find "$SDK_ROOT_DIR/project/boards" -type f -path "*/uboot/config/$fragment" -print -quit 2>/dev/null || true)
+		[ -n "$path" ] || path="$SDK_ROOT_DIR/sysdrv/source/uboot/u-boot/configs/$fragment"
+		echo "$path" >>"${config_dir}/uboot.fragments"
+	done
+	: >"${config_dir}/rootfs.overlays"
+	for path in ${RK_POST_OVERLAY:-}; do
+		echo "$path" >>"${config_dir}/rootfs.overlays"
+	done
+	{
+		echo "target: ${RK_BOARD_CONFIG_NAME:-unknown}"
+		echo "source: ${RK_PROJECT_BOARD_CONFIG:-unknown}"
+		if [ -f "$SDK_ROOT_DIR/project/targets/${RK_BOARD_CONFIG_NAME:-}" ]; then
+			grep -m1 '^load_board_config_model ' "$SDK_ROOT_DIR/project/targets/${RK_BOARD_CONFIG_NAME}" || true
+		fi
+		echo "kernel_dts: ${RK_KERNEL_DTS:-}"
+		echo "kernel_defconfig: ${RK_KERNEL_DEFCONFIG:-}"
+		echo "kernel_fragments: ${RK_KERNEL_DEFCONFIG_FRAGMENT:-}"
+		echo "uboot_defconfig: ${RK_UBOOT_DEFCONFIG:-}"
+		echo "uboot_fragments: ${RK_UBOOT_DEFCONFIG_FRAGMENT:-}"
+		echo "rootfs_overlays: ${RK_POST_OVERLAY:-}"
+		echo "partition_cmd: ${RK_PARTITION_CMD_IN_ENV:-}"
+		echo "partition_fs: ${RK_PARTITION_FS_TYPE_CFG:-}"
+	} >"${config_dir}/manifest.txt"
 }
 
 

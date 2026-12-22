@@ -44,9 +44,6 @@ sh /etc/init.d/S20linkmount start &
 sleep 0.5
 
 echo "start app" > /dev/kmsg
-test -n "\$persist_camera_engine_log" && \
-	smart_door &>/tmp/rkaiq1.log || \
-	smart_door &>/tmp/smart_door_dbg.log &
 
 test ! -f snd-soc-rv1106.ko || insmod snd-soc-rv1106.ko
 test ! -f rknpu.ko || insmod rknpu.ko
@@ -73,17 +70,6 @@ EOF
 	cat >$RK_PROJECT_PACKAGE_ROOTFS_DIR/etc/init.d/rcK <<EOF
 #!/bin/sh
 echo "Start to killall task!!!"
-
-while true
-do
-        if ps |grep -v grep  |grep smart_door;then
-                echo "killall -9 smart_door"
-                killall -9 smart_door
-        else
-                break
-        fi
-        sleep .5
-done
 
 killall fastboot_server
 killall rkwifi_server

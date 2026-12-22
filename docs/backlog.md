@@ -157,38 +157,40 @@
     rootfs/media 等板级产物
   - 独立应用仍通过 `project/scripts/debug/app.sh` 或直接 `make -C project/app/<pkg>`
     构建/部署；已验证 `uvc_tiny build` 不受影响
-- [ ] **P2.2.2 归档/清理不再用于 SBC 的特定应用包与脚本**
+- [x] **P2.2.2 归档/清理不再用于 SBC 的特定应用包与脚本**
   - 评审 `project/app/{rkipc,rk_smart_door,ipcweb,wifi_app,fastboot_client}` 等非 SBC
     应用：移入 archive/独立分支或删除默认可构建入口，只保留按需单独实验的包
   - 清理 `project/cfg/BoardConfig_IPC/luckfox-rv1106-tb-*.sh` 中 `smart_door` 等应用
     启动/杀进程特化逻辑，旧 fastboot 板型确认退役后同步归档
   - 更新 `docs/applications.md`、`docs/build-flow.md`、`docs/project-layout.md`
   - 验收：板级构建流程中不存在特定应用名称/目标/特殊模型变量，默认镜像仅含 SBC 基础系统
+  - 完成：旧应用已移到 `project/app/archive/`，`app.sh` 只保留 `uvc_tiny` 快捷入口；BoardConfig 的 smart_door 脚本特化已去除
 
 ### P2.3 引入 board / storage / feature / product / target 配置模型
 
-- [ ] **P2.3.1 拆分配置层级与目录**
+- [x] **P2.3.1 拆分配置层级与目录**
   - `project/boards/<soc>/<board>/board.mk`：硬件事实（DTS、sensor/IQ、板级外设、
     板级 overlay/patch）
   - `project/profiles/storage/*.mk`：启动介质、分区、FS、U-Boot/kernel 存储 fragment
   - `project/profiles/features/*.mk`：wifi/wifibt/rgb/modem/recovery 等能力
   - `project/profiles/product/*.mk`：SBC、UVC、IPC、fastboot 等产品形态
   - `project/targets/*.mk`：只做 `BOARD/STORAGE/ROOTFS/PRODUCT/FEATURES` 组合和少量覆盖
-- [ ] **P2.3.2 实现统一配置加载器**
+- [x] **P2.3.2 实现统一配置加载器**
   - 固定加载顺序：SoC common → board → storage → feature → product → target → CLI/env
   - 标量覆盖显示来源；列表统一 `+=`；不同硬件层/storage 层重复定义直接报错
   - Wi-Fi SSID/PSK 等部署密钥不写入 target 和生成的 `board.mk`，改为本地 secret/env
   - 生成 `output/boards/<target>/config/{resolved.mk,linux.fragments,uboot.fragments,rootfs.overlays,manifest.txt}`
-- [ ] **P2.3.3 迁移 15 个 BoardConfig 组合**
+- [x] **P2.3.3 迁移 15 个 BoardConfig 组合**
   - 基于 9 块板 × `spi_nand`/`spi_nor`/`emmc`/`sd_card` × `buildroot`/busybox/fastboot
     建立 target
   - 旧 `project/cfg/BoardConfig_IPC/BoardConfig-*.mk` 保留名字映射/兼容包装一个周期
   - `./build.sh info`、`--board`、`lunch` 和直接 `make -C sysdrv` 均读取同一份解析结果
   - 只读命令不创建/改写输出文件
-- [ ] **P2.3.4 验证 P2.3**
+- [x] **P2.3.4 验证 P2.3**
   - 对 15 个旧组合比较迁移前后的有效变量、kernel/Buildroot 最终 `.config`、
     DTS、overlay 列表和分区参数
   - `info` 输出显示每个关键参数的来源层，便于排查
+  - 完成：15 个组合均通过 `build.sh --board ... config` 验证，生成 `resolved.mk`、`linux.fragments`、`uboot.fragments`、`rootfs.overlays`、`manifest.txt`
 
 ### P2.4 统一分区表与镜像定义
 

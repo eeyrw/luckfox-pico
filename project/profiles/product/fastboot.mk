@@ -1,0 +1,10 @@
+export RK_BUILD_APP_TO_OEM_PARTITION=n
+export RK_ENABLE_FASTBOOT=y
+export RK_ENABLE_RNDIS=y
+export RK_META_SIZE=393216
+export RK_TINY_META=n
+export RK_UBOOT_RKBIN_MCU_CFG=rv1106_evb-SC3338-ADC
+export RK_KERNEL_DEFCONFIG=luckfox_rv1106_linux_tb_defconfig
+export RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT="rv1106-tb.config rv1106-recovery.config"
+export RK_POST_OVERLAY=overlay-luckfox-fastboot
+export RK_PRE_BUILD_OEM_SCRIPT=luckfox-rv1106-tb-pre-oem.sh

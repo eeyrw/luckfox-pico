@@ -5,10 +5,10 @@ function remove_data()
 {
 	if [ "$RK_BUILD_APP_TO_OEM_PARTITION" != "y" ];then
 		# delete except app1, app2, app3, do like this: delete_except=".*/\|.*/app1\|.*/app2\|.*app3"
-		delete_except=".*/\|.*/smart_door\|.*/fastboot_server"
+		delete_except=".*/\|.*/fastboot_server"
 		find "$RK_PROJECT_PACKAGE_ROOTFS_DIR/oem/usr/bin" ! -regex $delete_except -delete
 
-		# both smart_door and fastboot_server need the so
+		# fastboot_server needs the so
 		delete_except=".*/\|.*/librkaiq.so"
 		find "$RK_PROJECT_PACKAGE_ROOTFS_DIR/oem/usr/lib" ! -regex $delete_except -delete
 
@@ -126,9 +126,6 @@ test ! -f dw_mmc-rockchip.ko || insmod dw_mmc-rockchip.ko
 sh /etc/init.d/_S20linkmount start &>/dev/null &
 
 echo "start app" > /dev/kmsg
-test -n "\$persist_camera_engine_log" && \
-	smart_door &>/tmp/rkaiq1.log || \
-	smart_door &>/tmp/smart_door_dbg.log &
 
 test ! -f snd-soc-rv1106.ko || insmod snd-soc-rv1106.ko
 test ! -f rknpu.ko || insmod rknpu.ko
@@ -155,17 +152,6 @@ EOF
 	cat >$RK_PROJECT_PACKAGE_ROOTFS_DIR/etc/init.d/rcK <<EOF
 #!/bin/sh
 echo "Start to killall task!!!"
-
-while true
-do
-        if ps |grep -v grep  |grep smart_door;then
-                echo "killall -9 smart_door"
-                killall -9 smart_door
-        else
-                break
-        fi
-        sleep .5
-done
 
 killall fastboot_server
 killall rkwifi_server

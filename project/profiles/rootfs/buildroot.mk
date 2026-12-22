@@ -1,0 +1,6 @@
+export LF_TARGET_ROOTFS=buildroot
+export RK_KERNEL_DEFCONFIG=luckfox_rv1106_linux_defconfig
+export RK_UBOOT_DEFCONFIG=luckfox_rv1106_uboot_defconfig
+export RK_ENABLE_ROCKCHIP_TEST=y
+export RK_PRE_BUILD_USERDATA_SCRIPT=luckfox-userdata-pre.sh
+export RK_BUILDROOT_DEFCONFIG=luckfox_pico_defconfig

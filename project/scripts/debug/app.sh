@@ -14,9 +14,8 @@ Usage: app.sh <app> [action ...] [options]
 
 Apps:
   uvc_tiny / uvc_app_tiny   RK_APP_TYPE=UVC_TINY
-  rkipc                     RK_APP_TYPE=RKIPC_RV1106 (or RV1103 on rv1103 board)
-  wifi / wifi_app           RK_APP_TYPE=RK_WIFI_APP
   <other project/app dir>   set RK_APP_TYPE=<value> explicitly
+                            (legacy apps archived under project/app/archive/)
 
 Actions (default: build):
   build    Build only into output/out/apps/<app>
@@ -50,27 +49,10 @@ resolve_app() {
 		APP_PKG="uvc_app_tiny"
 		APP_RK_APP_TYPE=${RK_APP_TYPE:-UVC_TINY}
 		;;
-	rkipc)
-		APP_PKG="rkipc"
-		chip=$(sed -n 's/^RK_CHIP ?= //p' "$BOARD_MK" 2>/dev/null | head -n1)
-		if [ -z "${RK_APP_TYPE:-}" ]; then
-			if [ "$chip" = "rv1103" ]; then
-				APP_RK_APP_TYPE="RKIPC_RV1103"
-			else
-				APP_RK_APP_TYPE="RKIPC_RV1106"
-			fi
-		else
-			APP_RK_APP_TYPE=$RK_APP_TYPE
-		fi
-		;;
-	wifi | wifi_app)
-		APP_PKG="wifi_app"
-		APP_RK_APP_TYPE=${RK_APP_TYPE:-RK_WIFI_APP}
-		;;
 	*)
 		APP_PKG="$name"
 		if [ ! -f "$SDK_ROOT_DIR/project/app/$APP_PKG/Makefile" ]; then
-			die "Unknown app '$name' (no project/app/$name/Makefile)"
+			die "Unknown app '$name' (no project/app/$name/Makefile; legacy apps are archived under project/app/archive/)"
 		fi
 		[ -n "${RK_APP_TYPE:-}" ] || die "Set RK_APP_TYPE=<make token> for custom app '$name'"
 		APP_RK_APP_TYPE=$RK_APP_TYPE
@@ -152,7 +134,7 @@ do_run() {
 	nohup sh /oem/usr/bin/RkLunch.sh >/tmp/app.log 2>&1 </dev/null &
 	echo started
 	sleep 1
-	ps | grep -E 'rk_mpi_uvc|rkipc|RkLunch' | grep -v grep || true"
+	ps | grep -E 'rk_mpi_uvc|RkLunch' | grep -v grep || true"
 	info "See logs with: $0 $APP_NAME status"
 }
 
@@ -163,7 +145,6 @@ do_stop() {
 		sh /oem/usr/bin/RkLunch-stop.sh
 	else
 		killall rk_mpi_uvc 2>/dev/null || true
-		killall rkipc 2>/dev/null || true
 		killall RkLunch.sh 2>/dev/null || true
 	fi"
 }
@@ -171,7 +152,7 @@ do_stop() {
 do_status() {
 	setup_board_auth
 	board_ssh "echo '--- processes ---'
-ps | grep -E 'rk_mpi_uvc|rkipc|RkLunch' | grep -v grep || true
+ps | grep -E 'rk_mpi_uvc|RkLunch' | grep -v grep || true
 echo '--- /tmp/app.log ---'
 tail -n 30 /tmp/app.log 2>/dev/null || true"
 }
