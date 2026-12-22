@@ -7,7 +7,7 @@
 - 编译、部署、启停命令见 [applications.md](applications.md#1-构建与部署)；
 - 摄像头数据流、ISP/HDR、SC3336、增益/曝光和 MPP 能力见
   [camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)；
-- 历史踩坑与根因见 [pitfalls.md](pitfalls.md)。
+- 历史踩坑与根因见 [pitfalls.md](pitfalls.md#15-uvcadb-热切换dwc3-卡死与-rv1106-rgn-osd-踩坑记录)。
 
 ## 1. 连接与 USB gadget 行为
 

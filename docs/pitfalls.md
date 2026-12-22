@@ -171,3 +171,78 @@ CMake 4.x 会把旧工程按 3.5 policy 配置，旧 CMake 忽略该变量；不
 STREAMOFF 与 `camera_control_stop()` 的 3A/ISP 复位并发；当前已改为同步先停 VI/VENC
 再复位 3A/ISP。详细数据流和社区参考（BAY3D/GAMMA_OUT）见
 [camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)。
+
+## 15. UVC/ADB 热切换、DWC3 卡死与 RV1106 RGN OSD 踩坑记录
+
+这次“UVC 自带人脸框叠加”功能表面上只是应用改动，实际连续踩到了 vendor USB 栈和
+RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
+
+### 15.1 USB gadget 切换：不要直接杀应用，UDC 失败写会锁死 configfs
+
+- 现象：切换 `ncm-adb` / `uvc-ncm-adb` 或停止 UVC 应用时：
+  - `dmesg` 出现 `configfs-gadget gadget: uvc: UVC disconnect failed with -110`；
+  - 随后 `ffs_func_unbind` 空指针 oops，调用栈
+    `configfs_composite_bind -> purge_configs_funcs -> ffs_func_unbind`；
+  - configfs 的 `gi->lock` 被 oops 任务持有不释放，之后写 `UDC`、`reboot`、
+    `dwc3-of-simple/unbind` 全部卡住，只能物理断电/复位。
+- 根因：
+  1. `f_uvc` 在 bind 时 `bind_deactivated=true`，应用退出时
+     `uvc_function_disconnect -> usb_function_deactivate -> usb_gadget_disconnect`
+     调 DWC3 `pullup(0)`；RV1106 vendor DWC3 偶发 `dwc3_gadget_run_stop(false)`
+     `DSTS.DEVCTRLHLT` 超时返回 `-ETIMEDOUT`；
+  2. 同一时刻 configfs 切换 gadget，`usb_add_function()` 在 deactivate 失败路径没有
+     从 `c->functions` 移除 UVC，configfs 错误处理又把同一 list 节点加到
+     `cfg->func_list`，list 错乱后 `purge_configs_funcs()` 对未初始化的 FFS function
+     调用 `ffs_func_unbind()`，访问 `func->ffs == NULL` 触发 oops；
+  3. 这不是普通应用退出流程能恢复的状态，`dump` 寄存器可见 DWC3 卡在
+     `RUN_STOP=1` 但 `DSTS.DEVCTRLHLT=1`；单纯 `dwc3-of-simple` unbind/rebind 也不
+     能恢复，只能物理复位。
+- 官方确认：Luckfox issue #296
+  （<https://github.com/LuckfoxTECH/luckfox-pico/issues/296>）中工程师明确说明
+  RV1103/RV1106 peripheral 热插拔/重配不受支持是 DWC3 bug，并给出
+  `dwc3_gadget_fix.patch`；社区另有
+  `rv1103-rv1106-usb-hotplug-full.patch`（DWC3 reconnect workqueue + configfs/FFS
+  UDC 重新绑定 + `f_mass_storage` `-ESHUTDOWN` 修复）和上游 DWC3 soft_connect 修复
+  参考。当前板端**尚未应用**这些内核补丁，仍使用旧非 RT 5.10.160 #6 内核。
+- 当前软件侧规避：
+  - `luckfox-usb-gadget.sh` 切换时 `kill -9 adbd` 并等待进程退出；
+  - 启动 adbd 后轮询 `/dev/usb-ffs/adb/ep1`、`ep2`，确认 FFS 描述符就绪后再写
+    `UDC`；写 `UDC` 检查返回值并报错退出；
+  - `app.sh stop` 先 `SIGTERM` 并等待 `rk_mpi_uvc` 退出（最多 10s），仍存活才
+    `SIGKILL`；随后切回 `ncm-adb`；
+  - **禁止在 UVC 已绑定时直接 `kill -9 rk_mpi_uvc`**；不要在 SSH/ADB 会话里
+    `adb shell reboot` 前保留正在推流的 UVC 应用。
+- 调试弯路：曾尝试在卡死状态 unbind PHY `ff3e0000.usb2-phy`，触发
+  `rockchip_usb2phy_otg_sm_work` oops 且仍无法恢复；物理复位后重新绑定驱动才恢复。
+  卡死时 `lsusb` 无 `2207:0019`、`/sys/class/udc/.../state` 为 `not attached`，
+  不要浪费时间反复切脚本，直接断电复位。
+
+### 15.2 RGN OSD：单块 1280x720 画布不生效，需分块 RGBA8888
+
+- 现象：RockIVA 推理正常、`/dev/mpi/vrgn` 能看到 `OVERLAY 1280x720 2BPP/ARGB8888`
+  与 `rkv_enc` attach，canvas 内存也确实写入（非零字节数 230400/230400），但主机
+  UVC 抓帧里看不到任何叠加；把画布改成 320x96 立即生效。
+- 排除项：
+  - 不是 API 返回失败：`RGN_Create`/`AttachToChn`/`GetCanvasInfo`/
+    `UpdateCanvas`/`SetBitMap` 都返回成功；
+  - 不是 H264/MJPEG 或 VENC channel 1 单独问题：官方
+    `media/samples/simple_test/simple_vi_bind_venc_osd` 在 channel 0 的 MJPEG/H264
+    都能显示 OSD；应用内最终也改用 VENC `channel_id=0`；
+  - 不是线程刷新问题：初始同步画框和线程 40ms 后更新的框都会出现在抓帧里，但
+    `ffmpeg -frames:v 1` 取首帧会看到初始 canvas，验证动态框应取第 2 秒后的帧；
+  - 不是格式本身：`RK_FMT_RGBA8888` + `RK_MPI_RGN_GetCanvasInfo` 写 canvas +
+    `RK_MPI_RGN_UpdateCanvas` 与官方/参考 rkipc 路径一致；2BPP 与 `SetBitMap` 的
+    组合在该 vendor 版本上不作为最终方案。
+- 当前实现：
+  - 画布改用 `RK_FMT_RGBA8888`、VENC `channel_id=0`；
+  - 按 `640x368` 分块覆盖 1280x720（2x2 共 4 个 region，每块独立 RGBA canvas），
+    1920x1080 时自动按同规则扩展为多块（`OSD_MAX_TILES=16` 足够覆盖当前
+    480p/720p/1080p 输出）；
+  - 每帧把所有 tile 的 canvas 清零后按全局坐标把检测框边框裁剪绘制到相交 tile，
+    再逐个 `RK_MPI_RGN_UpdateCanvas`；
+  - `UVC_FACE_TEST_BOX=1` 时在无人脸情况下画固定框验证链路；`UVC_FACE_TEST_FULL`
+    调试填充已移除。
+- 底片验证：抓取 `ffmpeg -f v4l2 -input_format mjpeg -video_size 1280x720
+  -i /dev/video0 -t 3 -c:v copy out.avi`，取 `-ss 2` 帧检查白框/满屏验证，不要只看
+  第一帧。当前 1280x720 实测 4 tile 全白覆盖 100%、测试框边缘位置正确；正常模式
+  无人脸时 `face overlay: 0 face(s)` 不破坏画面。
