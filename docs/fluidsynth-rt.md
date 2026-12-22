@@ -12,6 +12,8 @@ Luckfox Pico Pro Max（RV1106G3 / Cortex-A7 单核 / Buildroot / uClibc）的过
   ~1.2 MB，静态链接 `libfluidsynth`，动态链接 `libasound`、`libglib-2.0`、
   `libgthread-2.0`、`libstdc++`、`libgcc_s`、uClibc；
 - 板端 `GeneralUser-GS.sf2`（30.8 MB）加载约 1.0 s，`mlockall` 成功；
+- 内核已启用 `CONFIG_SND_SEQUENCER=y`，板端 `/dev/snd/seq` 可用；`aplaymidi`
+  实时 MIDI 输入实测 `seq_events=43`、`seq_overflows=0`、`xruns=0`；
 - RT 内核 `5.10.160-rt89` 上，真实硬件声卡
   `hw:CARD=rvacodec,DEV=0` 播放完整重负载
   `/usr/local/fluidsynth/midi/1812_Overture.mid`：
@@ -164,12 +166,23 @@ board_rsync -a --no-times --checksum --numeric-ids -e "$ssh_rsh" \
 card 0: rvacodec [rv-acodec], device 0
 ```
 
-运行默认参数（`--no-seq` 用于跳过未启用的 ALSA sequencer 输入，文件播放不需要）：
+运行默认参数（当前内核 `CONFIG_SND_SEQUENCER=y`，默认会打开 ALSA sequencer
+输入端口；如果只是文件播放也可以加 `--no-seq` 关闭）：
 
 ```bash
 ssh root@172.32.0.93 \
-  '/oem/usr/bin/fluidsynth_rt --no-seq --seconds 5 --profile \
+  '/oem/usr/bin/fluidsynth_rt --seconds 5 --profile \
    --midi-file "/usr/local/fluidsynth/midi/12_Days_Of_Christmas.mid"'
+```
+
+实时 MIDI 输入（另开终端发送）：
+
+```bash
+ssh root@172.32.0.93 \
+  '/oem/usr/bin/fluidsynth_rt --seconds 0 --device hw:CARD=rvacodec,DEV=0'
+# 板端/另一 SSH 会话：
+aplaymidi -l                         # 128:0 fluidsynth_rt MIDI IN
+aplaymidi -p 128:0 /usr/local/fluidsynth/midi/12_Days_Of_Christmas.mid
 ```
 
 重负载测试：
@@ -195,9 +208,8 @@ ssh root@172.32.0.93 \
 
 注意：
 
-- 板端内核当前未启用 `/dev/snd/seq`（`CONFIG_SND_SEQUENCER`），所以不用
-  `--no-seq` 时会打印 `ALSA sequencer open failed` 并继续；要用
-  `aplaymidi -p <client>:0` 实时输入需另外启用内核 sequencer 并重新构建内核；
+- `CONFIG_SND_SEQUENCER=y` 已加入 `rv1106-preempt-rt.config`，只更新内核 `boot`
+  分区后 `/dev/snd/seq` 即出现；无需额外加载模块；
 - `--headphones` 是 RPi2 留下的参数，在 RV1106 上无对应声卡；当前使用
   `rvacodec` 真实硬件声卡。
 
@@ -273,5 +285,5 @@ ssh root@172.32.0.93 \
   SSH 挂起；
 - `/oem/usr/ko/` 中内核模块仍是旧内核构建的，尚未要求合成器使用；后续要验证
   ISP/NPU 等模块时按 [preempt-rt.md](preempt-rt.md) 重建并只更新 `/oem`；
-- 当前只测试了内置 `rvacodec` 播放，未接外部 I2S DAC/USB 声卡，也未测试实时
-  ALSA sequencer 输入。
+- 当前只测试了内置 `rvacodec` 播放与文件 playback / `aplaymidi` 实时 sequencer
+  输入，未接外部 I2S DAC/USB 声卡，也未做实时 MIDI 长时间压力测试。

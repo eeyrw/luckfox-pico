@@ -45,7 +45,8 @@ SoundFont 与 MIDI 不放进 rootfs/Git，按需放到板端 `/usr/local/fluidsy
 ./project/scripts/debug/app.sh fluidsynth_rt deploy
 ```
 
-运行示例：
+运行示例（内核已启用 `CONFIG_SND_SEQUENCER`，默认打开 `/dev/snd/seq` 输入端口；
+仅文件播放可加 `--no-seq`）：
 
 ```bash
 BOARD_HOST=172.32.0.93
@@ -53,6 +54,10 @@ ssh root@$BOARD_HOST '/oem/usr/bin/fluidsynth_rt --seconds 5 \
   --sf2 /usr/local/fluidsynth/soundfonts/GeneralUser-GS.sf2 \
   --device hw:CARD=rvacodec,DEV=0 \
   --midi-file "/usr/local/fluidsynth/midi/12_Days_Of_Christmas.mid" --profile'
+
+# 实时 MIDI：先启动 app，再用 aplaymidi 发到 128:0
+ssh root@$BOARD_HOST '/oem/usr/bin/fluidsynth_rt --seconds 0 --device hw:CARD=rvacodec,DEV=0'
+ssh root@$BOARD_HOST 'aplaymidi -p 128:0 /usr/local/fluidsynth/midi/12_Days_Of_Christmas.mid'
 ```
 
 详细参数见 `--help`、原始 RPi2 说明 `README.rpi2.md` 与项目文档

@@ -163,6 +163,7 @@ CONFIG_HZ_PERIODIC=y
 CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
 CONFIG_FIQ_DEBUGGER=y
 CONFIG_RK_CONSOLE_THREAD=y
+CONFIG_SND_SEQUENCER=y
 ```
 
 说明：
@@ -174,6 +175,8 @@ CONFIG_RK_CONSOLE_THREAD=y
   这是 RT 补丁的预期行为；
 - `HZ_1000` + `HZ_PERIODIC` + `performance` 是按低延迟优先选择的；如果更关注
   功耗/温度，可在首轮验证后回退到 `HZ_100`/`NO_HZ_IDLE`/`ondemand` 再测延迟；
+- `CONFIG_SND_SEQUENCER=y` 提供 `/dev/snd/seq`，供 `fluidsynth_rt` 的实时 MIDI
+  sequencer 输入使用（`aplaymidi -p 128:0` 实测通过）；
 - 当前板子启动参数是 `console=ttyFIQ0`，FIQ debugger 是实际串口控制台，所以暂时
   保留 `CONFIG_FIQ_DEBUGGER=y`；`CONFIG_RK_CONSOLE_THREAD=y` 把普通 printk 输出
   交给 `kconsole` 线程，避免在 RT 上直接长时间占用 console 锁。FIQ handler 本身
