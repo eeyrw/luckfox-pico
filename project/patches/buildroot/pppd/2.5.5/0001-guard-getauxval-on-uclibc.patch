@@ -4,7 +4,7 @@
  #if !defined(__GLIBC__) || __GLIBC__ >= 2
  #include <asm/types.h>		/* glibc 2 conflicts with linux/types.h */
  #include <sys/syscall.h>
-+#if defined(__GLIBC__)
++#if defined(__GLIBC__) && !defined(__UCLIBC__)
  #include <sys/auxv.h>
 +#endif
  #include <linux/capability.h>
@@ -14,7 +14,7 @@
   */
  int ppp_secure_exec(void)
  {
-+#if defined(__GLIBC__)
++#if defined(__GLIBC__) && !defined(__UCLIBC__)
      return getauxval(AT_SECURE) != 0;
 +#else
 +    return 0;
