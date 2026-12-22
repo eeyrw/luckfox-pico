@@ -101,7 +101,6 @@ project/
 | `mk-tftp_sd_update.sh` | 生成 tftp / SD 卡升级描述文件（以及 SD 更新包） |
 | `compress_tool` | 镜像压缩辅助工具 |
 | `sync-patched-source.sh` | 从干净 vendor 基线创建板级源码工作树并应用 kernel/U-Boot patch |
-| `gen_patches_body.sh` | 生成补丁正文的辅助脚本 |
 | `RkLunch-recovery.sh` | recovery 环境的启动脚本 |
 | `rv1106-boot-tb.its`、`rv1126-boot-tb.its`、`boot4recovery.its` | FIT image 配置 |
 | `blank-misc.img`、`recovery-misc.img` | misc 分区辅助镜像 |

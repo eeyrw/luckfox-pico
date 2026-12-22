@@ -27,11 +27,6 @@ UBOOT_PATH=${SDK_SYSDRV_DIR}/source/uboot/u-boot
 source "${PROJECT_TOP_DIR}/scripts/lib/common.sh"
 unset_board_config
 source "${SDK_SYSDRV_DIR}/tools/pc/toolkits/partition_common.sh"
-LEGACY_BOARD_ID=""
-if [ -e "$BOARD_CONFIG" ]; then
-	LEGACY_BOARD_ID=$(board_id_from_config_name "$(basename "$(realpath "$BOARD_CONFIG")")")
-fi
-export LEGACY_BOARD_ID
 
 # Allow selecting a BoardConfig without changing the .BoardConfig.mk symlink.
 BOARD_CONFIG_ARG=""

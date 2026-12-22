@@ -202,110 +202,39 @@ configure_board_output_paths() {
 }
 
 
-# Prepare per-board output directories under output/boards/<board-id> while
-# keeping output/{out,image,config} as stable compatibility symlinks. Legacy
-# flat output directories are migrated to the board recorded by the existing
-# .BoardConfig.mk so an explicit --board build cannot adopt another board's
-# artifacts.
+# Prepare board-scoped output directories and compatibility symlinks.
 prepare_board_output_layout() {
-	local name link target legacy backup
-	local legacy_id legacy_root legacy_work legacy_buildroot
-
 	configure_board_output_paths
 
-	legacy_id="${LEGACY_BOARD_ID:-${RK_LEGACY_BOARD_ID:-$RK_BOARD_ID}}"
-	legacy_root="$SDK_ROOT_DIR/output/boards/$legacy_id"
-	legacy_work="$legacy_root/build/work"
-	legacy_buildroot="$legacy_root/build/buildroot"
+	mkdir -p "$RK_OUTPUT_ROOT" "$RK_BUILD_DIR" "$RK_WORK_DIR" \
+		"$RK_PROJECT_STAGE_DIR" "$SDK_ROOT_DIR/output/boards"
+	mkdir -p "$RK_OUTPUT_ROOT/image" "$RK_OUTPUT_ROOT/config"
 
-	mkdir -p "$RK_OUTPUT_ROOT" "$RK_BUILD_DIR" "$SDK_ROOT_DIR/output/boards"
-
-	# Move real board directories under build/ and keep board-root links for
-	# old tooling and for Buildroot trees that embedded their original path.
-	local build_names=(work out buildroot)
-	for name in "${build_names[@]}"; do
-		local real="$RK_OUTPUT_ROOT/$name"
-		local moved="$RK_BUILD_DIR/$name"
+	local name real link target
+	for name in work out buildroot; do
+		real="$RK_OUTPUT_ROOT/$name"
 		if [ -e "$real" ] && [ ! -L "$real" ]; then
-			if [ ! -e "$moved" ] || [ -z "$(ls -A "$moved" 2>/dev/null)" ]; then
-				[ -d "$moved" ] && rmdir "$moved"
-				mv "$real" "$moved"
-			else
-				local backup="$RK_BUILD_DIR/${name}.legacy.$(date +%s)"
-				msg_warn "Migrating legacy board/$name to $backup"
-				mv "$real" "$backup"
-			fi
+			msg_error "Legacy non-symlink directory found: $real; move it under build/ or remove it"
+			exit 1
 		fi
-		if [ "$name" = out ] && [ -d "$moved" ]; then
-			# Old mirror directories were superseded by build/work and stage/.
-			rm -rf "$moved/sysdrv_out" "$moved/media_out" "$moved/oem" \
-				"$moved/userdata" "$moved/app_out" "$moved"/rootfs_*
-		fi
-		mkdir -p "$moved"
-		[ -L "$real" ] || ln -sfn "build/$name" "$real"
+		mkdir -p "$RK_BUILD_DIR/$name"
+		ln -sfn "build/$name" "$real"
 	done
-	mkdir -p "$RK_WORK_DIR"
 
 	for name in out image config; do
 		link="$SDK_ROOT_DIR/output/$name"
 		target="$RK_OUTPUT_ROOT/$name"
 		if [ -e "$link" ] && [ ! -L "$link" ]; then
-			local legacy_target="$legacy_root/$name"
-			if [ ! -e "$legacy_target" ]; then
-				mkdir -p "$(dirname "$legacy_target")"
-				mv "$link" "$legacy_target"
-			else
-				backup="$RK_OUTPUT_ROOT/${name}.legacy.$(date +%s)"
-				msg_warn "Migrating legacy output/$name to $backup"
-				mv "$link" "$backup"
-			fi
+			msg_error "Legacy non-symlink directory found: $link; remove it before building"
+			exit 1
 		fi
-		mkdir -p "$target"
+		if [ "$name" != out ]; then
+			mkdir -p "$target"
+		fi
 		ln -sfn "boards/$RK_BOARD_ID/$name" "$link"
 	done
 	ln -sfn "boards/$RK_BOARD_ID" "$SDK_ROOT_DIR/output/current"
-
-	# One-time migration of legacy shared build directories into the legacy
-	# board's build workspace so existing build artifacts are not lost.
-	if [ -d "$SDK_SYSDRV_DIR/out" ] && [ ! -L "$SDK_SYSDRV_DIR/out" ] &&
-		[ ! -e "$legacy_work/sysdrv" ]; then
-		mkdir -p "$legacy_work"
-		mv "$SDK_SYSDRV_DIR/out" "$legacy_work/sysdrv"
-	fi
-	for legacy in "$SDK_SYSDRV_DIR"/source/objs_kernel*; do
-		[ -d "$legacy" ] || continue
-		name=$(basename "$legacy")
-		[ -e "$legacy_work/$name" ] || {
-			mkdir -p "$legacy_work"
-			mv "$legacy" "$legacy_work/$name"
-		}
-	done
-	for legacy in "$SDK_SYSDRV_DIR"/source/buildroot/buildroot-*; do
-		[ -d "$legacy" ] && [ ! -L "$legacy" ] || continue
-		name=$(basename "$legacy")
-		if [ ! -e "$legacy_buildroot/$name" ]; then
-			mkdir -p "$legacy_buildroot"
-			mv "$legacy" "$legacy_buildroot/$name"
-			# Buildroot embeds its original TOPDIR in generated host tools
-			# (e.g. output/host/bin/fakeroot). Keep the old path resolvable
-			# solely for migrated legacy trees; fresh builds do not use it.
-			mkdir -p "$SDK_SYSDRV_DIR/source/buildroot"
-			mkdir -p "$legacy_root/build"
-			[ -e "$legacy_root/buildroot" ] || mkdir -p "$legacy_root/buildroot"
-			ln -sfn "$legacy_buildroot/$name" "$SDK_SYSDRV_DIR/source/buildroot/$name"
-			if [ -d "$legacy_root/buildroot" ] && [ ! -L "$legacy_root/buildroot" ] && [ -z "$(ls -A "$legacy_root/buildroot" 2>/dev/null)" ]; then
-				rmdir "$legacy_root/buildroot"
-			fi
-			[ -e "$legacy_root/buildroot" ] || ln -sfn "build/buildroot" "$legacy_root/buildroot"
-		fi
-	done
-	if [ -d "$SDK_MEDIA_DIR/out" ] && [ ! -L "$SDK_MEDIA_DIR/out" ] &&
-		[ ! -e "$legacy_work/media" ]; then
-		mkdir -p "$legacy_work"
-		mv "$SDK_MEDIA_DIR/out" "$legacy_work/media"
-	fi
 }
-
 
 # Export the effective shell configuration in GNU Make syntax so subsystem
 # Makefiles can be invoked directly without silently falling back to their
