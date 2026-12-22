@@ -101,7 +101,6 @@ function finish_build() {
 	build_kernel) _stage=kernel ;;
 	build_rootfs) _stage=rootfs ;;
 	build_media) _stage=media ;;
-	build_app) _stage=app ;;
 	build_driver) _stage=driver ;;
 	build_sysdrv) _stage=sysdrv ;;
 	build_recovery) _stage=recovery ;;
@@ -135,7 +134,6 @@ configure_board_output_paths() {
 	export SYSDRV_KERNEL_OBJS_BASE="$RK_WORK_DIR"
 	export BUILDROOT_DIR="$RK_OUTPUT_ROOT/buildroot"
 	export RK_MEDIA_OUTPUT="$RK_WORK_DIR/media"
-	export RK_APP_OUTPUT="$RK_WORK_DIR/app"
 }
 
 
@@ -208,11 +206,6 @@ prepare_board_output_layout() {
 		[ ! -e "$legacy_work/media" ]; then
 		mkdir -p "$legacy_work"
 		mv "$SDK_MEDIA_DIR/out" "$legacy_work/media"
-	fi
-	if [ -d "$SDK_APP_DIR/out" ] && [ ! -L "$SDK_APP_DIR/out" ] &&
-		[ ! -e "$legacy_work/app" ]; then
-		mkdir -p "$legacy_work"
-		mv "$SDK_APP_DIR/out" "$legacy_work/app"
 	fi
 }
 

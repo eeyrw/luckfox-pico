@@ -61,16 +61,6 @@ function __PACKAGE_RESOURCES() {
 
 	__COPY_FILES $RK_PROJECT_PATH_SYSDRV/kernel_drv_ko/ $_install_dir/ko
 
-	# App artifacts are opt-in: do not package stale work/app_out when no
-	# application was selected for this board build (clean SBC base image).
-	if [ -n "${RK_APP_TYPE:-}" ]; then
-		__COPY_FILES $RK_PROJECT_PATH_APP/bin $_install_dir/bin/
-		__COPY_FILES $RK_PROJECT_PATH_APP/lib $_install_dir/lib/
-		__COPY_FILES $RK_PROJECT_PATH_APP/share $_install_dir/share/
-		__COPY_FILES $RK_PROJECT_PATH_APP/usr $_install_dir/
-		__COPY_FILES $RK_PROJECT_PATH_APP/etc $_install_dir/etc/
-	fi
-
 	__COPY_FILES $RK_PROJECT_PATH_MEDIA/bin $_install_dir/bin/
 	__COPY_FILES $RK_PROJECT_PATH_MEDIA/lib $_install_dir/lib/
 	__COPY_FILES $RK_PROJECT_PATH_MEDIA/share $_install_dir/share/
@@ -152,13 +142,9 @@ function __PACKAGE_OEM() {
 
 function __PACKAGE_USERDATA() {
 	local userdata_media="$RK_PROJECT_PATH_MEDIA/install_to_userdata"
-	local userdata_app="$RK_PROJECT_PATH_APP/install_to_userdata"
 
 	if [ -d "$userdata_media" ] && [ -n "$(ls -A "$userdata_media")" ]; then
 		cp -rfa "$userdata_media"/* "$RK_PROJECT_PACKAGE_USERDATA_DIR"
-	fi
-	if [ -d "$userdata_app" ] && [ -n "$(ls -A "$userdata_app")" ]; then
-		cp -rfa "$userdata_app"/* "$RK_PROJECT_PACKAGE_USERDATA_DIR"
 	fi
 }
 
@@ -180,9 +166,6 @@ echo Build Time:  $(date "+%Y-%m-%d-%T")
 echo SDK Version: ${GLOBAL_SDK_VERSION}
 EOF
 		chmod a+x $RK_PROJECT_PACKAGE_ROOTFS_DIR/bin/sdkinfo
-		if [ -n "${RK_APP_TYPE:-}" ]; then
-			__COPY_FILES $RK_PROJECT_PATH_APP/root $RK_PROJECT_PACKAGE_ROOTFS_DIR
-		fi
 	fi
 	__COPY_FILES $RK_PROJECT_PATH_MEDIA/root $RK_PROJECT_PACKAGE_ROOTFS_DIR
 	__COPY_FILES $SDK_ROOT_DIR/external $RK_PROJECT_PACKAGE_ROOTFS_DIR
@@ -517,82 +500,6 @@ function __PREPARE_BOARD_CFG() {
 }
 
 
-function __RUN_POST_CLEAN_FILES() {
-	echo "================================================================================"
-
-	local dir_find todo_files
-	if [ -d "$RK_PROJECT_PACKAGE_ROOTFS_DIR" ]; then
-		dir_find="$RK_PROJECT_PACKAGE_ROOTFS_DIR"
-	fi
-	if [ -d "$RK_PROJECT_PACKAGE_OEM_DIR" ]; then
-		dir_find="$dir_find $RK_PROJECT_PACKAGE_OEM_DIR"
-	fi
-
-	if [ -n "$RK_AUDIO_MODEL" ]; then
-		if find $dir_find -type f -name "rkaudio*.rknn" | grep -w $RK_AUDIO_MODEL; then
-			echo "Found config RK_AUDIO_MODEL: $RK_AUDIO_MODEL"
-			todo_files=$(find $dir_find -name "rkaudio*.rknn" | grep -v $RK_AUDIO_MODEL || echo "")
-			if [ -n "$todo_files" ]; then
-				rm -rfv $todo_files
-			fi
-		fi
-		if [ "$RK_AUDIO_MODEL" = "NONE" ]; then
-			todo_files=$(find $dir_find -name "rkaudio*.rknn")
-			if [ -n "$todo_files" ]; then
-				rm -rfv $todo_files
-			fi
-		fi
-	fi
-	echo "================================================================================"
-
-	if [ -n "$RK_AIISP_MODEL" ]; then
-		if find $dir_find -type f -name $RK_AIISP_MODEL | grep -w $RK_AIISP_MODEL; then
-			echo "Found config RK_AIISP_MODEL: $RK_AIISP_MODEL"
-			todo_files=$(find $dir_find -name "*.aiisp" | grep -v $RK_AIISP_MODEL || echo "")
-			if [ -n "$todo_files" ]; then
-				rm -rfv $todo_files
-			fi
-		fi
-		if [ "$RK_AIISP_MODEL" = "NONE" ]; then
-			todo_files=$(find $dir_find -name "librkpostisp.so" -o -name "*.aiisp" || echo "")
-			if [ -n "$todo_files" ]; then
-				rm -rfv $todo_files
-			fi
-		fi
-	fi
-	echo "================================================================================"
-
-	if [ -n "$RK_NPU_MODEL" ]; then
-		if find $dir_find -type f -name $RK_NPU_MODEL | grep -w $RK_NPU_MODEL; then
-			todo_files=$(find $dir_find -type f -name "object*.data" | grep -v $RK_NPU_MODEL)
-			if [ -n "$todo_files" ]; then
-				rm -rfv $todo_files
-			fi
-
-			local target_npu_data
-			target_npu_data=$(find $dir_find -type f -name $RK_NPU_MODEL)
-			if [ ! "${RK_NPU_MODEL}x" = "object_detection_pfp.datax" ]; then
-				if [ "$RK_BUILD_APP_TO_OEM_PARTITION" = "y" ]; then
-					mkdir -p $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib
-					mv $target_npu_data $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/object_detection_pfp.data
-				else
-					mkdir -p $RK_PROJECT_PACKAGE_ROOTFS_DIR/oem/usr/lib
-					mv $target_npu_data $RK_PROJECT_PACKAGE_ROOTFS_DIR/oem/usr/lib/object_detection_pfp.data
-				fi
-			fi
-		fi
-		if [ "$RK_NPU_MODEL" = "NONE" ]; then
-			todo_files=$(find $dir_find -name "object*.data" || echo "")
-			if [ -n "$todo_files" ]; then
-				rm -rfv $todo_files
-			fi
-		fi
-	fi
-	echo "================================================================================"
-
-}
-
-
 function __RUN_POST_BUILD_SCRIPT() {
 	local tmp_path
 	tmp_path=$(realpath $BOARD_CONFIG)
@@ -600,7 +507,6 @@ function __RUN_POST_BUILD_SCRIPT() {
 	if [ -f "$tmp_path/$RK_POST_BUILD_SCRIPT" ]; then
 		$tmp_path/$RK_POST_BUILD_SCRIPT
 	fi
-	__RUN_POST_CLEAN_FILES
 }
 
 
@@ -608,8 +514,6 @@ function __RUN_PRE_BUILD_OEM_SCRIPT() {
 	local tmp_path
 	tmp_path=$(realpath $BOARD_CONFIG)
 	tmp_path=$(dirname $tmp_path)
-
-	__RUN_POST_CLEAN_FILES
 
 	if [ -f "$tmp_path/$RK_PRE_BUILD_OEM_SCRIPT" ]; then
 		bash -x $tmp_path/$RK_PRE_BUILD_OEM_SCRIPT

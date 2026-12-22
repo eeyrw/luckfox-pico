@@ -198,7 +198,6 @@ Build:
   rootfs             - Build root filesystem
   sysdrv             - Build U-Boot, kernel and rootfs
   media              - Build Rockchip media libraries
-  app                - Build applications
   env                - Build U-Boot environment image
   meta               - Build metadata image
   recovery           - Build recovery image
@@ -207,13 +206,13 @@ Build:
   unpackimg          - Unpack existing update.img
   factory            - Build factory/programmer images
   ota                - Package update_ota.tar
-  all                - Build sysdrv, media and app
+  all                - Build sysdrv and media
   allsave            - Build everything and save release output
   (no option)        - Same as allsave
   DEBUG              - Prefix option to keep debug symbols
 
 Clean / save:
-  clean [all|uboot|kernel|rootfs|driver|sysdrv|media|app|recovery]
+  clean [all|uboot|kernel|rootfs|driver|sysdrv|media|recovery]
                      - Clean selected component (default: all)
   save [uboot|kernel|buildroot]
                      - Save defconfigs, or all images and debug info
@@ -264,7 +263,6 @@ function build_info() {
 
 	make info -C ${SDK_SYSDRV_DIR}
 	make info -C ${SDK_MEDIA_DIR}
-	make info -C ${PROJECT_TOP_DIR}/app
 
 	build_check_power_domain
 }
@@ -363,7 +361,11 @@ function build_check() {
 
 __SHOW_ACTIVE_CONFIG() {
 	if [ -n "$RK_KERNEL_DTS" ]; then
-		msg_info "Kernel DTS: ${KERNEL_PATH}/arch/arm/boot/dts/$RK_KERNEL_DTS"
+		local dts_path
+		dts_path=$(find "$SDK_ROOT_DIR/project/boards" \
+			-path "*/dts/$RK_KERNEL_DTS" -print -quit 2>/dev/null)
+		[ -n "$dts_path" ] || dts_path="$KERNEL_PATH/arch/arm/boot/dts/$RK_KERNEL_DTS"
+		msg_info "Kernel DTS: ${dts_path}"
 	fi
 	if [ -n "$RK_KERNEL_DEFCONFIG" ]; then
 		msg_info "Kernel defconfig: ${KERNEL_PATH}/arch/arm/configs/$RK_KERNEL_DEFCONFIG"

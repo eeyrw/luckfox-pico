@@ -8,9 +8,6 @@ source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/board-buildroot-common.sh"
 #################################################
 # Target CHIP
 
-# SBC base image: no default application; build/deploy apps individually.
-export RK_APP_TYPE=
-
 # Config CMA size in environment
 export RK_BOOTARGS_CMA_SIZE="66M"
 
@@ -99,10 +96,6 @@ export RK_BUILD_APP_TO_OEM_PARTITION=y
 
 # enable rockchip wifi
 export RK_ENABLE_WIFI=y
-
-# config wifi ssid and passwd
-export LF_WIFI_SSID="Your wifi ssid"
-export LF_WIFI_PSK="Your wifi password"
 
 #################################################
 # 	PRE and POST

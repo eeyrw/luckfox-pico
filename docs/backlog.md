@@ -115,143 +115,164 @@
 
 ## P2：长期架构优化
 
-执行原则：按 `P2.1 → P2.2 → P2.3 → P2.4 → P2.5 → P2.6 → P2.7`
+执行原则：按 `P2.1 → P2.2 → P2.3 → P2.4 → P2.5 → P2.6 → P2.7 → P2.8`
 顺序推进，每一阶段保持可独立构建、可回退、可提交；前一阶段的验收未通过前不进入
-下一阶段的大改。板级硬件差异通过组合复用，不再为每个板×介质×系统复制一整份配置。
+下一阶段的大改。板级硬件差异通过组合复用，不再为每个板×介质×系统复制一整份配置；
+板级构建只关注板子本身，特定应用独立构建实验。
 
 ### P2.1 板级 DTS/DTSI 与板级 Kconfig fragment 外部化（当前优先）
 
-- [ ] **P2.1.1 建立外部板级硬件目录**
+- [x] **P2.1.1 建立外部板级硬件目录**
   - 新建 `project/boards/<soc>/<board>/` 与 `project/boards/<soc>/common/`
   - 将 kernel 树内 17 个 Luckfox 板级 `.dts`/`.dtsi` 移到对应 board/common 的 `dts/`
   - 将 U-Boot 树内 Luckfox 板级 DTS、defconfig、板级 fragment 移到外部对应目录
   - vendor kernel/U-Boot 树只保留 SoC/EVB 公共 dtsi、源码和原厂基线，不再保留 Luckfox 板级文件
-- [ ] **P2.1.2 kernel 构建支持外部 DTS 编译**
+- [x] **P2.1.2 kernel 构建支持外部 DTS 编译**
   - 预处理 include 顺序为：板级 `dts/` → vendor `arch/arm/boot/dts/`
   - 使用 kernel 自己构建出的 `scripts/dtc/dtc` 和 `-@`（`CONFIG_DTC_SYMBOLS=y`）
   - 直接在 `output/boards/<target>/build/kernel/` 生成 `.dtb`，不向 vendor 树复制/软链文件
   - 板级 DTS 仍可通过 `#include "rv1106.dtsi"` 等引用 vendor 公共 dtsi
-- [ ] **P2.1.3 外置板级/U-Boot/kernel fragment**
+- [x] **P2.1.3 外置板级/U-Boot/kernel fragment**
   - 将 `rv1106-bt.config`、`rv1106-gt911-module.config`、
     `luckfox_rv1106-wwan-ndis-ppp.config`、`rv1106-smart-door.config`、
     `rv1106-recovery.config`、`rv1106-nand.config` 等按归属分类到
     board/common/profile 目录
   - 外置 U-Boot 板级配置和 `rk-sfc.config`/`rk-emmc.config` 等项目使用的 fragment
   - 构建时在工作区合并生成最终 `.config`，不修改 vendor 树中的 configs
-- [ ] **P2.1.4 验证 P2.1**
+- [~] **P2.1.4 验证 P2.1**
+  - 已完成 host 构建验证：15 个组合对应内核/U-Boot 外部 DTS 编译通过，Pro Max（Buildroot/FASTBOOT）kernel 与 U-Boot 构建通过；板子恢复后补烧录启动验证
   - 外部编译得到的 Pro Max DTB 与旧 DTB 用 `dtc -I dtb -O dts` 做语义对比
   - `./build.sh kernel`、直接 `make -C sysdrv kernel` 均可使用外部 DTS
   - 板子可用时烧写验证启动、SFC/摄像头/U-Boot 环境参数不回归
   - 更新 `docs/device-tree-overlay.md`、`docs/sysdrv-layout.md`
 
-### P2.2 引入 board / storage / feature / product / target 配置模型
+### P2.2 清理应用特化，板级构建只关注板子
 
-- [ ] **P2.2.1 拆分配置层级与目录**
+- [x] **P2.2.1 移除板级构建中的应用目标与配置**
+  - 删除 `project/app/Makefile` 聚合目标；`build.sh` 移除 `app` 命令、`all` 中的
+    `build_app`、`clean app` 及保存 app_out 逻辑
+  - BoardConfig 移除 `RK_APP_TYPE`、`RK_AIISP_MODEL`、`RK_AUDIO_MODEL`、
+    `RK_NPU_MODEL`、`LF_WIFI_SSID/PSK` 等应用/部署特化项
+  - `rootfs.sh`/`package.sh` 不再复制 `app_out` 或按 app 模型筛选内容；firmware 只依赖
+    rootfs/media 等板级产物
+  - 独立应用仍通过 `project/scripts/debug/app.sh` 或直接 `make -C project/app/<pkg>`
+    构建/部署；已验证 `uvc_tiny build` 不受影响
+- [ ] **P2.2.2 归档/清理不再用于 SBC 的特定应用包与脚本**
+  - 评审 `project/app/{rkipc,rk_smart_door,ipcweb,wifi_app,fastboot_client}` 等非 SBC
+    应用：移入 archive/独立分支或删除默认可构建入口，只保留按需单独实验的包
+  - 清理 `project/cfg/BoardConfig_IPC/luckfox-rv1106-tb-*.sh` 中 `smart_door` 等应用
+    启动/杀进程特化逻辑，旧 fastboot 板型确认退役后同步归档
+  - 更新 `docs/applications.md`、`docs/build-flow.md`、`docs/project-layout.md`
+  - 验收：板级构建流程中不存在特定应用名称/目标/特殊模型变量，默认镜像仅含 SBC 基础系统
+
+### P2.3 引入 board / storage / feature / product / target 配置模型
+
+- [ ] **P2.3.1 拆分配置层级与目录**
   - `project/boards/<soc>/<board>/board.mk`：硬件事实（DTS、sensor/IQ、板级外设、
     板级 overlay/patch）
   - `project/profiles/storage/*.mk`：启动介质、分区、FS、U-Boot/kernel 存储 fragment
   - `project/profiles/features/*.mk`：wifi/wifibt/rgb/modem/recovery 等能力
   - `project/profiles/product/*.mk`：SBC、UVC、IPC、fastboot 等产品形态
   - `project/targets/*.mk`：只做 `BOARD/STORAGE/ROOTFS/PRODUCT/FEATURES` 组合和少量覆盖
-- [ ] **P2.2.2 实现统一配置加载器**
+- [ ] **P2.3.2 实现统一配置加载器**
   - 固定加载顺序：SoC common → board → storage → feature → product → target → CLI/env
   - 标量覆盖显示来源；列表统一 `+=`；不同硬件层/storage 层重复定义直接报错
   - Wi-Fi SSID/PSK 等部署密钥不写入 target 和生成的 `board.mk`，改为本地 secret/env
   - 生成 `output/boards/<target>/config/{resolved.mk,linux.fragments,uboot.fragments,rootfs.overlays,manifest.txt}`
-- [ ] **P2.2.3 迁移 15 个 BoardConfig 组合**
+- [ ] **P2.3.3 迁移 15 个 BoardConfig 组合**
   - 基于 9 块板 × `spi_nand`/`spi_nor`/`emmc`/`sd_card` × `buildroot`/busybox/fastboot
     建立 target
   - 旧 `project/cfg/BoardConfig_IPC/BoardConfig-*.mk` 保留名字映射/兼容包装一个周期
   - `./build.sh info`、`--board`、`lunch` 和直接 `make -C sysdrv` 均读取同一份解析结果
   - 只读命令不创建/改写输出文件
-- [ ] **P2.2.4 验证 P2.2**
+- [ ] **P2.3.4 验证 P2.3**
   - 对 15 个旧组合比较迁移前后的有效变量、kernel/Buildroot 最终 `.config`、
     DTS、overlay 列表和分区参数
   - `info` 输出显示每个关键参数的来源层，便于排查
 
-### P2.3 统一分区表与镜像定义
+### P2.4 统一分区表与镜像定义
 
-- [ ] **P2.3.1 用结构化分区表替换两套字符串**
+- [ ] **P2.4.1 用结构化分区表替换两套字符串**
   - 在 storage profile 中维护单一分区表（名称、大小/偏移、FS/类型、镜像来源）
   - 由同一份定义派生 `mtdparts`/`blkdevparts`、env 大小/偏移、rootfs 挂载表/
     `S20linkmount`、各镜像打包参数和 update/factory 清单
   - 移除 `RK_PARTITION_CMD_IN_ENV` 与 `RK_PARTITION_FS_TYPE_CFG` 的同步维护
-- [ ] **P2.3.2 收敛 boot/FIT 镜像生成**
+- [ ] **P2.4.2 收敛 boot/FIT 镜像生成**
   - 统一 kernel `mkimg` 与 `project/scripts*/mk-fitimage.sh` 的 FIT/boot.img 生成逻辑
   - 合并 `project/scripts/` 与 `project/sfc_scripts/` 中重复的 FIT/压缩/恢复脚本
   - boot 镜像根据同一份存储/产品配置生成，不再按板型散落分支
-- [ ] **P2.3.3 验证 P2.3**
+- [ ] **P2.4.3 验证 P2.4**
   - 对比迁移前后各分区镜像的 offset/size、env 内容、bootargs 和 update.img 结构
   - 至少验证 `spi_nand`、`emmc`、`sd_card` 三种打包路径
 
-### P2.4 patch 与第三方源码边界整理
+### P2.5 patch 与第三方源码边界整理
 
-- [ ] **P2.4.1 建立统一 patch 仓库**
+- [ ] **P2.5.1 建立统一 patch 仓库**
   - 新建 `project/patches/{linux,uboot,buildroot,packages,media}/<version>/`
   - 约定按编号排序或 `series` 显式排序，统一在工作区应用，禁止修改 vendor 源树
   - 构建 manifest 记录实际生效的 patch 列表
-- [ ] **P2.4.2 清理重复/隐藏 patch**
+- [ ] **P2.5.2 清理重复/隐藏 patch**
   - 去掉 sysdrv 板级包内“源码树内 patch + `*-patches` 目录”的重复副本
     （android-tools、eudev、openssl 等）
   - 将 busybox/media 的 patch 收敛到统一目录，保留单一应用入口
   - Buildroot external 迁到清晰位置 `project/buildroot/`，其
     `BR2_GLOBAL_PATCH_DIR` 指向 `project/patches/buildroot`
-- [ ] **P2.4.3 提取项目自有 kernel/U-Boot 改动**
+- [ ] **P2.5.3 提取项目自有 kernel/U-Boot 改动**
   - 以干净 vendor 源码为基线，将 UVC gadget、SFC 相关修改、后续驱动修复等整理成
     `project/patches/linux/<version>/`
   - 清理 kernel/U-Boot 树中不再引用的 Luckfox 文件
   - 验证“vendor 基线 + patch 系列”可重现当前固件行为
-- [ ] **P2.4.4 验证 P2.4**
+- [ ] **P2.5.4 验证 P2.5**
   - 检查不存在同一 patch 两份副本、不存在直接修改 vendor 源码树的构建步骤
   - 从干净源码重新应用 patch 并完成构建
 
-### P2.5 rootfs / oem / userdata 组装与 staging 统一
+### P2.6 rootfs / oem / userdata 组装与 staging 统一
 
-- [ ] **P2.5.1 重构板级输出目录**
+- [ ] **P2.6.1 重构板级输出目录**
   - 板级工作区拆为 `config/`、`build/`、`stage/{rootfs,oem,userdata,boot}/`、`image/`
   - kernel/uboot/buildroot/media/app 只写 `build/`；安装物只写 `stage/`；最终镜像只写 `image/`
   - 保持 `output/boards/<target>/` 隔离和必要的 `output/{out,image,config}` 兼容链接
-- [ ] **P2.5.2 Buildroot / overlay / app / media 统一组装**
+- [ ] **P2.6.2 Buildroot / overlay / app / media 统一组装**
   - Buildroot `TARGET_DIR`/产物直接进入 `stage/rootfs`，静态 overlay 由 Buildroot
     post-build 一次性应用
   - media/app/ko/IQ 按 product/storage 配置安装到 `stage/oem`，userdata 写到 `stage/userdata`
   - 去掉 `rootfs.tar` 打包→解包→再拷贝→再打包的往返
   - 移除重复的 rootfs 拷贝、heredoc 生成逻辑，统一使用模板
-- [ ] **P2.5.3 收敛 legacy rootfs/fastboot 分支**
+- [ ] **P2.6.3 收敛 legacy rootfs/fastboot 分支**
   - buildroot 与 busybox 共用 staging/打包边界；busybox/fastboot 作为明确 product 分支隔离
   - recovery tiny rootfs 复用同一套基础 rootfs 组装接口
-- [ ] **P2.5.4 验证 P2.5**
+- [ ] **P2.6.4 验证 P2.6**
   - 对比迁移前后 `stage/rootfs`、`stage/oem`、`stage/userdata` 文件清单和内容
   - 推流、启动脚本、IQ/ko/媒体库路径不回归
 
-### P2.6 精简编译与打包编排
+### P2.7 精简编译与打包编排
 
-- [ ] **P2.6.1 单一构建编排与真实依赖**
+- [ ] **P2.7.1 单一构建编排与真实依赖**
   - `build.sh` 退化为薄入口：解析 target/命令、生成解析配置、调用统一构建入口
   - 消除 `project/scripts/lib/build.sh` 与 `sysdrv/mk/*.mk` 的重复阶段编排
   - 用真实文件依赖/stamp 校验产物，板级配置或输入变化导致缺失/过期时直接失败
-- [ ] **P2.6.2 精简阶段与增量构建**
+- [ ] **P2.7.2 精简阶段与增量构建**
   - 明确 `configure → uboot/kernel/media/app/buildroot → stage → image → firmware`
     的 DAG，允许独立阶段并行
   - `firmware` 只做镜像打包，不再重新决定 app/media/rootfs 内容
   - kernel 不再每次无条件 `mrproper`/`distclean`；分离 board/config 变化清理与源码构建
   - 清理重复的 clean/save/info 分支和旧脚本入口
-- [ ] **P2.6.3 验证 P2.6**
+- [ ] **P2.7.3 验证 P2.7**
   - 验证无改动二次构建只重跑必要阶段
   - 修改 DTS、kernel fragment、app 或分区表分别触发正确的重编/重打包
   - `firmware` 在缺失或过期依赖时明确失败，不静默打包旧产物
 
-### P2.7 清理兼容层、文档与全组合回归
+### P2.8 清理兼容层、文档与全组合回归
 
-- [ ] **P2.7.1 移除迁移兼容层**
+- [ ] **P2.8.1 移除迁移兼容层**
   - 删除旧 `project/cfg/BoardConfig_IPC/` 真实配置（保留必要目标映射或彻底切换）
   - 删除重复脚本、未引用的 vendor 树内 Luckfox 文件、旧输出迁移临时代码
   - 确认 `project/buildroot/`、`project/patches/`、`project/boards/` 为唯一事实来源
-- [ ] **P2.7.2 文档更新**
+- [ ] **P2.8.2 文档更新**
   - 更新 `docs/build-flow.md`、`docs/project-layout.md`、`docs/sysdrv-layout.md`、
     `docs/device-tree-overlay.md`、`docs/backlog.md`
   - 记录如何新增一块板、一个 storage 形态、一个 feature/product，以及如何整理 patch
-- [ ] **P2.7.3 全组合回归**
+- [ ] **P2.8.3 全组合回归**
   - 至少验证：RV1106 Pro Max SPI_NAND Buildroot（SBC/UVC 手动部署）、
     RV1103 SD_CARD/EMMC、RV1106 EMMC、Fastboot/busybox、recovery 路径
   - 汇报构建耗时、镜像布局和已知遗留差异

@@ -42,7 +42,6 @@ project/
 ./build.sh info
 ./build.sh all
 ./build.sh media
-./build.sh app
 ./build.sh firmware
 ./build.sh --board BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk kernel
 ```
@@ -152,7 +151,8 @@ project/cfg/BoardConfig_IPC/
 - `zlib/`：meta 工具用到的 zlib 源码包。
 
 `build_meta` 是否参与构建取决于 BoardConfig 中的 `RK_META_SIZE` / `RK_META_PARAM`。
-`build_app` 会先调用 `build_meta --export` 把 meta 头文件导出到 media 输出目录。
+板级输出不包含应用；单个应用参考包（如 `uvc_app_tiny`）按需通过
+`project/scripts/debug/app.sh` 独立构建和部署，详见 [applications.md](applications.md)。
 
 ## 9. `project/app/`
 

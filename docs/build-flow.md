@@ -41,7 +41,6 @@
 | `./build.sh rootfs` | 编译 sysdrv rootfs（Buildroot/工具/驱动）并展开到 `output/out` |
 | `./build.sh driver` | 编译内核与外部驱动模块 |
 | `./build.sh media` | 编译 Rockchip 媒体库和示例 |
-| `./build.sh app` | 编译应用 |
 | `./build.sh env` | 生成 `env.img` |
 | `./build.sh firmware` | 组装 rootfs/oem/userdata，打包分区镜像和 `update.img` |
 | `./build.sh info` | 只读显示当前配置（不写构建产物） |
@@ -125,13 +124,8 @@
 ├─ build_media
 │  └─ make -C media
 │
-├─ build_app
-│  ├─ 生成 output/out/wifi/wpa_supplicant.conf
-│  ├─ build_meta --export（导出 meta 头文件到 media_out）
-│  └─ make -C project/app
-│
 └─ build_firmware
-   ├─ 检查 rootfs/media/app stage stamp
+   ├─ 检查 rootfs/media stage stamp
    ├─ build_env（生成 env.img）
    ├─ [fastboot 时 build_meta]
    ├─ 组装 rootfs/oem/userdata 目录
@@ -412,36 +406,12 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
   - `host/`、`rkisp_demo/`、`rga_samples/`
 - stage stamp：`output/out/stamps/media.stamp`
 
-### 3.7 App
+### 3.7 App（已移出板级构建）
 
-**入口**
-
-`./build.sh app` -> `build_app`
-
-**输入**
-
-- `project/app/` 源码（由 `RK_APP_TYPE` 控制，例如 `RKIPC_RV1106`）
-- `project/app/Makefile.param` 生成的 app 配置
-- `RK_ENABLE_WIFI`、`LF_WIFI_SSID`、`LF_WIFI_PSK`
-- `project/make_meta/include/*.h`（由 `build_meta --export` 导出）
-- `output/out/media_out/{include,lib}`（媒体头文件和库）
-- 交叉工具链
-- 宿主机编译产物（包级输出/构建目录位于 `<RK_WORK_DIR>/app_pkg/<pkg>/` 与 `<RK_WORK_DIR>/app_build/<pkg>/`）
-
-**流程与输出**
-
-1. 生成 Wi-Fi 配置：
-   - 输入：`LF_WIFI_SSID`、`LF_WIFI_PSK`
-   - 输出：`output/out/wifi/wpa_supplicant.conf`（权限 600；不再写源码树）
-2. 导出 meta 头文件：
-   - 输入：`project/make_meta/include/*.h`
-   - 输出：`output/out/media_out/include/*.h`
-3. 构建应用：
-   - 中间产物：`<RK_WORK_DIR>/app_pkg/<pkg>`、`<RK_WORK_DIR>/app_build/<pkg>`、`<RK_WORK_DIR>/app/default`
-   - 最终输出：`output/out/app_out/`
-     - `bin/`、`lib/`、`include/`、`share/`
-     - `root/`（会合并进 rootfs，如 `/etc/wpa_supplicant.conf` 来自 `output/out/wifi/wpa_supplicant.conf`）
-- stage stamp：`output/out/stamps/app.stamp`
+`./build.sh app` 与 `project/app/Makefile` 聚合目标已移除；板级 `all` 只构建
+`sysdrv + media + firmware`。单个应用通过 `project/scripts/debug/app.sh` 直接调用
+对应应用包（如 `uvc_tiny`）构建并部署到板端 `/oem/usr`，详见
+[applications.md](applications.md)。
 
 ### 3.8 Meta（可选）
 
@@ -472,7 +442,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 **前置检查**
 
-- `build_firmware` 检查 stage stamp：`rootfs`、`media`、`app`（当 `RK_APP_TYPE` 非空）
+- `build_firmware` 检查 stage stamp：`rootfs`、`media`
 - stamp 内容为当前板 `output/boards/<board-id>/config/board.mk` 的 MD5（兼容路径 `output/config/board.mk`）；缺失或板级配置变化只打印 warning，提示先执行对应构建命令
 
 #### 3.9.1 env.img
@@ -494,7 +464,6 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 **输入**
 
 - `output/out/rootfs_<libc>_<chip>/`
-- `output/out/app_out/{root,bin,lib,share,usr,etc}`
 - `output/out/media_out/{root,bin,lib,share,usr,...}`
 - `output/out/sysdrv_out/kernel_drv_ko/`
 - `SDK_ROOT_DIR/external/`
@@ -525,7 +494,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
   - 生成 `output/image/oem.img`
 - 否则 oem 合并回 `rootfs/oem`
 - `output/out/userdata/`：
-  - 从 `output/out/app_out/install_to_userdata`、`output/out/media_out/install_to_userdata` 复制
+  - 从 `output/out/media_out/install_to_userdata` 复制
 - 分区镜像：
   - `output/image/rootfs.img`
   - `output/image/oem.img`（独立 oem 分区时）
@@ -589,7 +558,6 @@ output/
 │     │  ├─ sysdrv_out/           # pc 工具、board bin、kernel_drv_ko、rootfs tar
 │     │  ├─ rootfs_<libc>_<chip>/ # 固件打包用 rootfs 目录
 │     │  ├─ media_out/            # 媒体库/头文件/IQ 文件/用户数据
-│     │  ├─ app_out/              # 应用库/可执行文件/root 文件
 │     │  ├─ oem/ userdata/        # oem/userdata 分区内容
 │     │  ├─ wifi/wpa_supplicant.conf
 │     │  └─ ramdisk/              # recovery/极简 rootfs
@@ -638,10 +606,9 @@ output/
   # 兼容路径：output/out/stamps/<stage>.stamp
   ```
 - `stage` 包括：
-  `uboot`、`kernel`、`rootfs`、`sysdrv`、`recovery`、`media`、`app`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
+  `uboot`、`kernel`、`rootfs`、`sysdrv`、`recovery`、`media`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
 - stamp 内容为当前板 `output/boards/<board-id>/config/board.mk` 的 MD5（兼容路径为 `output/config/board.mk`）
 - `build_firmware` 在打包前检查：
   - `rootfs`
   - `media`
-  - `app`（当 `RK_APP_TYPE` 非空）
 - 若对应 stamp 缺失或与当前 `board.mk` 不一致，会给出 warning，提示先重建相应阶段，避免静默打包旧产物。

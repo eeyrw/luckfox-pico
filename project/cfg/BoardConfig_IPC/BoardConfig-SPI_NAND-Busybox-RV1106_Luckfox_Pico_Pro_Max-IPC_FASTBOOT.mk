@@ -8,9 +8,6 @@ source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/board-common.sh"
 
 # Target CHIP
 
-# app config
-export RK_APP_TYPE="RK_FASTBOOT_SERVER SMART_DOOR_RV1106_NORMAL"
-
 # Config CMA size in environment
 export RK_BOOTARGS_CMA_SIZE="32M"
 
@@ -111,13 +108,10 @@ export RK_CAMERA_SENSOR_IQFILES="sc3338_FKO1_30IRC-F16.bin"
 export RK_BUILD_APP_TO_OEM_PARTITION=n
 
 # config AI-ISP model
-export RK_AIISP_MODEL=NONE
 
 # config AUDIO model
-export RK_AUDIO_MODEL=NONE
 
 # config NPU model
-export RK_NPU_MODEL=NONE
 
 # enable rockchip test
 #export RK_ENABLE_ROCKCHIP_TEST=y

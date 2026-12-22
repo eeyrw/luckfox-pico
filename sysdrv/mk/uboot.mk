@@ -3,8 +3,28 @@
 ##########################################################################################
 uboot: prepare
 	@echo -e "$(C_GREEN) ==sysdrv== build uboot  $(C_NORMAL)"
-	@$(MAKE) -C $(UBOOT_DIR) $(UBOOT_CFG) $(UBOOT_CFG_FRAGMENT) || exit 1
-	pushd $(UBOOT_DIR);$(UBOOT_COMPILE_MAKE) $(UBOOT_COMPILE_MAKE_OPTS) CROSS_COMPILE=$(CROSS_COMPILE) || exit 1;popd
+	@test -f "$(UBOOT_CFG_SRC)" || { echo "U-Boot defconfig not found: $(UBOOT_CFG) ($(UBOOT_CFG_SRC))" >&2; exit 1; }
+	@$(MAKE) -C $(UBOOT_DIR) scripts/kconfig/conf || exit 1
+	cd $(UBOOT_DIR) && ./scripts/kconfig/conf --defconfig="$(UBOOT_CFG_SRC)" Kconfig || exit 1
+ifneq ($(strip $(UBOOT_CFG_FRAGMENT_PATHS)),)
+	cd $(UBOOT_DIR) && ./scripts/kconfig/merge_config.sh -m .config \
+		$(UBOOT_CFG_FRAGMENT_PATHS) && \
+		./scripts/kconfig/conf --olddefconfig Kconfig || exit 1
+endif
+	@set -e; cd $(UBOOT_DIR); \
+		dt=$$(sed -n 's/^CONFIG_DEFAULT_DEVICE_TREE="\(.*\)"/\1/p' .config); \
+		ext_dts=""; \
+		for d in $(UBOOT_DTS_DIRS); do \
+			if [ -f "$$d/$$dt.dts" ]; then ext_dts="$$d/$$dt.dts"; break; fi; \
+		done; \
+		ext_env=""; \
+		if [ -n "$$ext_dts" ]; then \
+			echo "Using external U-Boot DTS: $$ext_dts"; \
+			$(MAKE) -C $(UBOOT_DIR) prepare scripts/dtc/dtc; \
+			$(BOARD_DTB_SCRIPT) uboot $(UBOOT_DIR) "$$ext_dts" "$(UBOOT_DIR)/arch/arm/dts/$$dt.dtb"; \
+			ext_env="EXT_DTB=$(UBOOT_DIR)/arch/arm/dts/$$dt.dtb"; \
+		fi; \
+		env $$ext_env $(UBOOT_COMPILE_MAKE) $(UBOOT_COMPILE_MAKE_OPTS) CROSS_COMPILE=$(CROSS_COMPILE)
 	$(AT)test ! -f $(UBOOT_DIR)/uboot.img || cp -fv $(UBOOT_DIR)/uboot.img $(SYSDRV_DIR_OUT_IMAGE)
 ifeq ($(UBOOT_NAND_PAGE_SIZE),4096)
 	$(RKBIN_DIR)/tools/programmer_image_tool -i $(UBOOT_DIR)/$(DOWNLOAD_SRC_BIN) \
@@ -27,6 +47,7 @@ endif
 		$(SYSDRV_DIR_OUT_BOARD)/uboot.debug.tar.bz2)
 
 uboot_clean:
-	rm -rf $(UBOOT_DIR)/fit
+	rm -rf $(UBOOT_DIR)/fit $(UBOOT_DIR)/dts/dt.dtb \
+		$(UBOOT_DIR)/arch/arm/dts/rv1106-luckfox*.dtb
 	pushd $(UBOOT_DIR);$(MAKE) CROSS_COMPILE=$(CROSS_COMPILE) distclean >/dev/null;popd
 

@@ -501,7 +501,7 @@ SAD/滤波等请用 CPU NEON、RGA 或 ISP 替代。
 - Linux `sc3336p.c`（含 1152x648@60 模式）：
   <https://github.com/rockchip-linux/kernel/blob/develop-6.1/drivers/media/i2c/sc3336p.c>
 - 本仓库内核 DTS 摄像头链路：
-  `sysdrv/source/kernel/arch/arm/boot/dts/rv1106-luckfox-pico-pro-max-ipc.dtsi`
+  `project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106-luckfox-pico-pro-max-ipc.dtsi`
 - Luckfox 官方 GStreamer/CSI 示例与 `rk_mpi_vi`/`rk_mpi_vpss`/`rk_mpi_venc`
   头文件：`output/out/media_out/include/`
 

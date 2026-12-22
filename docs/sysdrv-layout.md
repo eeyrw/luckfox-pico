@@ -96,9 +96,9 @@ boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
 
 | 路径 | 内容 |
 | --- | --- |
-| `source/uboot/u-boot/` | U-Boot 源码（Luckfox 配置在 `configs/*luckfox*`、`arch/arm/dts/*luckfox*`） |
+| `source/uboot/u-boot/` | U-Boot 源码和原厂基线；Luckfox 板级 DTS/defconfig/fragment 已移至 `project/boards/<soc>/common|board>/uboot/` |
 | `source/uboot/rkbin/` | Rockchip 预编译 loader/工具与 `RKBOOT/*.ini` |
-| `source/kernel/` | Linux 5.10 内核源码（Luckfox defconfig/DTS 在树内） |
+| `source/kernel/` | Linux 5.10 内核源码；Luckfox 板级 DTS/DTSI 与板级 fragment 已移至 `project/boards/`，vendor 树仅保留 SoC/EVB 公共 dtsi、驱动与基线 defconfig |
 | `source/mcu/` | RT-Thread MCU 工程（`build.sh` + `rt-thread/` + `project/`），由 `./build.sh mcu` 调用；首次需要下载 RISC-V 工具链 |
 | `source/buildroot/` | 旧版共享 Buildroot 工作目录；板级构建模式使用 `output/boards/<board>/buildroot/buildroot-2025.02.21/`，这里仅在迁移旧工作区时保留一个兼容 symlink，避免老构建产物路径失效 |
 

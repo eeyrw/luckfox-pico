@@ -13,41 +13,6 @@ function build_tool() {
 }
 
 
-function build_app() {
-	if [ "$RK_ENABLE_WIFI" = "y" ]; then
-		echo "Set Wifi SSID and PASSWD"
-		check_config LF_WIFI_PSK LF_WIFI_SSID || return 0
-		local wifi_tmp="${WIFI_CONFIG_FILE}.tmp"
-		mkdir -p "$(dirname "$WIFI_CONFIG_FILE")"
-		cat >"$wifi_tmp" <<EOF
-ctrl_interface=/var/run/wpa_supplicant
-ap_scan=1
-update_config=1
-
-network={
-	ssid="$LF_WIFI_SSID"
-	psk="$LF_WIFI_PSK"
-	key_mgmt=WPA-PSK
-}
-EOF
-		chmod 600 "$wifi_tmp"
-		mv -f "$wifi_tmp" "$WIFI_CONFIG_FILE"
-	fi
-
-	check_config RK_APP_TYPE || return 0
-
-	echo "============Start building app============"
-	echo "TARGET_APP_CONFIG=$RK_APP_DEFCONFIG $RK_APP_DEFCONFIG_FRAGMENT $RK_APP_TYPE"
-	echo "========================================="
-
-	build_meta --export --media_dir $RK_PROJECT_PATH_MEDIA # export meta header files
-	#build_meta --export --media_dir $RK_PROJECT_PATH_MEDIA # for rtl8723bs
-	test -d ${SDK_APP_DIR} && make -C ${SDK_APP_DIR}
-
-	finish_build
-}
-
-
 function __modify_file() {
 	local todo_file=$1 target_file=$2 key=$3 value=$4
 	mkdir -p "$RK_PROJECT_PATH_FASTBOOT"
@@ -103,7 +68,9 @@ function build_uboot() {
 		fi
 	fi
 
-	make uboot -C ${SDK_SYSDRV_DIR} UBOOT_CFG=${RK_UBOOT_DEFCONFIG} UBOOT_CFG_FRAGMENT=${RK_UBOOT_DEFCONFIG_FRAGMENT} SYSDRV_UBOOT_RKBIN_OVERLAY_INI=$uboot_rkbin_ini
+	make uboot -C ${SDK_SYSDRV_DIR} UBOOT_CFG=${RK_UBOOT_DEFCONFIG} \
+		"UBOOT_CFG_FRAGMENT=${RK_UBOOT_DEFCONFIG_FRAGMENT}" \
+		SYSDRV_UBOOT_RKBIN_OVERLAY_INI=$uboot_rkbin_ini
 
 	finish_build
 }
@@ -204,7 +171,7 @@ function build_kernel() {
 		$kernel_build_options \
 		KERNEL_DTS=${RK_KERNEL_DTS} \
 		KERNEL_CFG=${RK_KERNEL_DEFCONFIG} \
-		KERNEL_CFG_FRAGMENT=${RK_KERNEL_DEFCONFIG_FRAGMENT}
+		"KERNEL_CFG_FRAGMENT=${RK_KERNEL_DEFCONFIG_FRAGMENT}"
 
 	finish_build
 }
@@ -302,7 +269,7 @@ function build_recovery() {
 		SYSDRV_BUILD_RECOVERY=y \
 		KERNEL_DTS="$RK_KERNEL_DTS" \
 		KERNEL_CFG="$RK_KERNEL_DEFCONFIG" \
-		KERNEL_CFG_FRAGMENT="$RK_KERNEL_DEFCONFIG_FRAGMENT"
+		"KERNEL_CFG_FRAGMENT=$RK_KERNEL_DEFCONFIG_FRAGMENT"
 
 	make -C "${SDK_SYSDRV_DIR}" \
 		OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR="$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS" \
@@ -421,7 +388,6 @@ function build_all() {
 
 	build_sysdrv
 	build_media
-	build_app
 	build_firmware
 
 	finish_build
@@ -454,17 +420,12 @@ function build_clean() {
 		make distclean -C ${SDK_MEDIA_DIR}
 		rm -rf $RK_PROJECT_PATH_MEDIA
 		;;
-	app)
-		make distclean -C ${SDK_APP_DIR}
-		rm -rf $RK_PROJECT_PATH_APP
-		;;
 	recovery)
 		make kernel_clean -C ${SDK_SYSDRV_DIR} SYSDRV_BUILD_RECOVERY=y
 		;;
 	all)
 		make distclean -C ${SDK_SYSDRV_DIR}
 		make distclean -C ${SDK_MEDIA_DIR}
-		make distclean -C ${SDK_APP_DIR}
 		rm -rf ${RK_PROJECT_OUTPUT_IMAGE} ${RK_PROJECT_OUTPUT}
 		rm -rf ${SDK_ROOT_DIR}/output ${SDK_ROOT_DIR}/config
 		rm -rf ${SDK_ROOT_DIR}/sysdrv/source/kernel/out
@@ -548,9 +509,6 @@ function build_save() {
 
 		test -d $RK_PROJECT_PATH_MEDIA && (cd $RK_PROJECT_PATH_MEDIA &&
 			tar -cf $STUB_DEBUG_FILES_PATH/media_out.lib.tar lib || msg_warn "Not found media_out... ignore")
-
-		test -d $RK_PROJECT_OUTPUT/app_out && cd $RK_PROJECT_OUTPUT &&
-			tar -cf $STUB_DEBUG_FILES_PATH/app_out.tar app_out
 
 		mkdir -p $STUB_DEBUG_FILES_PATH/uboot
 		test -f $RK_PROJECT_PATH_BOARD_BIN/uboot.debug.tar.bz2 && cd $RK_PROJECT_PATH_BOARD_BIN/ &&

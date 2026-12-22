@@ -278,6 +278,35 @@ endif
 UBOOT_CFG ?=
 UBOOT_CFG_FRAGMENT ?=
 
+# Board-level DTS/config fragments live outside the vendor kernel/U-Boot
+# trees under project/boards/<soc>/<board>/ and .../common/.
+SDK_PROJECT_DIR ?= $(abspath $(SYSDRV_DIR)/../project)
+BOARD_DEFS_DIR ?= $(SDK_PROJECT_DIR)/boards
+BOARD_DTB_SCRIPT ?= $(SDK_PROJECT_DIR)/scripts/build-dtb.sh
+
+KERNEL_BOARD_DTS_SEARCH := $(wildcard $(BOARD_DEFS_DIR)/*/*/dts/$(KERNEL_DTS))
+KERNEL_DTS_SRC ?= $(strip $(or $(firstword $(KERNEL_BOARD_DTS_SEARCH)),$(firstword $(wildcard $(KERNEL_DIR)/arch/$(ARCH)/boot/dts/$(KERNEL_DTS)))))
+
+KERNEL_FRAGMENT_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/linux/config) $(wildcard $(BOARD_DEFS_DIR)/*/*/linux/config)
+UBOOT_DEFCONFIG_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/uboot/defconfigs) $(wildcard $(BOARD_DEFS_DIR)/*/*/uboot/defconfigs)
+UBOOT_FRAGMENT_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/uboot/config) $(wildcard $(BOARD_DEFS_DIR)/*/*/uboot/config)
+UBOOT_DTS_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/uboot/dts) $(wildcard $(BOARD_DEFS_DIR)/*/*/uboot/dts)
+
+define find_board_file
+$(firstword $(foreach dir,$(2),$(wildcard $(dir)/$(1))))
+endef
+
+define resolve_board_config_file
+$(strip $(or $(call find_board_file,$(1),$(2)),$(firstword $(wildcard $(3)/$(1)))))
+endef
+
+KERNEL_CFG_FRAGMENT_PATHS := $(foreach f,$(KERNEL_CFG_FRAGMENT),$(call resolve_board_config_file,$(f),$(KERNEL_FRAGMENT_DIRS),$(KERNEL_DIR)/arch/$(ARCH)/configs))
+$(foreach f,$(KERNEL_CFG_FRAGMENT),$(if $(call resolve_board_config_file,$(f),$(KERNEL_FRAGMENT_DIRS),$(KERNEL_DIR)/arch/$(ARCH)/configs),,$(error Kernel config fragment not found: $(f))))
+
+UBOOT_CFG_SRC ?= $(strip $(call resolve_board_config_file,$(UBOOT_CFG),$(UBOOT_DEFCONFIG_DIRS),$(UBOOT_DIR)/configs))
+UBOOT_CFG_FRAGMENT_PATHS := $(foreach f,$(UBOOT_CFG_FRAGMENT),$(call resolve_board_config_file,$(f),$(UBOOT_FRAGMENT_DIRS),$(UBOOT_DIR)/configs))
+$(foreach f,$(UBOOT_CFG_FRAGMENT),$(if $(call resolve_board_config_file,$(f),$(UBOOT_FRAGMENT_DIRS),$(UBOOT_DIR)/configs),,$(error U-Boot config fragment not found: $(f))))
+
 ifeq ($(SYSDRV_BUILD_RECOVERY),y)
 BUSYBOX_CFG := config_tiny_arm
 endif

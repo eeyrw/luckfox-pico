@@ -1,28 +1,38 @@
 # 设备树与设备树 Overlay
 
-当前 Pico Max 使用的板级 DTS：
+当前 Pico Max 使用的板级 DTS 已从 vendor kernel 树移出，统一在板级硬件目录维护：
 
 ```text
-sysdrv/source/kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-pro-max.dts
+project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106g-luckfox-pico-pro-max.dts
 ```
 
-BoardConfig 中指定：
+BoardConfig 中仍只指定文件名：
 
 ```bash
 export RK_KERNEL_DTS=rv1106g-luckfox-pico-pro-max.dts
 ```
 
+构建时按文件名在 `project/boards/*/*/dts/` 中查找，再由
+`project/scripts/build-dtb.sh` 使用 kernel 自带的 `dtc` 直接编译到板级工作区，
+不会向 vendor kernel 树复制或软链板级文件。
+
 相关文件：
 
 ```text
-sysdrv/source/kernel/arch/arm/boot/dts/
+project/boards/rv1106/luckfox-pico-pro-max/dts/
+├── rv1106g-luckfox-pico-pro-max.dts
+├── rv1106-luckfox-pico-pro-max-ipc.dtsi
+└── rv1106g-luckfox-pico-pro-max-fastboot.dts
+
+sysdrv/source/kernel/arch/arm/boot/dts/       # vendor 公共 SoC/EVB 基线
 ├── rv1106.dtsi
 ├── rv1106-evb.dtsi
-├── rv1106-amp.dtsi
-├── rv1106-luckfox-pico-pro-max-ipc.dtsi
-├── rv1106g-luckfox-pico-pro-max.dts
-└── rv1106g-luckfox-pico-pro-max-fastboot.dts
+└── rv1106-amp.dtsi
 ```
+
+其他 SoC 共用板级文件放在 `project/boards/<soc>/common/dts/`（例如
+`project/boards/rv1103/common/dts/rv1103-luckfox-pico-ipc.dtsi`），U-Boot 板级
+DTS/defconfig/fragment 放在 `project/boards/rv1106/common/uboot/`。
 
 ## 方式一：直接修改板级 DTS / DTSI（生产推荐）
 
@@ -31,13 +41,13 @@ sysdrv/source/kernel/arch/arm/boot/dts/
 板级私有描述主要位于：
 
 ```text
-sysdrv/source/kernel/arch/arm/boot/dts/rv1106-luckfox-pico-pro-max-ipc.dtsi
+project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106-luckfox-pico-pro-max-ipc.dtsi
 ```
 
 基础板级文件：
 
 ```text
-sysdrv/source/kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-pro-max.dts
+project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106g-luckfox-pico-pro-max.dts
 ```
 
 例如增加一个 I2C 设备：
@@ -57,7 +67,7 @@ sysdrv/source/kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-pro-max.dts
 或创建独立的板级 dtsi：
 
 ```text
-sysdrv/source/kernel/arch/arm/boot/dts/rv1106-luckfox-pico-pro-max-custom.dtsi
+project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106-luckfox-pico-pro-max-custom.dtsi
 ```
 
 在 `rv1106g-luckfox-pico-pro-max.dts` 中增加：
@@ -71,8 +81,8 @@ sysdrv/source/kernel/arch/arm/boot/dts/rv1106-luckfox-pico-pro-max-custom.dtsi
 复制现有 DTS 并修改：
 
 ```bash
-cp sysdrv/source/kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-pro-max.dts \
-   sysdrv/source/kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-pro-max-custom.dts
+cp project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106g-luckfox-pico-pro-max.dts \
+   project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106g-luckfox-pico-pro-max-custom.dts
 ```
 
 然后在 BoardConfig 中修改：
@@ -81,17 +91,8 @@ cp sysdrv/source/kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-pro-max.dts \
 export RK_KERNEL_DTS=rv1106g-luckfox-pico-pro-max-custom.dts
 ```
 
-同时建议把新的 dtb 加入：
-
-```text
-sysdrv/source/kernel/arch/arm/boot/dts/Makefile
-```
-
-在 `dtb-$(CONFIG_ARCH_ROCKCHIP)` 中加入：
-
-```make
-rv1106g-luckfox-pico-pro-max-custom.dtb \
-```
+外部板级 DTS 按文件名自动发现，不再需要修改 vendor kernel 的
+`arch/arm/boot/dts/Makefile`。
 
 ### 3. 编译验证
 
@@ -109,7 +110,8 @@ rv1106g-luckfox-pico-pro-max-custom.dtb \
 ### 4. 设备树注意事项
 
 - 不要在板级 DTS 中硬编码 `root=/dev/...`。root 和 rootfstype 由 BoardConfig 的分区配置经 U-Boot 环境变量 `sys_bootargs` 传入，避免板级和设备不匹配。
-- 板级硬件差异优先放在板级 `.dts` / `.dtsi`，不要把公共 SoC 配置写死到 `rv1106.dtsi`。
+- 板级硬件差异优先放在 `project/boards/.../dts/` 下的板级 `.dts` / `.dtsi`，不要把公共 SoC 配置写死到 `rv1106.dtsi`。
+- 板级 Kconfig fragment 放在 `project/boards/<soc>/<board>/linux/config/` 或 `common/linux/config/`，构建时在板级工作区合并，不写回 vendor 树。
 - 修改引脚复用前先检查 `pinctrl` 是否与其他外设冲突。
 - 修改后可以用 host 上的 `dtc` 做基本语法检查；最终以板子串口启动日志为准。
 

@@ -19,10 +19,25 @@ endif
 	$(AT)test ! -f $(KERNEL_DIR)/vmlinux || make -C $(KERNEL_DIR) distclean
 	@rm -rf $(KERNEL_DTB)
 	$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) ARCH=$(ARCH) \
-		CROSS_COMPILE=$(CROSS_COMPILE) $(KERNEL_CFG) $(KERNEL_CFG_FRAGMENT) || exit 1
+		CROSS_COMPILE=$(CROSS_COMPILE) $(KERNEL_CFG) || exit 1
+ifneq ($(strip $(KERNEL_CFG_FRAGMENT_PATHS)),)
+	cd $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) && \
+		KCONFIG_CONFIG=.config $(KERNEL_DIR)/scripts/kconfig/merge_config.sh -m .config \
+		$(KERNEL_CFG_FRAGMENT_PATHS) && \
 	$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) ARCH=$(ARCH) \
-		CROSS_COMPILE=$(CROSS_COMPILE) $(KERNEL_DTS:dts=img) BOOT_ITS=$(KERNEL_DIR)/boot.its \
-		MKIMAGE=$(SYSDRV_DIR)/tools/pc/uboot_tools/mkimage -j$(SYSDRV_JOBS) || exit 1
+		CROSS_COMPILE=$(CROSS_COMPILE) olddefconfig || exit 1
+endif
+	$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) ARCH=$(ARCH) \
+		CROSS_COMPILE=$(CROSS_COMPILE) zImage Image.gz -j$(SYSDRV_JOBS) || exit 1
+	@test -f "$(KERNEL_DTS_SRC)" || { echo "Kernel DTS not found: $(KERNEL_DTS_SRC)" >&2; exit 1; }
+	@mkdir -p $(dir $(KERNEL_DTB))
+	$(BOARD_DTB_SCRIPT) kernel $(KERNEL_DIR) $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) $(ARCH) \
+		$(KERNEL_DTS_SRC) $(KERNEL_DTB) || exit 1
+	cd $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) && \
+		srctree=$(KERNEL_DIR) objtree=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) ARCH=$(ARCH) \
+		BOOT_ITS=$(KERNEL_DIR)/boot.its \
+		MKIMAGE=$(SYSDRV_DIR)/tools/pc/uboot_tools/mkimage \
+		$(KERNEL_DIR)/scripts/mkimg --dtb $(KERNEL_DTS:dts=dtb) || exit 1
 ifeq ($(SYSDRV_DRIVER_MODULE), y)
 	$(call MACRO_CLEAN_DRIVER_MODULE, rockit-ko)
 	$(call MACRO_CLEAN_DRIVER_MODULE, kmpp)

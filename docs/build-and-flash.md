@@ -88,12 +88,11 @@ source env_install_toolchain.sh
 ./build.sh firmware
 ```
 
-修改应用后：
+修改应用后（应用独立构建部署，不进入板级固件）：
 
 ```bash
-./build.sh clean app
-./build.sh app
-./build.sh firmware
+./project/scripts/debug/app.sh uvc_tiny build
+./project/scripts/debug/app.sh uvc_tiny deploy
 ```
 
 修改媒体库后：
@@ -227,6 +226,6 @@ tools/linux/Linux_Upgrade_Tool/upgrade_tool uf output/image/update.img
 | Buildroot rootfs overlay | `./build.sh rootfs && ./build.sh firmware && ./rkflash.sh update` |
 | 内核 defconfig / kernel driver | `./build.sh kernel && ./build.sh firmware && ./rkflash.sh update` |
 | 设备树 DTS/DTSI | `./build.sh kernel && ./build.sh firmware && ./rkflash.sh update` |
-| 应用代码 | `./build.sh app && ./build.sh firmware && ./rkflash.sh update` |
+| 应用代码 | `./project/scripts/debug/app.sh uvc_tiny build/deploy/run`（独立应用，不进入板级固件） |
 | 媒体库 | `./build.sh media && ./build.sh firmware && ./rkflash.sh update` |
 | BoardConfig / 分区表 | `./build.sh clean all && ./build.sh all && ./rkflash.sh update` |

@@ -200,9 +200,6 @@ function build_firmware() {
 	check_config RK_PARTITION_CMD_IN_ENV || return 0
 
 	local required_stages=(rootfs media)
-	if [ -n "$RK_APP_TYPE" ]; then
-		required_stages+=(app)
-	fi
 	check_stage_stamps "${required_stages[@]}"
 
 	build_env

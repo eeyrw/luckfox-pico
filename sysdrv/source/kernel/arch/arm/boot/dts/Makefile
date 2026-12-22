@@ -981,10 +981,6 @@ dtb-$(CONFIG_ARCH_ROCKCHIP) += \
 	rv1103g-evb-v11-sii902x-bt6562hdmi.dtb \
 	rv1103g-evb2-v10.dtb \
 	rv1103g-evb2-v10-aov-spi-nor.dtb \
-	rv1103g-luckfox-pico.dtb \
-	rv1103g-luckfox-pico-mini.dtb \
-	rv1103g-luckfox-pico-plus.dtb \
-	rv1103g-luckfox-pico-webbee.dtb \
 	rv1103g-rmsl311-dloc-sl-v10.dtb \
 	rv1103g-scaner-v10.dtb \
 	rv1106g-38x38-ipc-v10.dtb \
@@ -1026,13 +1022,6 @@ dtb-$(CONFIG_ARCH_ROCKCHIP) += \
 	rv1106g-evb2-v12-wakeup.dtb \
 	rv1106g-evb2-v14-spi-nor.dtb \
 	rv1106g-evb2-v14-wakeup.dtb \
-	rv1106g-luckfox-pico-86panel.dtb \
-	rv1106g-luckfox-pico-pi.dtb \
-	rv1106g-luckfox-pico-pro-max.dtb \
-	rv1106g-luckfox-pico-pro-max-fastboot.dtb \
-	rv1106g-luckfox-pico-ultra.dtb \
-	rv1106g-luckfox-pico-ultra-fastboot.dtb \
-	rv1106g-luckfox-pico-zero.dtb \
 	rv1106g-smart-door-lock-rmsl-v10.dtb \
 	rv1106g-smart-door-lock-rmsl-v12.dtb \
 	rv1106g-uvc-demo-v10.dtb \

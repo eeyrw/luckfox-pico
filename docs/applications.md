@@ -1,97 +1,30 @@
 # `project/app/` 用户态应用说明
 
-`project/app/` 是 SDK 提供的用户态参考应用集合，覆盖 IPC 主程序、Web 后端、智能门锁、
-UVC/UAC 摄像头、Wi-Fi 工具以及 fastboot 相关程序。它不是单一工程，而是由一个顶层
-`Makefile` 统一驱动的多个独立包；每个包有自己的 Makefile、CMake 工程、预置库或配置。
+`project/app/` 是 SDK 提供的用户态参考应用集合，覆盖 UVC/UAC 摄像头、Wi-Fi 工具、
+IPC/智能门锁等历史示例。它不是板级构建的一部分：当前板级构建只关注板子本身，
+`./build.sh` 不再有 `app` 目标，也不再把应用或应用模型打包进默认固件。
 
 > 当前目标板（RV1106 Pico Pro Max / SPI NAND / Buildroot）按普通 SBC 使用：
-> BoardConfig 默认 `RK_APP_TYPE` 为空，基础固件不包含应用、也不注册默认启动 daemon。
-> 每个应用单独编译并部署实验，例如 `./project/scripts/debug/app.sh uvc_tiny all`。
+> BoardConfig 不设置 `RK_APP_TYPE` 等应用特化项，基础固件不包含应用、也不注册默认
+> 启动 daemon。每个应用单独编译并部署实验，例如：
+> `./project/scripts/debug/app.sh uvc_tiny all`。
 
-## 1. 顶层构建模型
+## 1. 当前构建模型
 
-顶层文件只有：
+- 原 `project/app/Makefile` 聚合目标已移除；
+- 每个应用包仍保留自己的 `project/app/<name>/Makefile`，由应用目录直接构建；
+- 单独实验时通过 `project/scripts/debug/app.sh <app> build/deploy/run/stop`，脚本会
+  给该应用的 Makefile 传入 `RK_APP_TYPE=<token>` 和独立输出目录；
+- 也可以直接调用单个包，例如：
 
-- `project/app/Makefile`
-- `project/app/Makefile.param`
-
-`Makefile` 中的 `app_src` 为：
-
-```make
-app_src := $(wildcard ./*/Makefile ./component/fastboot_server/Makefile)
+```bash
+make -C project/app/uvc_app_tiny RK_APP_TYPE=UVC_TINY \
+  RK_APP_OUTPUT=$PWD/output/out/apps/uvc_app_tiny
 ```
 
-即顶层会依次进入每个一级应用目录（`rkipc/`、`ipcweb/`、`rk_smart_door/`、
-`uvc_app_tiny/`、`wifi_app/`、`fastboot_client/`）以及 `component/fastboot_server/`。
-其他 `component/*` 不在此循环中，由具体应用 Makefile 按需递归调用：
-
-- `rkipc` 依赖 `third_libs`、`rkfsmk`
-- `rk_smart_door` 依赖 `third_libs`
-- `component/lvgl` 依赖 `third_libs`，但顶层 `Makefile` 当前没有直接遍历 `component/lvgl`
-- `component/rkadk` 依赖 `third_libs`、`rkfsmk`，同样未在顶层直接遍历
-
-每个应用目录的 `Makefile` 在 `all` 中根据 BoardConfig 变量决定是否生成真正的编译目标；
-未匹配时只执行 `echo build xxx done`，因此 `./build.sh app` 总是遍历所有应用，但只编译
-被 `RK_APP_TYPE` / `RK_ENABLE_*` 选中的包。
-
-### 1.1 选择变量
-
-| 变量 | 作用 |
-| --- | --- |
-| `RK_APP_TYPE` | 选择要构建的参考应用/变体，可包含多个 token（空格分隔） |
-| `RK_ENABLE_WIFI` | `y` 时强制构建 `wifi_app` |
-| `RK_ENABLE_WIFI_CHIP` | 选择 Wi-Fi 芯片相关分支（如 `AIC8800DC`、`ATBM6441`、`HI3861L`、`AP6XXX`） |
-| `RK_ENABLE_FASTBOOT` | 使能 Rockchip Thunder Boot（源码中简称 fastboot/TB）相关客户端/服务端；不是 Android USB fastboot 协议 |
-| `RK_APP_IPCWEB_BACKEND` | `y` 时构建 `ipcweb` 后端 |
-| `RK_BUILD_APP_TO_OEM_PARTITION` | 影响 `smart_door` 等安装根路径及最终应用打包位置 |
-| `LF_WIFI_SSID` / `LF_WIFI_PSK` | `build_app` 生成 `wpa_supplicant.conf`，不写入源码树 |
-
-当前仓库常见板级取值：
-
-- Buildroot RV1106 板：`RKIPC_RV1106`（`RK_ENABLE_WIFI=y` 时附带构建 `wifi_app`）
-- Buildroot RV1103 板：`RKIPC_RV1103`
-- Busybox fastboot 板：`RK_FASTBOOT_SERVER SMART_DOOR_RV1106_NORMAL`
-- 86Panel：`RK_WIFI_APP`（仅 Wi-Fi 应用）
-
-`RK_APP_TYPE` 完整可选值可在各应用 `Makefile` 的 `info` 目标或条件判断中查看，主要分为：
-
-- IPC：`RKIPC_RV1106`、`RKIPC_RV1103`、`RKIPC_RV1106_DUAL_IPC`、
-  `RKIPC_RV1106_AIISP`、`RKIPC_RV1106_WAKEUP_IPC`、`RKIPC_RV1106_BATTERY_IPC`、
-  `RKIPC_RV1106_BATTERY_IPC_TUYA`、`RKIPC_RV1126_RKMEDIA`、`RKIPC_RV1126_ROCKIT`、
-  `RKIPC_RV1126_SNAPSHOT`、`RKIPC_RV1126_BATTERY_IPC`、`RKIPC_RV1126_DUAL_IPC`、
-  `RKIPC_RV1126_AIISP`、`RKIPC_RK3588`、`RKIPC_RK3588_MULTI_IPC`
-- 智能门锁：`SMART_DOOR_RV1106_RMSL`、`SMART_DOOR_RV1106_NORMAL`、
-  `SMART_DOOR_RV1106_IR_FACE`、`SMART_DOOR_RV1103_RMSL`
-- UVC：`UVC_TINY`
-- Wi-Fi：`RK_WIFI_APP`
-- Fastboot：`RK_FASTBOOT_CLIENT`、`RK_FASTBOOT_SERVER`、
-  `RK_FASTBOOT_CLIENT_DUAL_CAMERA`
-- 组件内部预留：`RKCVR_RV1106`、`RKCVR_RV1126`、`FACIAL_GATE_RV1106_NORMAL`
-
-### 1.2 板级隔离输出（当前构建方式）
-
-`project/app/Makefile.param` 根据 `output/config/board.mk` 加载板级配置，并把应用中间目录
-指向当前板的工作区：
-
-- 每个包的输出目录：`<RK_WORK_DIR>/app_pkg/<包目录名>`
-- 每个包的 CMake 构建目录：`<RK_WORK_DIR>/app_build/<包目录名>`
-- 应用汇总输出：`<RK_WORK_DIR>/app/`
-- 最终复制到板级输出：`output/boards/<board>/out/app_out/`
-- Wi-Fi 配置：`output/boards/<board>/out/wifi/wpa_supplicant.conf`
-
-`<RK_WORK_DIR>` 默认是 `output/boards/<board>/work`。这样切换 BoardConfig 时，不同板之间的
-应用库、可执行文件、Wi-Fi 安装目录不会互相复用。
-
-`app_out` 中常见内容：
-
-```text
-app_out/
-├── bin/         # rkipc 等可执行文件
-├── lib/         # 应用依赖的库
-├── include/     # 部分应用导出的头文件
-├── share/       # rkipc.ini、字体、OSD 资源、脚本等
-└── root/        # 安装到 rootfs 的文件（如 wifi 配置、启动脚本）
-```
+应用包的输出目录按应用隔离在 `output/out/apps/<app>/`，部署时 rsync 到板端
+`/oem/usr`；不会参与板级 rootfs/oem 镜像打包。下文各应用包的条件变量说明保留为
+历史参考，具体以应用包自身的 Makefile 和 `app.sh` 为准。
 
 ## 2. 应用目录逐个说明
 
@@ -220,26 +153,25 @@ project/app/rkipc/
 
 ## 3. 应用构建流程
 
-`./build.sh app` -> `project/scripts/lib/build.sh::build_app`：
+板级构建流程不再构建应用，固定顺序为 `sysdrv -> media -> firmware`；`./build.sh` 不提供
+`app` 目标，默认固件只包含板级系统和媒体运行库/IQ/驱动。
 
-1. 若 `RK_ENABLE_WIFI=y`，要求 `LF_WIFI_SSID` / `LF_WIFI_PSK` 非空，并生成
-   `output/boards/<board>/out/wifi/wpa_supplicant.conf`（权限 600）。
-2. 检查 `RK_APP_TYPE`，若为空则跳过。
-3. 调用 `build_meta --export --media_dir <media_out>` 导出 meta 头文件。
-4. `make -C project/app`：
-   - 读取 `project/app/Makefile.param`（板级配置、工具链、媒体库路径）；
-   - 遍历顶层 `app_src`；
-   - 各包按条件编译并把结果 install 到自己的 `PKG_BIN`，再由
-     `MAROC_COPY_PKG_TO_APP_OUTPUT` 复制到 `<RK_WORK_DIR>/app/`；
-   - 顶层最后把 `<RK_WORK_DIR>/app/` 复制到 `output/boards/<board>/out/app_out/`。
-5. 写入 `output/.../out/stamps/app.stamp`。
+单应用实验仍通过 `project/scripts/debug/app.sh`：
 
-单应用实验可使用 `project/scripts/debug/app.sh <app> build|deploy|run`，编译产物落在
-`output/out/apps/<pkg>/`，通过 SSH/rsync 放到板端 `/oem/usr/`，手动运行，不修改基础固件。
+```bash
+# 编译单个应用（输出到 output/out/apps/<pkg>/）
+./project/scripts/debug/app.sh uvc_tiny build
+# 部署到板端 /oem/usr 并手动启动
+./project/scripts/debug/app.sh uvc_tiny deploy
+./project/scripts/debug/app.sh uvc_tiny run
+./project/scripts/debug/app.sh uvc_tiny status
+./project/scripts/debug/app.sh uvc_tiny stop
+```
 
-应用依赖媒体输出 `<RK_WORK_DIR>/media`（`include/`、`lib/`）和 PC 工具目录，因此完整构建
-顺序是 `sysdrv -> media -> app -> firmware`；单独执行 `./build.sh app` 前需先完成
-`./build.sh media`。
+`app.sh` 直接调用单个应用包（如 `project/app/uvc_app_tiny/Makefile`），通过
+`RK_APP_TYPE` 和 `RK_APP_OUTPUT` 指定变体与输出目录，不经过已删除的
+`project/app/Makefile` 聚合目标。应用依赖板级编译好的 media 头文件和库，因此先完成
+`./build.sh media`（或先完成一次完整板级构建）。
 
 ## 4. 当前组织现状与后续整理建议
 
