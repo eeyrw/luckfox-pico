@@ -22,15 +22,15 @@ endif
 
 PKG_TARBALL_EUDEV := eudev-3.2.7.tar.gz
 PKG_NAME_EUDEV := eudev-3.2.7
-PKG_PATCHES_EUDEV := eudev-patches
+PKG_PATCHES_EUDEV := ../../../../project/patches/packages/eudev/3.2.7
 
 PKG_TARBALL_KMOD := kmod-29.tar.xz
 PKG_NAME_KMOD := kmod-29
-PKG_PATCHES_KMOD := kmod-26-patches
+PKG_PATCHES_KMOD := ../../../../project/patches/packages/kmod/29
 
 PKG_TARBALL_UTIL_LINUX := util-linux-2.37.2.tar.xz
 PKG_NAME_UTIL_LINUX := util-linux-2.37.2
-PKG_PATCHES_UTIL_LINUX := util-linux-2.37.2-patches
+PKG_PATCHES_UTIL_LINUX := ../../../../project/patches/packages/util-linux/2.37.2
 
 PKG_BIN := out
 

@@ -16,7 +16,7 @@ endif
 CURRENT_DIR := $(shell pwd)
 PKG_TARBALL_ANDROID_TOOLS := android-tools_4.2.2+git20130218.orig.tar.xz
 PKG_NAME_ANDROID_TOOLS:= android-tools
-PKG_PATCHES_ANDROID_TOOLS := android-tools-patches
+PKG_PATCHES_ANDROID_TOOLS := ../../../../project/patches/packages/android-tools/4.2.2
 
 PKG_TARBALL_DEBIAN := android-tools_4.2.2+git20130218-3ubuntu41.debian.tar.gz
 

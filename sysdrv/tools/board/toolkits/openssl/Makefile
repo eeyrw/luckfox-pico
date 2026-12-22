@@ -15,7 +15,7 @@ endif
 
 PKG_TARBALL_OPENSSL := openssl-1.1.1h.tar.gz
 PKG_NAME_OPENSSL := openssl-1.1.1h
-PKG_PATCHES_OPENSSL := openssl-1.1.1h-patches
+PKG_PATCHES_OPENSSL := ../../../../../project/patches/packages/openssl/1.1.1h
 ifeq ($(SYSDRV_ARCH_TYPE),arm)
 PKG_OS_COMPILE_FLAG_OPENSSL := linux-armv4
 else

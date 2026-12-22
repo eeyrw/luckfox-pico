@@ -210,14 +210,16 @@
 
 ### P2.5 patch 与第三方源码边界整理
 
-- [ ] **P2.5.1 建立统一 patch 仓库**
+- [x] **P2.5.1 建立统一 patch 仓库**
   - 新建 `project/patches/{linux,uboot,buildroot,packages,media}/<version>/`
   - 约定按编号排序或 `series` 显式排序，统一在工作区应用，禁止修改 vendor 源树
   - 构建 manifest 记录实际生效的 patch 列表
-- [ ] **P2.5.2 清理重复/隐藏 patch**
+  - 完成：新增 `project/patches/` 结构；android-tools/eudev/kmod/util-linux/openssl/busybox patch 已迁入并更新 Makefile 引用
+- [~] **P2.5.2 清理重复/隐藏 patch**
   - 去掉 sysdrv 板级包内“源码树内 patch + `*-patches` 目录”的重复副本
     （android-tools、eudev、openssl 等）
   - 将 busybox/media 的 patch 收敛到统一目录，保留单一应用入口
+  - 已完成 sysdrv 板级包重复 patch 目录迁移；仍待处理 Buildroot external/media 和 kernel/U-Boot
   - Buildroot external 迁到清晰位置 `project/buildroot/`，其
     `BR2_GLOBAL_PATCH_DIR` 指向 `project/patches/buildroot`
 - [ ] **P2.5.3 提取项目自有 kernel/U-Boot 改动**
