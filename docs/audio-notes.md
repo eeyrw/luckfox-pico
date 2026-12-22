@@ -164,7 +164,8 @@ RV1106 只有一个 I2S/TDM 控制器 `i2s0_8ch@ffae0000`，没有第二个独�
   数字音频链路；
 - 若外接 I2S codec，不能只加一个 `i2s0_pins`：还要新增 simple-audio-card/DTS
   路由并处理与内部 ACodec（以及潜在的 DSM）共用 I2S0 的路由关系；当前 ACodec
-  驱动初始化时会通过 GRF 选择 internal ACodec 路径。
+  驱动初始化时会通过 GRF 选择 internal ACodec 路径。具体 PCM5102A 接入步骤见
+  [external-i2s-dac-pcm5102.md](external-i2s-dac-pcm5102.md)。
 
 #### 2.2.4 当前默认通道与数字回采（loopback）
 

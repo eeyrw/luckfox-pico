@@ -30,6 +30,7 @@
 - [uvc_app_tiny 试跑指南](uvc-app.md)：UVC 运行、主机验证、延迟/画质排查。
 - [摄像头链路 / ISP / MPP 调研](camera-isp-mpp-notes.md)
 - [音频栈、波束形成/AI 降噪与 ALSA 说明](audio-notes.md)
+- [外部 I2S DAC（PCM5102A）研究与接入步骤](external-i2s-dac-pcm5102.md)
 - [RKIVE / RVE 调研与超时排查](ive-rve-notes.md)
 - [踩坑记录](pitfalls.md)
 - [Buildroot 体积分析工具](buildroot-size-profile.md)
