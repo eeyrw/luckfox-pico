@@ -319,7 +319,9 @@ buildroot + sbc
 模板 `sbc` 会设置：
 
 - `RK_BUILD_APP_TO_OEM_PARTITION=y`：oem 作为独立分区/镜像；
-- `RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-oem-pre.sh`：OEM 打包前裁剪脚本。
+- `RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-oem-pre.sh`：OEM 打包前裁剪脚本；
+- OEM 分区与 `/oem` 目录的实际内容、占用和保留决定见
+  [oem-notes.md](oem-notes.md)。
 
 如果新 product 与 SBC/fastboot 差异很大，在 `system.mk` 的
 `load_product_profile` 增加 case；不要按板名硬编码到 `board.mk`。

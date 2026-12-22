@@ -23,6 +23,7 @@
 - [板级/打包流程与输出目录](build-flow.md)：阶段输入/输出、输出树、stage stamp。
 - [project/ 目录说明](project-layout.md)
 - [应用方案 solution 与 BoardConfig 组合](application-profiles.md)：跨 kernel/DTS/模块/overlay 的方案目录与当前边界
+- [`oem` 分区与 `/oem` 目录说明](oem-notes.md)：OEM 含义、实测占用、保留决定与后续简化顺序
 - [sysdrv/ 目录说明](sysdrv-layout.md)
 - [media/ 媒体 SDK 说明](../media/README.md)：组件、Buildroot 依赖边界与输出
 
@@ -36,6 +37,8 @@
 - [FluidSynth 实时合成器（fluidsynth_rt）移植与 RT 测试](fluidsynth-rt.md)
 - [RKIVE / RVE 调研与超时排查](ive-rve-notes.md)
 - [rk_smart_door 调研与当前平台可行性分析](rk-smart-door.md)
+- [rootfs / oem / userdata 组装说明](build-flow.md#392-rootfs-组装与-oem)
+- [`oem` 分区与 `/oem` 目录说明](oem-notes.md)：OEM 定义、当前内容、实测占用和保留决定
 - [踩坑记录](pitfalls.md)
 - [Buildroot 体积分析工具](buildroot-size-profile.md)
 
