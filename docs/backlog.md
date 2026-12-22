@@ -263,7 +263,7 @@
 - [~] **P2.7.1 单一构建编排与真实依赖**
   - `build.sh` 退化为薄入口：解析 target/命令、生成解析配置、调用统一构建入口
   - 消除 `project/scripts/lib/build.sh` 与 `sysdrv/mk/*.mk` 的重复阶段编排
-  - 已实现 stage stamp 强校验：firmware 前缺少/不匹配构建 stamp 时直接失败，不再只告警
+  - 已实现 stage stamp 强校验：firmware 前检查 `uboot kernel rootfs media`，缺少 stamp、配置变化或阶段输入文件内容变化时直接失败
 - [~] **P2.7.2 精简阶段与增量构建**
   - 明确 `configure → uboot/kernel/media/app/buildroot → stage → image → firmware`
     的 DAG，允许独立阶段并行
@@ -271,10 +271,11 @@
   - kernel 已移除每次无条件 `mrproper`/`distclean`，改为在板级 O= 工作区增量构建；`kernel_clean` 仍提供完整清理
   - 已清理过时的 `save uboot/kernel/buildroot` 分支（对应源码树已外置，配置修改统一走 kernelconfig/buildrootconfig），简化 `clean all`，合并 rootfs 准备/staging helper
   - 仍待继续收敛 info/check 输出与阶段 DAG 显式调度
-- [ ] **P2.7.3 验证 P2.7**
+- [~] **P2.7.3 验证 P2.7**
   - 验证无改动二次构建只重跑必要阶段
   - 修改 DTS、kernel fragment、app 或分区表分别触发正确的重编/重打包
   - `firmware` 在缺失或过期依赖时明确失败，不静默打包旧产物
+  - 已完成：stage stamp 记录配置 MD5 + 阶段输入摘要（DTS/fragment/patch/Buildroot/overlay 等）；firmware 检查 `uboot kernel rootfs media`，输入变化会拒绝打包；待补完整触发回归测试
 
 ### P2.8 清理兼容层、文档与全组合回归
 

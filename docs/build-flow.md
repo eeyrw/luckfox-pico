@@ -446,8 +446,8 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 **前置检查**
 
-- `build_firmware` 检查 stage stamp：`rootfs`、`media`
-- stamp 内容为当前板 `output/boards/<board-id>/config/board.mk` 的 MD5（兼容路径 `output/config/board.mk`）；缺失或板级配置变化只打印 warning，提示先执行对应构建命令
+- `build_firmware` 检查 stage stamp：`uboot`、`kernel`、`rootfs`、`media`
+- stamp 记录当前板 `board.mk` 的 MD5 + 对应阶段输入摘要；缺失、配置变化或输入变化直接失败，提示先执行对应构建命令
 
 #### 3.9.1 env.img
 
@@ -612,10 +612,13 @@ output/
   output/boards/<board-id>/build/out/stamps/<stage>.stamp
   # 兼容路径：output/out/stamps/<stage>.stamp
   ```
+- stamp 第一列为当前板 `output/boards/<board-id>/config/board.mk` 的 MD5，第二列为阶段输入摘要
+  （`uboot` = U-Boot DTS/defconfig/fragment/patches，`kernel` = DTS/DTSI/kernel config fragment/linux patches，
+  `rootfs` = Buildroot external + overlays + Buildroot patches，`media` = media Makefile/patches）
 - `stage` 包括：
   `uboot`、`kernel`、`rootfs`、`sysdrv`、`recovery`、`media`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
-- stamp 内容为当前板 `output/boards/<board-id>/config/board.mk` 的 MD5（兼容路径为 `output/config/board.mk`）
-- `build_firmware` 在打包前检查：
-  - `rootfs`
-  - `media`
-- 若对应 stamp 缺失或与当前 `board.mk` 不一致，会给出 warning，提示先重建相应阶段，避免静默打包旧产物。
+- `build_firmware` 在打包前检查 `uboot`、`kernel`、`rootfs`、`media`：
+  - stamp 缺失：直接失败
+  - `board.mk` MD5 变化（例如 DTS/fragment/分区表/BoardConfig 变化）：直接失败
+  - 阶段输入文件内容变化（例如直接修改 DTS、kernel fragment、overlay、patch）：直接失败
+  - 必须重建对应阶段（`./build.sh uboot|kernel|rootfs|media`）后再执行 `./build.sh firmware`。

@@ -68,17 +68,74 @@ function board_config_fingerprint() {
 }
 
 
+function hash_stage_paths() {
+	local paths=() existing=() p
+	for p in "$@"; do
+		[ -e "$p" ] && existing+=("$p")
+	done
+	if [ "${#existing[@]}" -eq 0 ]; then
+		echo "none"
+		return 0
+	fi
+	find "${existing[@]}" -type f -print0 2>/dev/null |
+		LC_ALL=C sort -z |
+		xargs -0 -r sha256sum 2>/dev/null |
+		sha256sum | awk '{print $1}'
+}
+
+
+function stage_dependency_fingerprint() {
+	local stage=$1 project=${RK_PROJECT_TOP_DIR:-${RK_SDK_PROJECT_DIR:-}}
+	[ -n "$project" ] || project="$SDK_ROOT_DIR/project"
+
+	case "$stage" in
+	uboot)
+		hash_stage_paths \
+			"$project"/boards/*/common/uboot \
+			"$project"/boards/*/*/uboot \
+			"$project"/patches/uboot
+		;;
+	kernel)
+		hash_stage_paths \
+			"$project"/boards/*/common/dts \
+			"$project"/boards/*/*/dts \
+			"$project"/boards/*/common/linux/config \
+			"$project"/boards/*/*/linux/config \
+			"$project"/patches/linux
+		;;
+	rootfs)
+		hash_stage_paths \
+			"$project"/buildroot \
+			"$project"/rootfs/overlays \
+			"$project"/patches/buildroot
+		;;
+	media)
+		hash_stage_paths \
+			"$project"/patches/media \
+			"$SDK_ROOT_DIR"/media/Makefile \
+			"$SDK_ROOT_DIR"/media/Makefile.param \
+			"$SDK_ROOT_DIR"/media/*/Makefile
+		;;
+	*)
+		echo "none"
+		;;
+	esac
+}
+
+
 function write_stage_stamp() {
-	local stage="$1" stamp_dir
+	local stage="$1" stamp_dir cfg deps
 	[ -n "$RK_PROJECT_OUTPUT" ] || return 0
 	stamp_dir="$RK_PROJECT_OUTPUT/stamps"
 	mkdir -p "$stamp_dir"
-	board_config_fingerprint >"$stamp_dir/$stage.stamp"
+	cfg=$(board_config_fingerprint)
+	deps=$(stage_dependency_fingerprint "$stage")
+	printf '%s %s\n' "$cfg" "$deps" >"$stamp_dir/$stage.stamp"
 }
 
 
 function check_stage_stamps() {
-	local stage stamp_file recorded current failed=0
+	local stage stamp_file recorded_cfg recorded_deps current expected_deps failed=0
 	current=$(board_config_fingerprint)
 	for stage in "$@"; do
 		stamp_file="$RK_PROJECT_OUTPUT/stamps/$stage.stamp"
@@ -87,9 +144,13 @@ function check_stage_stamps() {
 			failed=1
 			continue
 		fi
-		recorded=$(cat "$stamp_file")
-		if [ "$recorded" != "$current" ]; then
+		read -r recorded_cfg recorded_deps <"$stamp_file" || true
+		expected_deps=$(stage_dependency_fingerprint "$stage")
+		if [ "$recorded_cfg" != "$current" ]; then
 			msg_error "'$stage' was built with a different board configuration; run ./build.sh $stage before packaging"
+			failed=1
+		elif [ "$recorded_deps" != "$expected_deps" ]; then
+			msg_error "'$stage' inputs changed since the last build; run ./build.sh $stage before packaging"
 			failed=1
 		fi
 	done

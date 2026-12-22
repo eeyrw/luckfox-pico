@@ -77,8 +77,8 @@ project/
   `.env.txt`、启动脚本或 `board.mk`。
 - **stage stamp**：每个构建阶段成功后写入
   `output/boards/<board-id>/build/out/stamps/<stage>.stamp`（兼容路径
-  `output/out/stamps/<stage>.stamp`，内容为当前 `board.mk` 的 MD5），`firmware`
-  打包前检查 `rootfs`/`media` 等依赖是否缺失或过期并直接失败。
+  `output/out/stamps/<stage>.stamp`），内容为当前 `board.mk` MD5 + 阶段输入摘要；
+  `firmware` 打包前检查 `uboot`/`kernel`/`rootfs`/`media` 缺失、配置或输入变化并直接失败。
 - **公共配置**：`project/mk/board_config.mk` 让各子 Makefile 读取同一份
   `board.mk`；`project/mk/common.mk` 提供颜色和 `RK_JOBS` 默认值。
 
