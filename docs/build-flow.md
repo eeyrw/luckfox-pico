@@ -150,7 +150,7 @@
 
 - `sysdrv/tools/pc/uboot_tools/{mkimage,mkenvimage,Makefile}`
 - `sysdrv/tools/pc/{genromfs,mksquashfs,erofs-utils,cramfs_tool,initramfs,toolkits,e2fsprogs,mtd-utils}/`
-- `project/scripts/{mk-fitimage.sh,compress_tool,mk-tftp_sd_update.sh}` 或 fastboot 时使用 `project/sfc_scripts/` 下同名脚本
+- `project/scripts/{mk-fitimage.sh,compress_tool,mk-tftp_sd_update.sh}` （SPI NAND fastboot 也复用同一套 `project/scripts/` 脚本）
 
 **输出**
 

@@ -15,7 +15,6 @@ project/
 ├── scripts/                    # 构建脚本库、模板、打包工具与静态资源
 │   ├── lib/                    # build.sh 拆分后的 shell 函数库
 │   └── templates/              # 生成到 rootfs/recovery 的静态脚本模板
-├── sfc_scripts/                # SPI NAND fastboot 变体脚本（LF_ENABLE_SPI_NAND_FAST_BOOT=y）
 ├── make_meta/                  # meta 分区工具与 sensor IQ/初始化数据
 ├── app/                        # 用户态应用参考实现（详见 docs/applications.md）
 └── output/                     # 注意：不是正式输出目录；构建输出统一在根目录 output/
@@ -99,7 +98,7 @@ project/
 | `blank-misc.img`、`recovery-misc.img` | misc 分区辅助镜像 |
 | `build-depend-tools.txt` | 主机依赖检查清单，`./build.sh check` 会逐项检查 |
 
-`project/sfc_scripts/` 是 SPI NAND fastboot 使用的另一套脚本（`LF_ENABLE_SPI_NAND_FAST_BOOT=y`
+`project/scripts/` 统一提供 SPI NAND fastboot 使用的打包脚本
 时 `build_tool` 会从该目录复制脚本到 PC 工具目录）。它与 `project/scripts/` 有大量重复，
 另带 `rv1106-boot-tb-no-ramdisk.its` / `rv1106-boot-tb-ramdisk.its`。
 

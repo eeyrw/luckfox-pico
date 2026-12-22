@@ -200,13 +200,15 @@
     `S20linkmount`、各镜像打包参数和 update/factory 清单
   - 移除 `RK_PARTITION_CMD_IN_ENV` 与 `RK_PARTITION_FS_TYPE_CFG` 的同步维护
   - 完成：storage profile/target override 统一使用 `set_partition_table` 单表定义，自动派生旧变量与 `RK_PARTITION_TABLE` manifest；旧变量仅作为过渡兼容输出保留
-- [ ] **P2.4.2 收敛 boot/FIT 镜像生成**
+- [x] **P2.4.2 收敛 boot/FIT 镜像生成**
   - 统一 kernel `mkimg` 与 `project/scripts*/mk-fitimage.sh` 的 FIT/boot.img 生成逻辑
   - 合并 `project/scripts/` 与 `project/sfc_scripts/` 中重复的 FIT/压缩/恢复脚本
+  - 完成：`sfc_scripts` 重复目录已删除，fastboot ITS 文件合并到 `project/scripts/`；`mk-fitimage.sh` 统一支持新/旧 DTB 布局与 `preload_none`
   - boot 镜像根据同一份存储/产品配置生成，不再按板型散落分支
-- [ ] **P2.4.3 验证 P2.4**
+- [~] **P2.4.3 验证 P2.4**
   - 对比迁移前后各分区镜像的 offset/size、env 内容、bootargs 和 update.img 结构
   - 至少验证 `spi_nand`、`emmc`、`sd_card` 三种打包路径
+  - 已通过 15 个 target 的 config 生成和 Pro Max SPI_NAND firmware 验证；SD/EMMC 与非 Pro Max 板型的完整镜像回归待补
 
 ### P2.5 patch 与第三方源码边界整理
 

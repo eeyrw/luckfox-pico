@@ -27,7 +27,7 @@ ramdisk=0
 resource=0
 
 # usage:
-#	mk-fitimage.sh its_file ramdisk_file kernel_image dtb_file resource_image target_file target_arch
+#	mk-fitimage.sh its_file ramdisk_file kernel_image dtb_file resource_image target_file target_arch [optional_param]
 #
 its_file="$1"
 ramdisk_file="$2"
@@ -36,6 +36,7 @@ dtb_file="$4"
 echo $dtb_file
 resource_image="$5"
 target_arch="$7"
+optional_param="${8:-}"
 
 [ -f $its_file -o -f $ramdisk_file -o -f $kernel_image -o -f $dtb_file -o -z $6 ] || exit 1
 
@@ -60,6 +61,14 @@ function get_dtb_param() {
 	ramdisk_r=`grep -A 6 -e thunder-boot-spi-nor -e thunder-boot-mmc $dump_kernel_dtb_file | grep memory-region-dst| awk  '{print $3}'`
 	ramdisk_r_size=`grep -B 3 "phandle.*$ramdisk_r" $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $2}' | awk -F\> '{print $1}'`
 	ramdisk_r=`grep -B 3 "phandle.*$ramdisk_r" $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $1}'`
+
+	# Legacy fastboot DTB schema: ramdisk_c / ramdisk_r directly.
+	if [ -z "$ramdisk_c" ] || [ -z "$ramdisk_r" ]; then
+		ramdisk_c=`grep -A 3 -e ramdisk_c $dump_kernel_dtb_file | grep -w "reg"|awk -F\< '{print $2}'|awk '{print $1}'`
+		ramdisk_c_size=`grep -A 3 -e ramdisk_c $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $2}' | awk -F\> '{print $1}'`
+		ramdisk_r_size=`grep -A 3 ramdisk_r $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $2}' | awk -F\> '{print $1}'`
+		ramdisk_r=`grep -A 3 ramdisk_r $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $1}'`
+	fi
 
 	if [ $(( ramdisk_r + ramdisk_r_size )) -ne $(( ramdisk_c )) ];then
 		echo "$0:error ramdisk_r + ramdisk_r_size != ramdisk_c"
@@ -172,6 +181,13 @@ do
 		resource=1
 		echo "$line" >> $target_its_file
 		continue
+	fi
+
+	if echo "$line" | grep -w "^preload" >/dev/null; then
+		if echo "$optional_param" | grep -w "preload_none" >/dev/null; then
+			echo "$0:info found preload_none flag, skip preload for ramdisk."
+			continue
+		fi
 	fi
 
 	if [ "$RK_RAMDISK_SECURITY_BOOTUP" = "true" ];then
