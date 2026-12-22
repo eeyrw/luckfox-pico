@@ -288,7 +288,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
   - `board/luckfox/rootfs-overlay/`
   - `patches/`
 - `RK_POST_OVERLAY`：由 Buildroot `post-build.sh` 应用到 target，路径为
-  `project/cfg/BoardConfig_IPC/overlay/<overlay>/`
+  `project/rootfs/overlays/<overlay>/`
 - 外部工具链路径：
   `tools/linux/toolchain/arm-rockchip830-linux-uclibcgnueabihf/`
 - 镜像源：由 defconfig 中 `BR2_PRIMARY_SITE` 固定，不再构建时测速修改

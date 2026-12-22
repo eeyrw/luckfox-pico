@@ -13,13 +13,10 @@ if [ -z "${RK_POST_OVERLAY:-}" ]; then
 	exit 0
 fi
 
-if [ -z "${RK_PROJECT_BOARD_DIR:-}" ]; then
-	echo "post-build: RK_PROJECT_BOARD_DIR is not set" >&2
-	exit 1
-fi
+OVERLAY_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)/rootfs/overlays"
 
 for overlay in $RK_POST_OVERLAY; do
-	src="$RK_PROJECT_BOARD_DIR/overlay/$overlay"
+	src="$OVERLAY_ROOT/$overlay"
 	if [ -d "$src" ]; then
 		echo "Applying rootfs overlay: $src"
 		rsync -a --ignore-times --keep-dirlinks \

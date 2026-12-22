@@ -151,7 +151,7 @@ Filesystems
 文件命名示例：
 
 ```text
-project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-config/usr/share/dtbo/my-overlay.dts
+project/rootfs/overlays/overlay-luckfox-config/usr/share/dtbo/my-overlay.dts
 ```
 
 示例内容：
@@ -195,8 +195,8 @@ project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-config/usr/share/dtbo/my-ove
 
 ```bash
 dtc -@ -I dts -O dtb \
-    -o project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-config/usr/share/dtbo/my-overlay.dtbo \
-    project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-config/usr/share/dtbo/my-overlay.dts
+    -o project/rootfs/overlays/overlay-luckfox-config/usr/share/dtbo/my-overlay.dtbo \
+    project/rootfs/overlays/overlay-luckfox-config/usr/share/dtbo/my-overlay.dts
 ```
 
 ### 3. 打包进 rootfs
@@ -210,7 +210,7 @@ export RK_POST_OVERLAY="overlay-luckfox-config overlay-luckfox-buildroot-init ov
 因此把 `.dtbo` 放到：
 
 ```text
-project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-config/usr/share/dtbo/my-overlay.dtbo
+project/rootfs/overlays/overlay-luckfox-config/usr/share/dtbo/my-overlay.dtbo
 ```
 
 然后重建 rootfs 和固件：
@@ -261,6 +261,6 @@ rmdir /sys/kernel/config/device-tree/overlays/my_overlay
 设备树 overlay（DTBO）修改的是内核设备树；Buildroot 的 `RK_POST_OVERLAY` 修改的是 rootfs 文件系统内容。两者不同：
 
 - 设备树 overlay：修改 dts/dtsi 或 `.dtbo`
-- rootfs overlay：把文件放进 `project/cfg/BoardConfig_IPC/overlay/<name>/` 并加入 `RK_POST_OVERLAY`
+- rootfs overlay：把文件放进 `project/rootfs/overlays/<name>/` 并加入 `RK_POST_OVERLAY`
 
 修改 rootfs overlay 后需要重新执行 `./build.sh rootfs` 和 `./build.sh firmware`。

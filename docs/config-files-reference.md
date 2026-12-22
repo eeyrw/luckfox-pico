@@ -54,7 +54,7 @@ project/build.sh                    # 唯一入口（lunch/info/config/kernel/ub
 ```
 
 > 注意：根目录 `build.sh` 是 `project/build.sh` 的入口软链；板上 `rootfs overlay`
-> 目录暂时仍在 `project/cfg/BoardConfig_IPC/overlay/`（P2.6 计划迁到 `project/rootfs/overlays/`）。
+> 目录暂时仍在 `project/rootfs/overlays/`（P2.6 计划迁到 `project/rootfs/overlays/`）。
 
 ## 2. 分层配置模型
 
@@ -379,7 +379,7 @@ project/patches/
 当前仍位于：
 
 ```text
-project/cfg/BoardConfig_IPC/overlay/
+project/rootfs/overlays/
 ├── overlay-luckfox-config/               # luckfox-config、iomux、运行时 dtbo 工具等
 ├── overlay-luckfox-buildroot-init/       # 网络、profile、S02/99 初始化脚本
 ├── overlay-luckfox-buildroot-shadow/     # shadow/ssh/samba 配置
@@ -405,7 +405,7 @@ project/cfg/BoardConfig_IPC/overlay/
   按 `RK_POST_OVERLAY` 列表 rsync overlay 到 Buildroot `TARGET_DIR`。
 - 展开后的 overlay 列表写入
   `output/boards/<target>/config/rootfs.overlays`。
-- 新增 overlay：在 `project/cfg/BoardConfig_IPC/overlay/` 建 `overlay-<name>/`，在对应
+- 新增 overlay：在 `project/rootfs/overlays/` 建 `overlay-<name>/`，在对应
   feature 或 target 中追加 `overlay-<name>`；后续 P2.6 会迁移到 `project/rootfs/overlays/`。
 
 ### 7.3 pre/post 打包脚本与分区挂载脚本

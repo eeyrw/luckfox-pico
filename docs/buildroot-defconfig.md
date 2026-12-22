@@ -114,7 +114,7 @@ SDK 的预编译媒体库和应用库依赖 uClibc ABI，不能直接改成 glib
 | 静态 rootfs 公共 overlay | `project/buildroot/board/luckfox/rootfs-overlay/` |
 | Buildroot image post-build 脚本 | `project/buildroot/board/luckfox/post-build.sh` |
 | 软件包补丁 | `project/buildroot/patches/<package>/<version>/*.patch` |
-| Boot/rootfs 板级 overlay | BoardConfig 中的 `RK_POST_OVERLAY`，目录在 `project/cfg/BoardConfig_IPC/overlay/` |
+| Boot/rootfs 板级 overlay | BoardConfig 中的 `RK_POST_OVERLAY`，目录在 `project/rootfs/overlays/` |
 
 补丁目录示例：
 
@@ -145,7 +145,7 @@ export RK_POST_OVERLAY="overlay-luckfox-config overlay-luckfox-buildroot-init ov
 对应目录：
 
 ```text
-project/cfg/BoardConfig_IPC/overlay/<overlay-name>/
+project/rootfs/overlays/<overlay-name>/
 ```
 
 此外，`external/board/luckfox/rootfs-overlay/` 通过 Buildroot 的 `BR2_ROOTFS_OVERLAY` 在 rootfs 生成阶段复制到 `$TARGET_DIR`，用于存放与 Buildroot 默认文件不冲突的公共基础文件（如 `RkEnv.sh`、`S20urandom`、network 配置等）。

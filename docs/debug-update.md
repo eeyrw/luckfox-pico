@@ -6,7 +6,7 @@
 - 登录：`root` / `luckfox`
 - USB 静态 IP：`172.32.0.93`（USB CDC-NCM，标准 USB Ethernet）
 - eth0 静态 IP：`192.168.10.93/24`（SBC 调试网口，PC 直连侧可用 `192.168.10.10/24`）
-  配置位于 `project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-buildroot-init/etc/network/interfaces`
+  配置位于 `project/rootfs/overlays/overlay-luckfox-buildroot-init/etc/network/interfaces`
 - 内核：`5.10.160`，rootfs：`ubi0:rootfs`（UBIFS，读写）
 - SPI NAND：板级 DTS 使用 `rockchip,sfc-no-dma;` + 50MHz，避开 SFC DMA
   timeout 导致 UBIFS 只读/IO 错误（见 `docs/pitfalls.md` 第 13 节）
