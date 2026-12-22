@@ -35,7 +35,7 @@ endif
 		ext_env=""; \
 		if [ -n "$$ext_dts" ]; then \
 			echo "Using external U-Boot DTS: $$ext_dts"; \
-			$(MAKE) -C $(UBOOT_DIR) prepare scripts/dtc/dtc; \
+			$(MAKE) -C $(UBOOT_DIR) prepare scripts; \
 			$(BOARD_DTB_SCRIPT) uboot $(UBOOT_DIR) "$$ext_dts" "$(UBOOT_DIR)/arch/arm/dts/$$dt.dtb"; \
 			ext_env="EXT_DTB=$(UBOOT_DIR)/arch/arm/dts/$$dt.dtb"; \
 		fi; \
