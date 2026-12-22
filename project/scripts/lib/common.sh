@@ -78,19 +78,22 @@ function write_stage_stamp() {
 
 
 function check_stage_stamps() {
-	local stage stamp_file recorded current
+	local stage stamp_file recorded current failed=0
 	current=$(board_config_fingerprint)
 	for stage in "$@"; do
 		stamp_file="$RK_PROJECT_OUTPUT/stamps/$stage.stamp"
 		if [ ! -f "$stamp_file" ]; then
-			msg_warn "No successful '$stage' build stamp found; packaging may use missing/stale artifacts (run ./build.sh $stage first)"
+			msg_error "No successful '$stage' build stamp found; run ./build.sh $stage first"
+			failed=1
 			continue
 		fi
 		recorded=$(cat "$stamp_file")
 		if [ "$recorded" != "$current" ]; then
-			msg_warn "'$stage' was built with a different board configuration; run ./build.sh $stage before packaging"
+			msg_error "'$stage' was built with a different board configuration; run ./build.sh $stage before packaging"
+			failed=1
 		fi
 	done
+	[ "$failed" -eq 0 ]
 }
 
 

@@ -254,10 +254,10 @@
 
 ### P2.7 精简编译与打包编排
 
-- [ ] **P2.7.1 单一构建编排与真实依赖**
+- [~] **P2.7.1 单一构建编排与真实依赖**
   - `build.sh` 退化为薄入口：解析 target/命令、生成解析配置、调用统一构建入口
   - 消除 `project/scripts/lib/build.sh` 与 `sysdrv/mk/*.mk` 的重复阶段编排
-  - 用真实文件依赖/stamp 校验产物，板级配置或输入变化导致缺失/过期时直接失败
+  - 已实现 stage stamp 强校验：firmware 前缺少/不匹配构建 stamp 时直接失败，不再只告警
 - [~] **P2.7.2 精简阶段与增量构建**
   - 明确 `configure → uboot/kernel/media/app/buildroot → stage → image → firmware`
     的 DAG，允许独立阶段并行
