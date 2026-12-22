@@ -258,12 +258,12 @@
   - `build.sh` 退化为薄入口：解析 target/命令、生成解析配置、调用统一构建入口
   - 消除 `project/scripts/lib/build.sh` 与 `sysdrv/mk/*.mk` 的重复阶段编排
   - 用真实文件依赖/stamp 校验产物，板级配置或输入变化导致缺失/过期时直接失败
-- [ ] **P2.7.2 精简阶段与增量构建**
+- [~] **P2.7.2 精简阶段与增量构建**
   - 明确 `configure → uboot/kernel/media/app/buildroot → stage → image → firmware`
     的 DAG，允许独立阶段并行
   - `firmware` 只做镜像打包，不再重新决定 app/media/rootfs 内容
-  - kernel 不再每次无条件 `mrproper`/`distclean`；分离 board/config 变化清理与源码构建
-  - 清理重复的 clean/save/info 分支和旧脚本入口
+  - kernel 已移除每次无条件 `mrproper`/`distclean`，改为在板级 O= 工作区增量构建；`kernel_clean` 仍提供完整清理
+  - 仍待清理重复的 clean/save/info 分支和旧脚本入口、合并 rootfs/tar 阶段
 - [ ] **P2.7.3 验证 P2.7**
   - 验证无改动二次构建只重跑必要阶段
   - 修改 DTS、kernel fragment、app 或分区表分别触发正确的重编/重打包

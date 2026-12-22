@@ -11,13 +11,11 @@ kernel_savedefconfig:
 
 kernel: prepare
 	@echo -e "$(C_GREEN) ==sysdrv== build kernel  $(C_NORMAL)"
-	$(MAKE) -C $(KERNEL_DIR) ARCH=$(ARCH) mrproper
 ifeq ($(SYSDRV_DRIVER_MODULE), y)
 	$(call MACRO_CHK_DRIVER_MODULE, $(SYSDRV_DIR)/drv_ko/rockit/, rockit-ko)
 	$(call MACRO_CHK_DRIVER_MODULE, $(SYSDRV_DIR)/drv_ko/kmpp/, kmpp)
 endif
-	$(AT)test ! -f $(KERNEL_DIR)/vmlinux || make -C $(KERNEL_DIR) distclean
-	@rm -rf $(KERNEL_DTB)
+	@rm -f $(KERNEL_DTB)
 	$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) ARCH=$(ARCH) \
 		CROSS_COMPILE=$(CROSS_COMPILE) $(KERNEL_CFG) || exit 1
 ifneq ($(strip $(KERNEL_CFG_FRAGMENT_PATHS)),)
