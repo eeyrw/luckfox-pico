@@ -235,8 +235,8 @@
 
 ### P2.6 rootfs / oem / userdata 组装与 staging 统一
 
-- [ ] **P2.6.1 重构板级输出目录**
-  - 板级工作区拆为 `config/`、`build/`、`stage/{rootfs,oem,userdata,boot}/`、`image/`
+- [~] **P2.6.1 重构板级输出目录**
+  - 已新增 `output/boards/<target>/stage/{rootfs,oem,userdata}/` 作为最终组装区；`build/` 与 `stage/boot/` 及现有 `work/out` 完整迁移仍待完成
   - kernel/uboot/buildroot/media/app 只写 `build/`；安装物只写 `stage/`；最终镜像只写 `image/`
   - 保持 `output/boards/<target>/` 隔离和必要的 `output/{out,image,config}` 兼容链接
 - [~] **P2.6.2 Buildroot / overlay / app / media 统一组装**

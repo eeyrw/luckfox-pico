@@ -183,7 +183,7 @@ function build_rootfs() {
 	__SHOW_ACTIVE_CONFIG
 
 	local rootfs_src="${SYSDRV_OUT_DIR}/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}"
-	local rootfs_out_dir="$RK_PROJECT_OUTPUT/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}"
+	local rootfs_out_dir="$RK_PROJECT_STAGE_DIR/rootfs"
 
 	mkdir -p "$RK_PROJECT_OUTPUT"
 	if [ ! -d "$rootfs_src" ]; then
