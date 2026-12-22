@@ -15,3 +15,6 @@ Current patches:
 
 - `0001-uvc-gadget-track-queued-usb-requests.patch`: avoid dequeuing idle USB
   requests during UVC stream teardown.
+- `0004-dwc3-gadget-fix-endpoint-teardown.patch`: RV1103/RV1106 DWC3 endpoint
+  dequeue/stall/ENDTRANSFER teardown fix (Luckfox issue #296), preventing USB
+  controller hangs during UVC stop/gadget hot reconfiguration.

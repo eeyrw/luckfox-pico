@@ -29,9 +29,11 @@
 
 `app.sh uvc_tiny run` 启动前切换到 `uvc-ncm-adb`，停止时杀掉应用并切回 `ncm-adb`。
 切换 gadget 时脚本会等待 `adbd` 退出、轮询 FunctionFS endpoint 就绪并检查写 `UDC`
-返回值。注意：RV1106 5.10 vendor DWC3 在频繁热切换/异常停止 UVC 时存在已知
-`pullup` 超时和 `ffs_func_unbind` 风险；应用应通过 `app.sh stop` 优雅停止并等待进程退出，
-不要 UVC 流式输出期间直接 `kill -9`。
+返回值。RV1106 5.10 vendor DWC3 的 `pullup` 超时 / `ffs_func_unbind` 问题已通过内核
+补丁 `project/patches/linux/5.10.160/0004-dwc3-gadget-fix-endpoint-teardown.patch`
+修复并验证；当前板端运行非 RT `5.10.160 #9`（含 `0001` + `0004`），连续多次
+`ncm-adb <-> uvc-ncm-adb`、应用推流/停止及推流中 `kill -9` 后均可恢复 ADB/NCM。
+日常仍建议通过 `app.sh stop` 优雅停止。
 
 旧 `RkLunch.sh` 的 USB 配置、启动/停止脚本已删除。
 ## 2. 主机侧验证

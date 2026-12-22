@@ -203,7 +203,21 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
   `dwc3_gadget_fix.patch`；社区另有
   `rv1103-rv1106-usb-hotplug-full.patch`（DWC3 reconnect workqueue + configfs/FFS
   UDC 重新绑定 + `f_mass_storage` `-ESHUTDOWN` 修复）和上游 DWC3 soft_connect 修复
-  参考。当前板端**尚未应用**这些内核补丁，仍使用旧非 RT 5.10.160 #6 内核。
+  参考。
+- 已落地根治：项目补丁
+  `project/patches/linux/5.10.160/0004-dwc3-gadget-fix-endpoint-teardown.patch`
+  （取自 Luckfox issue #296 官方工程师 `dwc3_gadget_fix.patch`，修正 DWC3 EP0/EP1
+  dequeue、stall、`ENDTRANSFER` 与取消请求清理路径）。已用非 RT 5.10.160 #9 内核
+  （`0001` + `0004`）构建并只更新 `boot` 分区验证：
+  - 连续 10 次 `uvc-ncm-adb <-> ncm-adb` gadget 切换全部成功；
+  - 连续 5 次 `app.sh uvc_tiny run` → 主机 1280x720 MJPEG 抓流 → `app.sh stop`
+    全部成功，每次 ADB 恢复、UDC 为 `configured`；
+  - 连续 3 次推流过程中直接 `kill -9 rk_mpi_uvc` 后切换 `ncm-adb` 成功，无
+    `-110`、无 `ffs_func_unbind` oops、硬件寄存器回到运行态；
+  - `dmesg` 不再出现 `UVC disconnect failed`、oops 或 `BUG:`。
+  - 说明：完整社区 `rv1103-rv1106-usb-hotplug-full.patch`（含物理线缆拔插后的
+    DWC3 重连 worker 和 FFS UDC rebind）未合入，因为当前验证场景（软件切 gadget、
+    正常/异常停应用）由 `0004` 即已覆盖。
 - 当前软件侧规避：
   - `luckfox-usb-gadget.sh` 切换时 `kill -9 adbd` 并等待进程退出；
   - 启动 adbd 后轮询 `/dev/usb-ffs/adb/ep1`、`ep2`，确认 FFS 描述符就绪后再写
