@@ -25,6 +25,7 @@
 #define OSD_TILE_W 640
 #define OSD_TILE_H 368
 #define OSD_MAX_TILES 16
+#define OSD_MAX_LAYERS 8
 #define OSD_STALE_TIMEOUT_MS 500
 #define OSD_BOX_PIXEL 0xFFFFFFFFu
 
@@ -254,7 +255,7 @@ static int osd_create_tiles(void) {
       chn_attr.unChnAttr.stOverlayChn.stPoint.s32Y = ty;
       chn_attr.unChnAttr.stOverlayChn.u32BgAlpha = 0;
       chn_attr.unChnAttr.stOverlayChn.u32FgAlpha = 255;
-      chn_attr.unChnAttr.stOverlayChn.u32Layer = handle;
+      chn_attr.unChnAttr.stOverlayChn.u32Layer = handle % OSD_MAX_LAYERS;
       chn_attr.unChnAttr.stOverlayChn.stQpInfo.bEnable = RK_FALSE;
       chn_attr.unChnAttr.stOverlayChn.stInvertColor.bInvColEn = RK_FALSE;
 

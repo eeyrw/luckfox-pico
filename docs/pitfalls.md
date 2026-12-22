@@ -215,9 +215,18 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
   - 连续 3 次推流过程中直接 `kill -9 rk_mpi_uvc` 后切换 `ncm-adb` 成功，无
     `-110`、无 `ffs_func_unbind` oops、硬件寄存器回到运行态；
   - `dmesg` 不再出现 `UVC disconnect failed`、oops 或 `BUG:`。
+  - 追加 `0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch`：真实 PC 摄像头
+    软件打开 H264 1080p 后异常退出时，EP0 控制传输可能停留在非 SETUP phase，
+    旧代码在 `dwc3_gadget_soft_disconnect()` 等待超时后继续 `pullup(0)` 返回
+    `-110`，新 gadget 绑定时在 `rx_complete` 触发空指针 oops。该补丁从 Rockchip
+    `develop-5.10` 回移：先停活动传输，等待 SETUP 超时后强制
+    `dwc3_ep0_reset_state()`；`run_stop` 前后处理 GUSB2PHYCFG.SUSPHY/ENBLSLPM；
+    `pullup` 传播 soft reset 错误；修正 EP0 状态和断连 giveback。非 RT `#10`
+    实测 H264 1080p 推流中 `kill -9` 后切 `ncm-adb` 无 -110/oops，ADB 和 UDC
+    自动恢复。
   - 说明：完整社区 `rv1103-rv1106-usb-hotplug-full.patch`（含物理线缆拔插后的
-    DWC3 重连 worker 和 FFS UDC rebind）未合入，因为当前验证场景（软件切 gadget、
-    正常/异常停应用）由 `0004` 即已覆盖。
+    DWC3 重连 worker 和 FFS UDC rebind）未合入；当前软件切 gadget、正常/异常停应用
+    场景由 `0004` + `0005` 覆盖。
 - 当前软件侧规避：
   - `luckfox-usb-gadget.sh` 切换时 `kill -9 adbd` 并等待进程退出；
   - 启动 adbd 后轮询 `/dev/usb-ffs/adb/ep1`、`ep2`，确认 FFS 描述符就绪后再写

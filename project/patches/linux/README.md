@@ -18,3 +18,8 @@ Current patches:
 - `0004-dwc3-gadget-fix-endpoint-teardown.patch`: RV1103/RV1106 DWC3 endpoint
   dequeue/stall/ENDTRANSFER teardown fix (Luckfox issue #296), preventing USB
   controller hangs during UVC stop/gadget hot reconfiguration.
+- `0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch`: backport of Rockchip
+  `develop-5.10` DWC3 fixes for unresponsive EP0/SETUP during disconnect
+  (`dwc3_ep0_reset_state`, delayed `__dwc3_gadget_stop`, GUSB2PHYCFG SUSPHY/
+  ENBLSLPM clear around run/stop, EP0 status/`-ESHUTDOWN` giveback), preventing
+  `UVC disconnect failed -110` and stale-request `rx_complete` oops on rebind.

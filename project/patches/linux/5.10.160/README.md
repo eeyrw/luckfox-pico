@@ -8,6 +8,7 @@ Patches are applied in filename order against `sysdrv/source/kernel`.
 - `0002-preempt-rt-5.10.180-rt89-rockchip.patch`
 - `0003-arm32-rv1106-preempt-rt-fixes.patch`
 - `0004-dwc3-gadget-fix-endpoint-teardown.patch`
+- `0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch`
 
 `0004` 来自 Luckfox issue #296 官方工程师的 `dwc3_gadget_fix.patch`，修复
 RV1103/RV1106 DWC3 在 UVC 停止/复合 gadget 热切换时 EP0/EP1 dequeue、stall 与
@@ -17,3 +18,13 @@ ENDTRANSFER 路径可能卡死控制器的问题。非 RT 内核 `#9` 实测 10 
 USB/ADB 丢失。
 
 PREEMPT_RT 的配置、板端验证与回退方法见 `docs/preempt-rt.md`。
+
+
+`0005` 来自 Rockchip `kernel develop-5.10` 的 DWC3 修复：在
+`dwc3_gadget_soft_disconnect()` 中先停止活动传输，等待 EP0 回到 SETUP phase，
+超时则强制 `dwc3_ep0_reset_state()` 后 halt 控制器；`run_stop` 前后清除/恢复
+`GUSB2PHYCFG.SUSPHY/ENBLSLPM` 防止 halt 超时；`pullup` 传播 soft reset 错误；
+EP0 队列状态和断连 giveback 修正。非 RT `5.10.160 #10` 实测 H264 1080p
+（9 个 640x368 RGN tile）推流中 `kill -9 rk_mpi_uvc` 后切 `ncm-adb`，无 -110、
+无 `rx_complete` oops、ADB/UDC 自动恢复；10 次 gadget 切换和 5 次应用启停压力
+测试也保持通过。

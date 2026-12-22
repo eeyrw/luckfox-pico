@@ -31,8 +31,10 @@
 切换 gadget 时脚本会等待 `adbd` 退出、轮询 FunctionFS endpoint 就绪并检查写 `UDC`
 返回值。RV1106 5.10 vendor DWC3 的 `pullup` 超时 / `ffs_func_unbind` 问题已通过内核
 补丁 `project/patches/linux/5.10.160/0004-dwc3-gadget-fix-endpoint-teardown.patch`
-修复并验证；当前板端运行非 RT `5.10.160 #9`（含 `0001` + `0004`），连续多次
-`ncm-adb <-> uvc-ncm-adb`、应用推流/停止及推流中 `kill -9` 后均可恢复 ADB/NCM。
+和 `0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch` 修复并验证；当前板端运行
+非 RT `5.10.160 #10`（含 `0001` + `0004` + `0005`），连续多次
+`ncm-adb <-> uvc-ncm-adb`、应用推流/停止、H264 1080p 推流中 `kill -9` 后均可恢复
+ADB/NCM，无 -110 和 `rx_complete` oops。
 日常仍建议通过 `app.sh stop` 优雅停止。
 
 旧 `RkLunch.sh` 的 USB 配置、启动/停止脚本已删除。
