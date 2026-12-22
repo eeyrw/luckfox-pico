@@ -85,7 +85,7 @@ BR2_TARGET_GENERIC_ROOT_PASSWD="luckfox"
 ```conf
 BR2_TOOLCHAIN_EXTERNAL=y
 BR2_TOOLCHAIN_EXTERNAL_CUSTOM=y
-BR2_TOOLCHAIN_EXTERNAL_PATH="../../../../tools/linux/toolchain/arm-rockchip830-linux-uclibcgnueabihf"
+BR2_TOOLCHAIN_EXTERNAL_PATH="$(BR2_EXTERNAL_LUCKFOX_PATH)/../../tools/linux/toolchain/arm-rockchip830-linux-uclibcgnueabihf"
 BR2_TOOLCHAIN_EXTERNAL_CUSTOM_PREFIX="arm-rockchip830-linux-uclibcgnueabihf"
 ```
 
