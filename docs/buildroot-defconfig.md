@@ -51,6 +51,10 @@ BR2_PACKAGE_FOO=y
 BR2_TARGET_GENERIC_ROOT_PASSWD="luckfox"
 ```
 
+当前完整 defconfig 已启用 `BR2_PACKAGE_LIBGLIB2=y` 供 `fluidsynth_rt` 等应用使用
+（slim defconfig 仍保持精简）；如新增应用依赖通用库，优先按此处方式加入 Buildroot，
+不要把通用库 vendored 到应用或 `media/`。
+
 工具链保持 external uClibc，不要改成 glibc/musl 或修改工具链路径表达式，否则预编译
 媒体库/应用库的 ABI 不兼容：
 

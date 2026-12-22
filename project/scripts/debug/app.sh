@@ -49,6 +49,10 @@ resolve_app() {
 		APP_PKG="uvc_app_tiny"
 		APP_RK_APP_TYPE=${RK_APP_TYPE:-UVC_TINY}
 		;;
+	fluidsynth_rt)
+		APP_PKG="fluidsynth_rt"
+		APP_RK_APP_TYPE=${RK_APP_TYPE:-FLUIDSYNTH_RT}
+		;;
 	*)
 		APP_PKG="$name"
 		if [ ! -f "$SDK_ROOT_DIR/project/app/$APP_PKG/Makefile" ]; then

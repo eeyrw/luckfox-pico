@@ -7,6 +7,7 @@
 project/app/
 ├── Makefile.param        # 应用包公共工具链/媒体库路径配置
 ├── uvc_app_tiny/         # 当前使用的 UVC 摄像头应用（独立构建/部署）
+├── fluidsynth_rt/        # RV1106 实时 FluidSynth 合成器（独立构建/部署）
 └── archive/              # 不再用于当前 SBC 板级流程的旧应用，仅作参考
     ├── component/
     ├── fastboot_client/
@@ -16,8 +17,8 @@ project/app/
     └── wifi_app/
 ```
 
-> `app.sh` 直接支持 `uvc_tiny`，也可以通过显式 `RK_APP_TYPE` 调用普通应用目录；
-> 归档源码保留仅供查阅，不保证与当前板级配置一致。
+> `app.sh` 直接支持 `uvc_tiny` 和 `fluidsynth_rt`，也可以通过显式
+> `RK_APP_TYPE` 调用普通应用目录；归档源码保留仅供查阅，不保证与当前板级配置一致。
 
 ## 1. 构建与部署
 
@@ -61,6 +62,20 @@ make -C project/app/uvc_app_tiny RK_APP_TYPE=UVC_TINY \
 - `RK_APP_TYPE=UVC_TINY`，RV1106 下构建 `rk_mpi_uvc`；
 - 输入 `uvc_mpi_cfg.conf`、`rkuvc.ini`，通过 UVC + CDC-NCM 复合设备输出；
 - 暴露 MJPEG/H264/H265 480p/720p/1080p@30fps，不暴露 YUYV。
+
+### `fluidsynth_rt/`
+
+- `RK_APP_TYPE=FLUIDSYNTH_RT`，从 RPi2 工程移植的 Cortex-A7/NEON 优化版
+  FluidSynth 2.4.8 实时合成器（静态 `libfluidsynth`，动态链接 Buildroot 的
+  GLib2/ALSA）；
+- 默认使用 `/usr/local/fluidsynth/soundfonts/GeneralUser-GS.sf2` 与
+  `hw:CARD=rvacodec,DEV=0`，单核默认 `polyphony=64`、`SCHED_FIFO 80`、
+  `mlockall`；
+- 构建/部署：`./project/scripts/debug/app.sh fluidsynth_rt build` /
+  `./project/scripts/debug/app.sh fluidsynth_rt deploy`；数据不随固件打包，
+  需拷贝到板端 `/usr/local/fluidsynth/`；
+- 详情与 1812 重负载、RT 对照数据见
+  [fluidsynth-rt.md](fluidsynth-rt.md)。
 
 ## 3. 已归档应用
 

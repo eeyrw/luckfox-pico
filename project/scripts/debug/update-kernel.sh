@@ -62,7 +62,8 @@ while [ $# -gt 0 ]; do
 done
 
 require_cmd ssh
-[ -n "${IMAGE}" ] || { resolve_output_dirs; IMAGE="$IMAGE_DIR/boot.img"; }
+resolve_output_dirs
+[ -n "${IMAGE}" ] || IMAGE="$IMAGE_DIR/boot.img"
 
 if [ "$DO_BUILD" = 1 ]; then
 	info "Building kernel: ./build.sh kernel"
@@ -113,7 +114,9 @@ if [ "$ASSUME_YES" != 1 ]; then
 fi
 
 remote_tmp="/tmp/luckfox-boot-$$.img"
+REBOOTING=0
 cleanup_remote() {
+	[ "$REBOOTING" = 1 ] && return 0
 	board_ssh "rm -f '$remote_tmp' /tmp/luckfox-boot-$$.verify /tmp/luckfox-boot-$$.backup" >/dev/null 2>&1 || true
 }
 trap 'cleanup_remote; cleanup_board_askpass' EXIT
@@ -165,6 +168,8 @@ fi
 
 info "Kernel update complete"
 if [ "$DO_REBOOT" = 1 ]; then
+	board_ssh "rm -f '$remote_tmp' /tmp/luckfox-boot-$$.verify /tmp/luckfox-boot-$$.backup" >/dev/null 2>&1 || true
+	REBOOTING=1
 	info "Rebooting board ..."
 	board_ssh "sync; reboot" >/dev/null 2>&1 || true
 fi

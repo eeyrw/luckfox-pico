@@ -20,8 +20,11 @@ Buildroot）上，为现有 Rockchip vendor Linux 5.10.160 内核启用 PREEMPT_
   - 启动日志未出现 `scheduling while atomic`、RT 锁/死锁、`BUG:`、`WARNING:`、
     `Call trace` 等 RT 相关异常；
   - ALSA 声卡 `rv-acodec` 正常注册；
-  - 简单 `SCHED_FIFO` 1 ms 周期唤醒测试：空载最大抖动 35 us，双路 CPU 忙循环下
-    最大抖动 32 us（5000 次采样，仅是该小测试的结果，不等同于完整硬实时验收）。
+  - 简单 `SCHED_FIFO` 1 ms 周期唤醒测试：RT 最大抖动约 32~44 us；相同测试在旧非 RT
+    5.10.160 内核为 848~1387 us；
+  - `fluidsynth_rt` 在真实 `hw:CARD=rvacodec,DEV=0` 上完整播放重负载
+    `1812_Overture.mid`（默认 polyphony 64）：0 XRUN、CPU 63.7%、音频 63.701 s /
+    wall 63.712 s；详见 [fluidsynth-rt.md](fluidsynth-rt.md)。
 
 当前仍待验证：
 
@@ -291,8 +294,9 @@ NPU/摄像头或长时间压力测试。
    适配的驱动；
 2. 加载新模块后测试摄像头 UVC、ISP/MPP、RGA/RVE、NPU/AINR 是否报
    `scheduling while atomic`/RT 锁异常或时序异常；
-3. 在 ALSA 录音/播放（内部 ACodec、外部 I2S DAC 或 USB 声卡）与 CPU/摄像头
-   负载下测 RT 延迟和 XRUN；
+3. 内部 ACodec 上 `fluidsynth_rt` 1812 重负载与 CPU 忙循环对照已完成（见
+   [fluidsynth-rt.md](fluidsynth-rt.md)）；外部 I2S DAC / USB 声卡、录音链路和
+   摄像头/NPU 并发负载仍待测；
 4. 评估 FIQ 控制台、串口日志量、`HZ_PERIODIC`/`performance` 对功耗温度的影响；
 5. 若要长期作为默认内核，评审补丁体积（411 个文件）和后续升级到更新 RT 版本
    的维护成本。
