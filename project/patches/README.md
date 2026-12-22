@@ -11,8 +11,9 @@ patches/
 └── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd）
 ```
 
-media/alsa-lib 已升级到标准 `alsa-lib 1.2.13`（与 Buildroot 2025.02.21 一致），
-不再维护任何 media/ALSA patch；详见 [docs/audio-notes.md](../../docs/audio-notes.md)。
+media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot package
+提供，media 通过 Buildroot staging sysroot 使用它们。详见
+[docs/audio-notes.md](../../docs/audio-notes.md) 与 [media/README.md](../../media/README.md)。
 
 ## 当前保留的 patch 及理由
 
@@ -88,17 +89,14 @@ legacy `busybox/1.27.2`：**0 个 patch**。标准 BusyBox 1.27.2 在 uClibc/GCC
   不适用于 ARM/aarch64；manpage/reproducible 补丁不影响功能，全部移除后 OpenSSL
   1.1.1h 从干净 tarball 完整编译通过。
 
-### ALSA 与 media（0 个 patch）
+### 通用库与 media（0 个 media patch）
 
-`media/alsa-lib` 已从旧 `1.1.5` + 3 个预编译 vendor tarball + 7 个 patch 升级为标准
-`alsa-lib-1.2.13.tar.bz2`，与 Buildroot 2025.02.21 一致；删除全部旧预编译包和 ALSA
-patch，`CONFIG_ALSA_LIB=y` 时直接使用当前工具链从干净源码构建（uClibc 自动
-`--without-versioned`）。历史 7 个 ALSA patch 的逐项作用（DCB 滤波、隐藏采集增益、
-silence 修复等）见 [docs/audio-notes.md](../../docs/audio-notes.md)。
-
-`libv4l/1.16.5`（12 个 patch）和 `argp/1.3`（3 个 patch）也已删除：正常构建始终使用
-仓库预编译库（且 `CONFIG_LIBV4L ?= n`），对应 Makefile 中的 patch 复制逻辑已移除；
-`libv4l` 源码 fallback 使用标准上游源码。`project/patches/media` 目录已不存在。
+`media/alsa-lib`、`media/libv4l`、`media/libdrm` 已整体移除：它们都是 Buildroot 应提供
+的通用用户态库（当前 Buildroot 2025.02.21 自带 `alsa-lib 1.2.13`、`libdrm 2.124`、
+`libv4l 1.28.1`）。media 的 `Makefile.param` 自动指向板级 Buildroot staging sysroot，
+组件按需使用其中的头文件/库；不再维护旧 ALSA/libv4l/argp 预编译 tarball 或 patch。
+历史 7 个 ALSA vendor patch 的逐项作用（DCB 滤波、隐藏采集增益、silence 修复等）见
+[docs/audio-notes.md](../../docs/audio-notes.md)。`project/patches/media` 目录已不存在。
 
 ### 其他
 

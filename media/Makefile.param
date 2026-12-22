@@ -52,6 +52,19 @@ else
 RK_MEDIA_OPTS += -Os
 endif
 
+# General-purpose userspace libraries (libdrm, libv4l, alsa-lib, ...) are
+# built by Buildroot and installed into the board Buildroot staging sysroot.
+# media/ owns only Rockchip media libraries, tools, samples and data; do not
+# vendor duplicate copies of those generic libraries here.
+RK_MEDIA_STAGING_DIR :=
+ifneq ($(strip $(BUILDROOT_DIR)),)
+RK_MEDIA_STAGING_DIR := $(firstword $(wildcard $(BUILDROOT_DIR)/buildroot-*/output/staging))
+endif
+ifneq ($(strip $(RK_MEDIA_STAGING_DIR)),)
+RK_MEDIA_OPTS += -I$(RK_MEDIA_STAGING_DIR)/usr/include -L$(RK_MEDIA_STAGING_DIR)/usr/lib
+RK_MEDIA_OPTS += -Wl,-rpath-link,$(RK_MEDIA_STAGING_DIR)/usr/lib
+endif
+
 RK_MEDIA_CROSS_CFLAGS += $(RK_MEDIA_OPTS)
 
 RK_MEDIA_TOP_DIR := $(MAKE_PARAM_DIR)
@@ -192,3 +205,4 @@ export RK_MEDIA_ARCH_TYPE
 export RK_MEDIA_OPTS
 export RK_MEDIA_OUTPUT
 export RK_MEDIA_TOP_DIR
+export RK_MEDIA_STAGING_DIR

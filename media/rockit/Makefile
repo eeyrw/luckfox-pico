@@ -55,7 +55,7 @@ rga-build:
 common_algorithm-build :
 	@test ! -d $(RK_MEDIA_TOP_DIR)/common_algorithm || make -C $(RK_MEDIA_TOP_DIR)/common_algorithm
 
-rockit-build: rga-build common_algorithm-build libv4l mpp libdrm
+rockit-build: rga-build common_algorithm-build mpp
 	@test ! -d $(CURRENT_DIR)/$(PKG_NAME) || \
 		test -f $(CURRENT_DIR)/$(PKG_BIN)/lib/librockit.so || (\
 	echo "Start to build $(PKG_NAME)"; \
@@ -85,14 +85,8 @@ rockit-build: rga-build common_algorithm-build libv4l mpp libdrm
 	$(call MAROC_COPY_PKG_TO_MEDIA_OUTPUT, $(RK_MEDIA_OUTPUT), $(PKG_BIN))
 	@echo "build $(PKG_NAME) done";
 
-libdrm:
-	@test ! -d $(RK_MEDIA_TOP_DIR)/libdrm || make -C $(RK_MEDIA_TOP_DIR)/libdrm
-
 mpp:
 	@test ! -d $(RK_MEDIA_TOP_DIR)/mpp || make -C $(RK_MEDIA_TOP_DIR)/mpp
-
-libv4l:
-	@test ! -d $(RK_MEDIA_TOP_DIR)/libv4l || make -C $(RK_MEDIA_TOP_DIR)/libv4l
 
 clean:
 	@rm -fr $(PKG_BUILD) $(PKG_BIN)

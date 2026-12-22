@@ -54,7 +54,7 @@ arm-rockchip830-linux-uclibcgnueabihf-gcc --version
 | 内核 defconfig / kernel fragment / kernel patch | `./build.sh kernel && ./build.sh firmware` |
 | 设备树 DTS/DTSI | `./build.sh kernel && ./build.sh firmware` |
 | U-Boot 配置 / DTS / patch | `./build.sh uboot && ./build.sh firmware` |
-| media 库、配置或 patch | `./build.sh media && ./build.sh firmware` |
+| media 库或配置 | `./build.sh media && ./build.sh firmware` |
 | 分区表 / BoardConfig | 对应受影响阶段 + `firmware`；必要时 `./build.sh clean all && ./build.sh all` |
 | 单个应用 | 独立构建/部署，不进固件，见 [applications.md](applications.md) |
 

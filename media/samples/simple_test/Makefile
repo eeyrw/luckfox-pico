@@ -65,6 +65,10 @@ SOURCES_C     = $(wildcard *.c)
 ifneq ($(RK_MEDIA_CHIP), rv1106)
 SOURCES_C     = $(filter-out simple_vi_get_frame_send_vo_rv1106.c simple_vi_bind_venc_change_resolution_rv1106.c simple_vi_bind_venc_rtsp_dev_chn_sharebuf_rv1106.c simple_vi_bind_venc_chn_sharebuf_rv1106.c simple_vi_bind_venc_rtsp_three_camera_rv1106.c simple_vi_bind_venc_wrap_rv1106 simple_vi_bind_venc_combo_rv1106, $(wildcard *.c))
 endif
+ifeq ($(strip $(RK_MEDIA_STAGING_DIR)),)
+# VO demo links standard libdrm, supplied by Buildroot staging sysroot.
+SOURCES_C     := $(filter-out simple_vi_get_frame_send_vo_rv1106.c, $(SOURCES_C))
+endif
 
 OBJECTS       = $(basename $(SOURCES_C))
 

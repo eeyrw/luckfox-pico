@@ -16,9 +16,12 @@ PKG_BUILD ?= build
 PKG_CONF_OPTS += -DCMAKE_C_FLAGS="$(RK_MEDIA_OPTS)" -DCMAKE_CXX_FLAGS="$(RK_MEDIA_OPTS)"
 
 ifeq ($(CONFIG_RK_RGA2_USE_LIBDRM),y)
+ifeq ($(strip $(RK_MEDIA_STAGING_DIR)),)
+$(error CONFIG_RK_RGA2_USE_LIBDRM=y requires a built Buildroot staging sysroot under $(BUILDROOT_DIR))
+endif
 PKG_CONF_OPTS += -DBUILD_WITH_LIBDRM=true
-PKG_CONF_OPTS += -DLIBDRM_FILE_INCLUDE=$(CURRENT_DIR)/../libdrm/out/include
-PKG_CONF_OPTS += -DLIBDRM_FILE_LIB=$(CURRENT_DIR)/../libdrm/out/lib
+PKG_CONF_OPTS += -DLIBDRM_FILE_INCLUDE=$(RK_MEDIA_STAGING_DIR)/usr/include
+PKG_CONF_OPTS += -DLIBDRM_FILE_LIB=$(RK_MEDIA_STAGING_DIR)/usr/lib
 endif
 
 PKG_CONF_OPTS += -DRKRGA_TARGET_SOC=$(CONFIG_RK_CHIP)
@@ -37,7 +40,7 @@ all: $(PKG_TARGET)
 	$(call MAROC_COPY_PKG_TO_MEDIA_OUTPUT, $(RK_MEDIA_OUTPUT), $(PKG_BIN))
 	@echo "build $(PKG_NAME) done"
 
-rga-build: libdrm rga-release
+rga-build: rga-release
 	@test ! -d $(CURRENT_DIR)/$(PKG_NAME) || \
 		test -f $(CURRENT_DIR)/$(PKG_BIN)/lib/librga.so || (\
 	echo "Start to build $(PKG_NAME)"; \
@@ -72,11 +75,6 @@ rga-build: libdrm rga-release
 
 rga-release:
 	$(call MAROC_PKG_CHECK_PREBUILT, $(CURRENT_DIR),$(PKG_NAME),$(PKG_BIN))
-
-libdrm:
-ifeq ($(CONFIG_RK_RGA2_USE_LIBDRM),y)
-	@test -f $(RK_MEDIA_OUTPUT)/lib/libdrm.so || make -C $(RK_MEDIA_TOP_DIR)/libdrm
-endif
 
 clean:
 	@rm -rf $(PKG_BIN) $(PKG_BUILD);

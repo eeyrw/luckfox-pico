@@ -47,8 +47,7 @@ OBJ := $(SRC:%.c=%.o)
 INC_FLAGS := -I$(CURRENT_DIR)/include
 INC_FLAGS += -I$(RK_MEDIA_OUTPUT)/include
 CFLAGS += -g -Wall $(INC_FLAGS) $(PKG_CONF_OPTS) -fPIC -lpthread -lm -ldl
-LD_FLAGS += -L$(RK_MEDIA_OUTPUT)/lib  -lrockit -lrockchip_mpp -lasound -ldrm -lrkaiq
-LD_FLAGS += -L$(RK_MEDIA_OUTPUT)/root/usr/lib -lasound
+LD_FLAGS += -L$(RK_MEDIA_OUTPUT)/lib -lrockit -lrockchip_mpp -lrkaiq
 
 export LUCKFOX_OUT_DIR=$(CURRENT_DIR)/out
 export PKG_CONF_OPTS

@@ -15,7 +15,7 @@ project/
 ├── profiles/                   # storage/system/features 可复用配置表
 ├── boards/                     # SoC/board 硬件事实、DTS、fragment、U-Boot 配置
 ├── rootfs/                     # rootfs overlays 与 pre/post 打包钩子
-├── patches/                    # linux/uboot/buildroot/media/packages patch 仓库
+├── patches/                    # linux/uboot/buildroot/packages patch 仓库（media 无 patch）
 ├── buildroot/                  # BR2_EXTERNAL（defconfig、公共 overlay、post-build）
 ├── cfg-all-items-introduction.txt  # 厂商变量说明（历史参考）
 ├── mk/                         # 子 Makefile 共享的配置加载与公共定义

@@ -22,6 +22,7 @@
 - [板级/打包流程与输出目录](build-flow.md)：阶段输入/输出、输出树、stage stamp。
 - [project/ 目录说明](project-layout.md)
 - [sysdrv/ 目录说明](sysdrv-layout.md)
+- [media/ 媒体 SDK 说明](../media/README.md)：组件、Buildroot 依赖边界与输出
 
 ## 应用与驱动调试
 

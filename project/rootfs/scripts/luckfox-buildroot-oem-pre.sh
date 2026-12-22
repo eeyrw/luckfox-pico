@@ -17,10 +17,6 @@ function remove_data()
     lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/*.aiisp
     lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/*.data
     
-    # drm ( sample program required )
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/libdrm*
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/libdrm_rockchip*
-
     # kms
     lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/libkms*
 

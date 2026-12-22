@@ -321,8 +321,11 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 - `media/cfg/cfg.mk`（媒体包开关的 `?=` 默认来源，可被 BoardConfig 的 `CONFIG_*` 覆盖）
 - `RK_CHIP` / `RK_TOOLCHAIN_CROSS`（来自 `output/config/board.mk`）
-- `media/<component>/` 源码：
-  - `alsa-lib`、`avs`、`common_algorithm`、`isp`、`iva`、`ive`、`libdrm`、`libv4l`、`luckfox`、`mpp`、`rga`、`rkpostisp`、`rockit`、`security`、`sysutils`、`samples`
+- 通用用户态库头文件/库：来自板级 Buildroot staging sysroot（`BUILDROOT_DIR` 下的
+  `buildroot-*/output/staging/usr/{include,lib}`），`media/Makefile.param` 自动注入
+  `RK_MEDIA_OPTS`；`alsa-lib`/`libdrm`/`libv4l` 等不在 `media/` 内重复存放
+- `media/<component>/` 源码/预编译基线：
+  - `avs`、`common_algorithm`、`isp`、`iva`、`ive`、`luckfox`、`mpp`、`rga`、`rkpostisp`、`rockit`、`security`、`sysutils`、`samples`
 - `RK_JOBS`（通过 `SYSDRV`/媒体 Makefile 使用）
 - `CMAKE_POLICY_VERSION_MINIMUM=3.5`（CMake 4.x 兼容旧 CMakeLists）
 
@@ -529,7 +532,7 @@ output/
 | `sysdrv/source/buildroot/` | 已移除；Buildroot 只解压/构建在板级 `output/boards/<board>/build/buildroot/` |
 | `media/`、`project/app/` 下旧 `<pkg>/out`、`build` | 升级前遗留的忽略目录，新构建不再使用，可安全清理 |
 
-> 已知遗留项见 [backlog.md](backlog.md)（如 P0.9 fastboot 驱动工作树副作用、预编译资源与
+> 媒体目录说明见 [media/README.md](../media/README.md)；已知遗留项见 [backlog.md](backlog.md)（如 P0.9 fastboot 驱动工作树副作用、预编译资源与
 > 工具链边界整理）。
 
 ## 6. Stage stamp 机制
@@ -541,7 +544,8 @@ output/
   ```
 - stamp 第一列为当前板 `output/boards/<board-id>/config/board.mk` 的 MD5，第二列为阶段输入摘要
   （`uboot` = U-Boot DTS/defconfig/fragment/patches，`kernel` = DTS/DTSI/kernel config fragment/linux patches，
-  `rootfs` = Buildroot external + overlays + Buildroot patches，`media` = media Makefile/patches）
+  `rootfs` = Buildroot external + overlays + Buildroot patches，
+  `media` = media Makefile/Makefile.param/cfg/package Makefiles）
 - `stage` 包括：
   `uboot`、`kernel`、`rootfs`、`sysdrv`、`recovery`、`media`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
 - 板级输出目录统一在 `output/boards/<board-id>/`，旧格式目录不再迁移。

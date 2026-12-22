@@ -18,7 +18,7 @@
 | rootfs 文件 | `project/rootfs/overlays/overlay-*/` | 静态 rootfs overlay（`RK_POST_OVERLAY`） |
 | 打包钩子 | `project/rootfs/scripts/*.sh` | OEM/userdata pre、board post 钩子 |
 | Buildroot | `project/buildroot/` | `BR2_EXTERNAL`：defconfig、`board/luckfox/`、公共 overlay |
-| 补丁 | `project/patches/` | linux/uboot/buildroot/media/packages patch 仓库 |
+| 补丁 | `project/patches/` | linux/uboot/buildroot/packages patch 仓库（media 通用库由 Buildroot 提供） |
 
 旧 `project/cfg/BoardConfig_IPC/` 包装层与配置文件已删除。
 
@@ -128,8 +128,9 @@ project/patches/
 └── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd 必要 patch）
 ```
 
-media/alsa-lib 已升级到标准 `alsa-lib 1.2.13`（与 Buildroot 2025.02.21 对齐），
-不再维护 media patch；详见 [audio-notes.md](audio-notes.md)。
+通用用户态库（alsa-lib、libdrm、libv4l 等）由 Buildroot package 提供到 staging sysroot，
+`media/` 不再维护重复副本或 media patch；`media/Makefile.param` 自动使用 Buildroot
+staging。详见 [media/README.md](../media/README.md) 与 [audio-notes.md](audio-notes.md)。
 
 各 patch 是否保留、原因及已清理清单见 [project/patches/README.md](../project/patches/README.md)；
 音频相关分析与后续建议见 [audio-notes.md](audio-notes.md)。

@@ -70,7 +70,6 @@ project/
 │   ├── linux/<ver>/                    # kernel 项目 patch（基于 vendor 基线）
 │   ├── uboot/<ver>/                    # U-Boot 项目 patch
 │   ├── buildroot/<pkg>/<ver>/          # Buildroot 全局 patch
-│   ├── media/<pkg>/<ver>/              # media 第三方包 patch
 │   └── packages/<pkg>/<ver>/           # sysdrv/tools 板级包 patch
 ├── scripts/
 │   ├── build-dtb.sh                    # 外部 kernel/U-Boot DTS -> dtb
@@ -532,9 +531,10 @@ project/patches/packages/<pkg>/<version>/
 - Buildroot 全局 patch：`project/patches/buildroot/<pkg>/<version>/*.patch`
   - 通过 `BR2_GLOBAL_PATCH_DIR` 生效；当前只保留 uClibc/旧工具链无法绕过的最小兼容 patch
     （bluez5_utils、mpv、pppd、procps-ng）；
-- media 侧当前不维护 patch：`media/alsa-lib` 已升级为标准 `alsa-lib 1.2.13` 源码，
-  `libv4l/argp` 不再维护旧 patch；`CONFIG_ALSA_LIB=y` 时从标准源码直接构建。详见
-  `docs/audio-notes.md`。
+- media/ 公共库与 patch 策略：通用库（`alsa-lib`/`libdrm`/`libv4l` 等）由 Buildroot
+  package 提供，media 构建通过 Buildroot staging sysroot 获取依赖，不再维护
+  `media/alsa-lib`、`media/libdrm`、`media/libv4l` 或 `project/patches/media`。详见
+  [media/README.md](../media/README.md) 与 [audio-notes.md](audio-notes.md)。
 
 ### 4.4 设备驱动加载与媒体/IQ 数据
 

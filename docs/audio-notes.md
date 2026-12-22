@@ -1,32 +1,35 @@
 # 音频栈现状与 ALSA 说明
 
-本文记录当前 SDK 的音频构建路径和 ALSA 升级状态；平台后续重点关注音频。原则是
+本文记录当前 SDK 的音频构建路径和 ALSA 状态；平台后续重点关注音频。原则是
 **优先使用标准上游 ALSA/内核接口，不把 vendor 逻辑塞进 libasound**。
 
 ## 1. 当前构建路径
 
 ### Buildroot rootfs 中的 ALSA
 
-Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`。`luckfox_pico_w_defconfig`
-启用了 ALSA 工具/BlueZ ALSA 等（如 `BR2_PACKAGE_ALSA_UTILS`、`BR2_PACKAGE_BLUEZ_ALSA`），
-因此对应 target 的 rootfs 会由 Buildroot 正常构建/安装 `libasound.so.2.0.0` 和
-`alsamixer`/`aplay` 等工具；默认 `luckfox_pico_defconfig` 不启用 ALSA 组件。
+Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`，这是当前 SDK 唯一的 ALSA 库来源：
 
-### media 侧的 ALSA（已升级到 1.2.13）
+- `project/buildroot/configs/luckfox_pico_defconfig` 启用 `BR2_PACKAGE_ALSA_LIB=y`，
+  默认板型 rootfs 会由 Buildroot 构建并安装 `libasound.so.2`（不含 `alsa-utils`）；
+- `luckfox_pico_w_defconfig` 还启用了 `BR2_PACKAGE_ALSA_UTILS`、
+  `BR2_PACKAGE_BLUEZ_ALSA`、`PULSEAUDIO` 等，对应 rootfs 额外带
+  `alsamixer`/`amixer`/`aplay` 等工具；
+- `luckfox_pico_slim_defconfig` 保持精简，按需在 defconfig 中增加 ALSA 组件；
+- 需要修改 ALSA 配置时改对应 `project/buildroot/configs/*.defconfig` 并重建
+  `rootfs`，不要修改解压后的 Buildroot 源码树。
 
-- `media/alsa-lib/alsa-lib-1.2.13.tar.bz2`：标准上游源码包
-  （sha256 `8c4ff37553cbe89618e187e4c779f71a9bb2a8b27b91f87ed40987cc9233d8f6`），
-  与 Buildroot 2025.02.21 固定版本一致。
-- 已删除旧的 `alsa-lib 1.1.5` 源码包、三个旧预编译库 tarball、vendor 补丁和
-  `project/patches/media/alsa-lib` 目录；当前 media 侧 **0 个 ALSA patch**。
-- `media/cfg/cfg.mk` 默认 `CONFIG_ALSA_LIB ?= n`，当前 target 默认不编译它；需要时在
-  BoardConfig 中使用 `export CONFIG_ALSA_LIB=y` 启用。
-- `media/alsa-lib/Makefile` 启用后直接从干净源码构建；非 glibc（uClibc）工具链自动加
-  `--without-versioned`（与 Buildroot 行为一致），安装到 media 输出：
-  `include/alsa/*`、`root/usr/lib/libasound.so.2.0.0`。
-- 已用当前 uClibc 工具链验证源码构建通过（约 23s），生成 `libasound.so.2.0.0`
-  大小约 1.2MB，不再包含旧的 `ALSA_LIB_ADD_GAIN` 环境变量逻辑。
-- `media/libv4l/` 也使用标准源码/仓库自带预编译包，不再维护旧 `libv4l`/`argp` patch。
+### media 侧不再维护 ALSA/通用库
+
+- `media/` 之前自带的 `alsa-lib`、`libv4l`、`libdrm` 目录（源码包、旧预编译 tarball、
+  patch）已整体删除；详见 [media/README.md](../media/README.md)。
+- `media/Makefile.param` 自动发现板级 Buildroot staging sysroot
+  （`output/boards/<board-id>/build/buildroot/buildroot-2025.02.21/output/staging`），
+  将其 `usr/include`/`usr/lib` 注入 `RK_MEDIA_OPTS`。media 组件需要 libasound、
+  libdrm、libv4l 时直接使用 Buildroot 提供的头文件和库。
+- `media/cfg/cfg.mk` 不再有 `CONFIG_ALSA_LIB`、`CONFIG_LIBV4L`、`CONFIG_LIBDRM`
+  开关；`project/patches/media` 目录不存在，media 侧 **0 个 ALSA patch**。
+- 已删除旧的 `alsa-lib 1.1.5` 源码包、三个旧预编译库 tarball 及 7 个 vendor patch；
+  libasound 中不再有 `ALSA_LIB_ADD_GAIN` 等私有行为。
 - 应用侧 `project/app/uvc_app_tiny/` 含 UAC 相关模块和 `uvc_mpi_cfg.conf`；视频
   ISP/MPP 说明见 [camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)。
 
@@ -42,22 +45,22 @@ Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`。`luckfox_pico_w_defconfig`
    直流阻断滤波器，但整个功能包在默认关闭的 `#ifdef DCB_FILTER_16BIT` 中。属于 vendor
    音频特效，不在 libasound 中继续保留。
 5. `0005-add-gain-for-audio-input.patch`：在 `snd_pcm_readi()` 后读取环境变量
-   `ALSA_LIB_ADD_GAIN`，左移除最后两路外的采集样本（隐藏增益 hack）。已删除；旧预编译
-   库中的该字符串也随旧 tarball 一起清理，采集增益应由应用/ALSA 控件显式完成。
+   `ALSA_LIB_ADD_GAIN`，移除最后两路外的采集样本（隐藏增益 hack）。已删除；采集增益
+   应由应用/ALSA 控件显式完成。
 6. `0006-alsa-lib-fix-the-overflow-if-DCB_FILTER_16BIT-is-def.patch`：把 DCB 滤波器
    的 `a1_y_prev` 从 `int16_t` 改为 `int32_t`，随 `0004` 一起删除。
 7. `0007-pcm-Fix-two-bugs-in-snd_pcm_area_silence.patch`：上游 2018 修复
-   `snd_pcm_area_silence()` 的尾部指针/24-bit 循环问题，会留下随机静音数据/爆音；
-   该修复已包含在 ALSA 1.2.13 中，patch 已删除。
+   `snd_pcm_area_silence()` 的尾部指针/24-bit 循环问题，该修复已包含在 ALSA 1.2.13 中，
+   patch 已删除。
 
 ## 3. 后续音频工作建议
 
-- 当前 media 侧与 Buildroot 均已对齐标准 **alsa-lib 1.2.13**；升级 Buildroot 时同步升级
-  `media/alsa-lib` 源码版本，保持两边版本一致。
-- 标准 ALSA 1.2.13 在 uClibc/GCC 8.3 下已能直接构建，不再需要 vendor ALSA patch；
-  只有出现确定的 uClibc 编译阻塞时才在 `project/patches/media/` 新增最小 patch，并记录
-  原因。
+- ALSA 仍以 Buildroot 2025.02.21 的 `alsa-lib 1.2.13` 为准；升级 Buildroot 时直接跟随
+  其版本，不要再把 `alsa-lib` 复制回 `media/`。
+- 在 uClibc/GCC 8.3 下若确实出现编译阻塞，只在
+  `project/patches/buildroot/alsa-lib/1.2.13/` 添加最小 patch 并记录原因；
+  `CONFIG_ALSA_LIB` 等 media 开关已移除，不再维护第二套源码构建。
 - 32-bit 采集/回放链路的增益、DC 阻断、降噪等音频处理放在应用、ALSA plugin 或 DSP
-  层；内核层保留 I2S/PDM/ADC/DAC/mixer 标准接口，避免修改 `media/alsa-lib` 私有行为。
-- 如后续开启 `CONFIG_ALSA_LIB=y`，请使用当前标准 1.2.13 源码和工具链直接编译；不要再
-  引入旧预编译 vendor tarball。
+  层；内核层保留 I2S/PDM/ADC/DAC/mixer 标准接口，避免修改 libasound 私有行为。
+- 需要 `amixer`/`aplay` 等命令时启用对应 Buildroot defconfig 的 `ALSA_UTILS` 选项并重建
+  rootfs；不要从 media 携带私有预编译包。

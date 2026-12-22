@@ -29,8 +29,12 @@ PKG_BUILD ?= build
 
 all: $(PKG_TARGET)
 ifeq ($(CONFIG_RK_SAMPLE),y)
+ifneq ($(strip $(RK_MEDIA_STAGING_DIR)),)
 	@make -C $(CURRENT_DIR)/simple_test/ -j$(RK_MEDIA_JOBS)
 	@make -C $(CURRENT_DIR)/example/ -j$(RK_MEDIA_JOBS)
+else
+	@echo "Skip $(PKG_NAME): Buildroot staging sysroot not found (run ./build.sh rootfs first)"
+endif
 endif
 	@echo "build $(PKG_NAME) done";
 
