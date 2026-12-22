@@ -50,8 +50,10 @@ media/
 defconfig 中按 target 选择需要的通用库：
 
 - `luckfox_pico_defconfig`：`BR2_PACKAGE_LIBDRM`、`BR2_PACKAGE_LIBV4L`、
-  `BR2_PACKAGE_LIBV4L_UTILS`、`BR2_PACKAGE_ALSA_LIB`
-- `luckfox_pico_w_defconfig`：额外包含 ALSA utilities/BlueZ ALSA/PulseAudio 等
+  `BR2_PACKAGE_LIBV4L_UTILS`，以及完整 ALSA 工具集（`BR2_PACKAGE_ALSA_UTILS` 全部
+  `ALSA_UTILS_*` 子项）
+- `luckfox_pico_w_defconfig`：同样启用完整 ALSA 工具集，并额外包含 BlueZ ALSA/
+  PulseAudio 等音频组件
 - `luckfox_pico_slim_defconfig`：精简集合（仅保留少量基础库）
 
 ## 3. 配置与开关
