@@ -54,20 +54,25 @@ function get_dtb_param() {
 
 	dtc -I dtb -O dts -o ${dump_kernel_dtb_file} ${kernel_file_dtb_dts} 2>/dev/null
 
-	tmp_ramdisk=`grep -A 6 -e thunder-boot-spi-nor -e thunder-boot-mmc $dump_kernel_dtb_file | grep memory-region-src| awk  '{print $3}'`
-	ramdisk_c=`grep -B 3 "phandle.*$tmp_ramdisk" $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $1}'`
-	ramdisk_c_size=`grep -B 3 "phandle.*$tmp_ramdisk" $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $2}' | awk -F\> '{print $1}'`
+	if grep -q -e thunder-boot-spi-nor -e thunder-boot-mmc $dump_kernel_dtb_file; then
+		tmp_ramdisk=`grep -A 6 -e thunder-boot-spi-nor -e thunder-boot-mmc $dump_kernel_dtb_file | grep memory-region-src| awk  '{print $3}'`
+		ramdisk_c=`grep -B 3 "phandle.*$tmp_ramdisk" $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $1}'`
+		ramdisk_c_size=`grep -B 3 "phandle.*$tmp_ramdisk" $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $2}' | awk -F\> '{print $1}'`
 
-	ramdisk_r=`grep -A 6 -e thunder-boot-spi-nor -e thunder-boot-mmc $dump_kernel_dtb_file | grep memory-region-dst| awk  '{print $3}'`
-	ramdisk_r_size=`grep -B 3 "phandle.*$ramdisk_r" $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $2}' | awk -F\> '{print $1}'`
-	ramdisk_r=`grep -B 3 "phandle.*$ramdisk_r" $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $1}'`
+		ramdisk_r=`grep -A 6 -e thunder-boot-spi-nor -e thunder-boot-mmc $dump_kernel_dtb_file | grep memory-region-dst| awk  '{print $3}'`
+		ramdisk_r_size=`grep -B 3 "phandle.*$ramdisk_r" $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $2}' | awk -F\> '{print $1}'`
+		ramdisk_r=`grep -B 3 "phandle.*$ramdisk_r" $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $1}'`
+	else
+		# Legacy fastboot DTB schema: ramdisk_c / ramdisk_r nodes directly.
+		ramdisk_c=`grep -A 3 -E '^[[:space:]]*ramdisk_c[[:space:]]*\{' $dump_kernel_dtb_file | grep -w "reg" | awk -F\< '{print $2}' | awk '{print $1}'`
+		ramdisk_c_size=`grep -A 3 -E '^[[:space:]]*ramdisk_c[[:space:]]*\{' $dump_kernel_dtb_file | grep -w "reg" | awk -F\< '{print $2}' | awk '{print $2}' | awk -F\> '{print $1}'`
+		ramdisk_r=`grep -A 3 -E '^[[:space:]]*ramdisk_r[[:space:]]*\{' $dump_kernel_dtb_file | grep -w "reg" | awk -F\< '{print $2}' | awk '{print $1}'`
+		ramdisk_r_size=`grep -A 3 -E '^[[:space:]]*ramdisk_r[[:space:]]*\{' $dump_kernel_dtb_file | grep -w "reg" | awk -F\< '{print $2}' | awk '{print $2}' | awk -F\> '{print $1}'`
+	fi
 
-	# Legacy fastboot DTB schema: ramdisk_c / ramdisk_r directly.
-	if [ -z "$ramdisk_c" ] || [ -z "$ramdisk_r" ]; then
-		ramdisk_c=`grep -A 3 -e ramdisk_c $dump_kernel_dtb_file | grep -w "reg"|awk -F\< '{print $2}'|awk '{print $1}'`
-		ramdisk_c_size=`grep -A 3 -e ramdisk_c $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $2}' | awk -F\> '{print $1}'`
-		ramdisk_r_size=`grep -A 3 ramdisk_r $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $2}' | awk -F\> '{print $1}'`
-		ramdisk_r=`grep -A 3 ramdisk_r $dump_kernel_dtb_file |grep reg|awk -F\< '{print $2}'|awk '{print $1}'`
+	if [ -z "$ramdisk_c" ] || [ -z "$ramdisk_r" ] || [ -z "$ramdisk_c_size" ] || [ -z "$ramdisk_r_size" ]; then
+		echo "$0:error failed to parse ramdisk memory layout from $dump_kernel_dtb_file" >&2
+		exit 1
 	fi
 
 	if [ $(( ramdisk_r + ramdisk_r_size )) -ne $(( ramdisk_c )) ];then
