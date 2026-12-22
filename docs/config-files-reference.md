@@ -32,8 +32,10 @@ project/
 │   ├── BoardConfig-*.mk            # 兼容包装，source ../targets/同名文件
 │   ├── overlay/overlay-*           # rootfs 静态 overlay 目录
 │   └── luckfox-*.sh                # pre/post 打包脚本
-├── patches/                        # 项目 patch 仓库（当前已迁移板级工具包）
-│   └── packages/<pkg>/<version>/
+├── buildroot/                      # BR2_EXTERNAL（BoardConfig/defconfigs/patch/overlay post-build）
+├── patches/                        # 项目 patch 仓库
+│   ├── buildroot/<pkg>/<version>/  # Buildroot 全局 patch
+│   └── packages/<pkg>/<version>/   # 板级工具包 patch
 ├── scripts/
 │   ├── build-dtb.sh                # 外部板级 DTS -> dtb
 │   ├── lib/config_model.sh         # 分层配置加载器 + 分区表函数
@@ -46,7 +48,6 @@ sysdrv/
 │   ├── arch/arm/configs/           # 仅保留 vendor 基线 defconfig（如 luckfox_rv1106_linux_defconfig）
 │   └── arch/arm/boot/dts/          # 仅保留 vendor SoC/EVB 公共 dtsi
 ├── source/uboot/u-boot/            # vendor U-Boot 基线
-├── tools/board/buildroot/external/ # BR2_EXTERNAL（待 P2.5.2 迁移到 project/buildroot）
 └── tools/board/                    # 板上辅助工具源码/构建（patch 目录已外置到 project/patches）
 
 project/build.sh                    # 唯一入口（lunch/info/config/kernel/uboot/rootfs/media/firmware...）
@@ -356,9 +357,9 @@ project/patches/
 
 ### 6.2 仍在旧位置的 patch
 
-- Buildroot 全局 patch（待 P2.5.2 迁移）：
-  `sysdrv/tools/board/buildroot/external/patches/<pkg>/<ver>/*.patch`
-  - `BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_LUCKFOX_PATH)/patches"`
+- Buildroot 全局 patch：`project/patches/buildroot/<pkg>/<ver>/*.patch`
+  - BR2_EXTERNAL 根目录：`project/buildroot/`
+  - defconfig 中 `BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_LUCKFOX_PATH)/../patches/buildroot"`
 - media 第三方包 patch（待后续统一）：
   - `media/alsa-lib/alsa-lib-patches/`
   - `media/libv4l/patches/`、`media/libv4l/patches_argp/`
@@ -401,7 +402,7 @@ project/cfg/BoardConfig_IPC/overlay/
   append_var RK_POST_OVERLAY "overlay-luckfox-wifibt-firmware"
   ```
 - Buildroot 构建时通过 `BR2_ROOTFS_POST_BUILD_SCRIPT` 调用
-  `sysdrv/tools/board/buildroot/external/board/luckfox/post-build.sh`，
+  `project/buildroot/board/luckfox/post-build.sh`，
   按 `RK_POST_OVERLAY` 列表 rsync overlay 到 Buildroot `TARGET_DIR`。
 - 展开后的 overlay 列表写入
   `output/boards/<target>/config/rootfs.overlays`。

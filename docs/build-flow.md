@@ -281,7 +281,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 - `sysdrv/tools/board/buildroot/buildroot-2025.02.21.tar.gz`
   解压到 `output/boards/<board-id>/buildroot/buildroot-2025.02.21/`（`BUILDROOT_DIR`）
-- `BR2_EXTERNAL=sysdrv/tools/board/buildroot/external/`：
+- `BR2_EXTERNAL=project/buildroot/`：
   - `configs/luckfox_pico_defconfig`（由 `RK_BUILDROOT_DEFCONFIG` 选择）
   - `board/luckfox/busybox.config`
   - `board/luckfox/post-build.sh`

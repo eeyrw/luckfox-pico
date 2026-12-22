@@ -18,7 +18,7 @@
 ## 2. 自定义 Buildroot 集成方式
 
 - 自定义配置、patch、overlay、post-build 脚本放在 `BR2_EXTERNAL` 目录树中
-  （`sysdrv/tools/board/buildroot/external/`），不要直接修改解压出来的
+  （`project/buildroot/`），不要直接修改解压出来的
   Buildroot 源码树，否则下次重新解压/升级会丢失。
 - 使用 `BR2_GLOBAL_PATCH_DIR`、`BR2_PACKAGE_BUSYBOX_CONFIG`、
   `BR2_ROOTFS_OVERLAY`、`BR2_ROOTFS_POST_BUILD_SCRIPT` 接入定制内容。

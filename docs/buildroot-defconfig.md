@@ -22,8 +22,8 @@ export RK_BUILDROOT_DEFCONFIG=luckfox_pico_defconfig
 实际 defconfig 文件：
 
 ```text
-sysdrv/tools/board/buildroot/external/configs/luckfox_pico_defconfig
-sysdrv/tools/board/buildroot/external/configs/luckfox_pico_w_defconfig
+project/buildroot/configs/luckfox_pico_defconfig
+project/buildroot/configs/luckfox_pico_w_defconfig
 ```
 
 对应关系：
@@ -47,14 +47,14 @@ sysdrv/tools/board/buildroot/external/configs/luckfox_pico_w_defconfig
 
 执行流程：
 
-1. `sysdrv/Makefile` 使用 `BR2_EXTERNAL=sysdrv/tools/board/buildroot/external` 加载当前 defconfig
+1. `sysdrv/Makefile` 使用 `BR2_EXTERNAL=project/buildroot` 加载当前 defconfig
 2. 打开 Buildroot `menuconfig`
 3. 修改后保存并退出
 4. `build.sh` 检测到 `.config` 变化后调用 `savedefconfig`
 5. 结果直接写回：
 
 ```text
-sysdrv/tools/board/buildroot/external/configs/luckfox_pico_defconfig
+project/buildroot/configs/luckfox_pico_defconfig
 ```
 
 注意：`sysdrv/source/buildroot/buildroot-2025.02.21/.config` 只是临时构建配置，不要把它当作长期配置保存。
@@ -64,7 +64,7 @@ sysdrv/tools/board/buildroot/external/configs/luckfox_pico_defconfig
 也可以直接编辑：
 
 ```text
-sysdrv/tools/board/buildroot/external/configs/luckfox_pico_defconfig
+project/buildroot/configs/luckfox_pico_defconfig
 ```
 
 常用格式：
@@ -110,16 +110,16 @@ SDK 的预编译媒体库和应用库依赖 uClibc ABI，不能直接改成 glib
 
 | 用途 | 路径 |
 |---|---|
-| BusyBox 配置 | `sysdrv/tools/board/buildroot/external/board/luckfox/busybox.config` |
-| 静态 rootfs 公共 overlay | `sysdrv/tools/board/buildroot/external/board/luckfox/rootfs-overlay/` |
-| Buildroot image post-build 脚本 | `sysdrv/tools/board/buildroot/external/board/luckfox/post-build.sh` |
-| 软件包补丁 | `sysdrv/tools/board/buildroot/external/patches/<package>/<version>/*.patch` |
+| BusyBox 配置 | `project/buildroot/board/luckfox/busybox.config` |
+| 静态 rootfs 公共 overlay | `project/buildroot/board/luckfox/rootfs-overlay/` |
+| Buildroot image post-build 脚本 | `project/buildroot/board/luckfox/post-build.sh` |
+| 软件包补丁 | `project/buildroot/patches/<package>/<version>/*.patch` |
 | Boot/rootfs 板级 overlay | BoardConfig 中的 `RK_POST_OVERLAY`，目录在 `project/cfg/BoardConfig_IPC/overlay/` |
 
 补丁目录示例：
 
 ```text
-sysdrv/tools/board/buildroot/external/patches/
+project/buildroot/patches/
 ├── bluez5_utils/5.79/0001-support-wordexp-on-uclibc.patch
 ├── busybox/1.37.0/0100-busybox-support-chinese-display-in-terminal.patch
 ├── busybox/1.37.0/0101-halt-Support-rebooting-with-arg.patch
@@ -153,7 +153,7 @@ project/cfg/BoardConfig_IPC/overlay/<overlay-name>/
 板级 `RK_POST_OVERLAY` 则由
 
 ```text
-sysdrv/tools/board/buildroot/external/board/luckfox/post-build.sh
+project/buildroot/board/luckfox/post-build.sh
 ```
 
 复制到 `$TARGET_DIR`。

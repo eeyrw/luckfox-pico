@@ -318,7 +318,7 @@ SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR ?= $(BUSYBOX_DIR)/objs_$(BUSYBOX_CFG)
 BUILDROOT_CFG ?= config_normal
 BUILDROOT_VER ?= buildroot-2025.02.21
 BUILDROOT_DIR ?= $(SYSDRV_DIR)/source/buildroot
-BUILDROOT_EXTERNAL ?= $(SYSDRV_DIR)/tools/board/buildroot/external
+BUILDROOT_EXTERNAL ?= $(abspath $(SYSDRV_DIR)/../project/buildroot)
 
 TOOLCHAIN_RUNTIME_LIB_C:=lib.tar.bz2
 

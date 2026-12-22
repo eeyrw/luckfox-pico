@@ -218,7 +218,7 @@ recovery/离线环境，不要在正在运行的 rootfs 上直接对 `/dev/mtd6`
 reboot-mode 驱动写入 `0x5242C301`；下次启动时进入 Rockchip USB 下载模式。
 
 > 当前 Buildroot 的 BusyBox 1.37.0 已应用
-> `sysdrv/tools/board/buildroot/external/patches/busybox/1.37.0/0101-halt-Support-rebooting-with-arg.patch`，
+> `project/buildroot/patches/busybox/1.37.0/0101-halt-Support-rebooting-with-arg.patch`，
 > 所以 `busybox reboot loader` 也可用（`reboot --help` 不会显示参数，但实测能进入下载模式）。
 > `rk-reboot` 仍保留，作为显式、可校验模式参数的独立工具，且不依赖 BusyBox 补丁。
 
