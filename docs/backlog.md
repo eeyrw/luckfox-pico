@@ -239,11 +239,11 @@
   - 板级工作区拆为 `config/`、`build/`、`stage/{rootfs,oem,userdata,boot}/`、`image/`
   - kernel/uboot/buildroot/media/app 只写 `build/`；安装物只写 `stage/`；最终镜像只写 `image/`
   - 保持 `output/boards/<target>/` 隔离和必要的 `output/{out,image,config}` 兼容链接
-- [ ] **P2.6.2 Buildroot / overlay / app / media 统一组装**
+- [~] **P2.6.2 Buildroot / overlay / app / media 统一组装**
   - Buildroot `TARGET_DIR`/产物直接进入 `stage/rootfs`，静态 overlay 由 Buildroot
     post-build 一次性应用
   - media/app/ko/IQ 按 product/storage 配置安装到 `stage/oem`，userdata 写到 `stage/userdata`
-  - 去掉 `rootfs.tar` 打包→解包→再拷贝→再打包的往返
+  - 已去掉 `rootfs.tar` 打包→解包往返：build_rootfs 直接从 sysdrv rootfs 目录复制到板级 rootfs 输出，`__PACKAGE_ROOTFS` 直接校验目录；后续 overlay/staging 合并仍待完成
   - 移除重复的 rootfs 拷贝、heredoc 生成逻辑，统一使用模板
 - [ ] **P2.6.3 收敛 legacy rootfs/fastboot 分支**
   - buildroot 与 busybox 共用 staging/打包边界；busybox/fastboot 作为明确 product 分支隔离

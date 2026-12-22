@@ -182,18 +182,19 @@ function build_rootfs() {
 	make rootfs -C "${SDK_SYSDRV_DIR}"
 	__SHOW_ACTIVE_CONFIG
 
-	local rootfs_tarball="$RK_PROJECT_PATH_SYSDRV/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}.tar"
+	local rootfs_src="${SYSDRV_OUT_DIR}/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}"
 	local rootfs_out_dir="$RK_PROJECT_OUTPUT/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}"
 
 	mkdir -p "$RK_PROJECT_OUTPUT"
-	if [ ! -f "$rootfs_tarball" ]; then
-		msg_error "Not found rootfs tarball: $rootfs_tarball"
+	if [ ! -d "$rootfs_src" ]; then
+		msg_error "Not found rootfs directory: $rootfs_src"
 		exit 1
 	fi
 
 	rm -rf "$rootfs_out_dir"
-	tar xf "$rootfs_tarball" -C "$RK_PROJECT_OUTPUT"
-	msg_info "Rootfs extracted to: $rootfs_out_dir"
+	mkdir -p "$rootfs_out_dir"
+	cp -a "$rootfs_src"/. "$rootfs_out_dir"/
+	msg_info "Rootfs staged to: $rootfs_out_dir"
 	msg_info "Add custom files before running firmware packaging if needed."
 	finish_build
 }

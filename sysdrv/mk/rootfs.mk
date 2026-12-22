@@ -3,13 +3,11 @@
 ##########################################################################################
 rootfs: $(ROOTFS_BUILD_ENV)
 	@echo -e "$(C_GREEN) ==sysdrv== build rootfs  $(C_NORMAL)"
-	pushd $(SYSDRV_OUT_DIR);tar cf $(OUT_ROOTFS).tar $(OUT_ROOTFS);popd
 	@# RK_PARTITION_FS_TYPE_CFG is defined outside of sysdrv,
 	@# so if defined RK_PARTITION_FS_TYPE_CFG, we ignore SYSDRV_ROOTFS_BUILD_TARGET
 	@test "$(ROOTFS_PART_SIZE)" = "FAIL" || \
 		test "$(RK_PARTITION_FS_TYPE_CFG)x" != "x" || \
 		make -C $(SYSDRV_DIR) $(SYSDRV_ROOTFS_BUILD_TARGET)
-	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(OUTPUT_ROOTFS_SOURCE_DIR), $(SYSDRV_OUT_DIR)/$(OUT_ROOTFS).tar )
 	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(OUTPUT_ROOTFS_TOOLS_DIR), $(SYSDRV_OUT_DIR)/bin )
 	@echo -e "$(C_GREEN) ==sysdrv== finish sysdrv build  $(C_NORMAL)"
 

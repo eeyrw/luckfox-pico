@@ -150,10 +150,7 @@ function __PACKAGE_USERDATA() {
 
 
 function __PACKAGE_ROOTFS() {
-	local rootfs_tarball rootfs_out_dir
-	rootfs_tarball="$RK_PROJECT_PATH_SYSDRV/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}.tar"
-
-	if [ ! -f "$rootfs_tarball" ]; then
+	if [ ! -d "$RK_PROJECT_PACKAGE_ROOTFS_DIR" ]; then
 		msg_error "Build rootfs is not yet complete, packaging cannot proceed!"
 		exit 1
 	fi
