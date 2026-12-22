@@ -24,7 +24,7 @@ all:
 			--disable-nls \
 			--disable-debugfs --disable-imager --disable-defrag --enable-fsck --enable-resizer \
 			--disable-testio-debug --disable-rpath --enable-symlink-install --disable-fuse2fs; \
-		make -j$(SYSDRV_JOBS) BUILD_CFLAGS="-DHAVE_CONFIG_H -I$(CURRENT_DIR)/$(PKG_NAME)/lib" > /dev/null || exit -1; \
+		make -j$(SYSDRV_JOBS) BUILD_CFLAGS="-DHAVE_CONFIG_H -I$(CURRENT_DIR)/$(PKG_NAME)/lib -I$(CURRENT_DIR)/$(PKG_NAME)/util" > /dev/null || exit -1; \
 		make install > /dev/null; \
 		rm -rf $(CURRENT_DIR)/$(PKG_BIN)/share ; \
 		rm -rf $(CURRENT_DIR)/$(PKG_BIN)/lib ; \
