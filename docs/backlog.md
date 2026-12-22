@@ -205,12 +205,13 @@
   - 合并 `project/scripts/` 与 `project/sfc_scripts/` 中重复的 FIT/压缩/恢复脚本
   - 完成：`sfc_scripts` 重复目录已删除，fastboot ITS 文件合并到 `project/scripts/`；`mk-fitimage.sh` 统一支持新/旧 DTB 布局与 `preload_none`
   - boot 镜像根据同一份存储/产品配置生成，不再按板型散落分支
-- [~] **P2.4.3 验证 P2.4**
+- [x] **P2.4.3 验证 P2.4**
   - 对比迁移前后各分区镜像的 offset/size、env 内容、bootargs 和 update.img 结构
   - 至少验证 `spi_nand`、`emmc`、`sd_card` 三种打包路径
   - 已通过 15 个 target 的 config 生成和 Pro Max SPI_NAND firmware 验证；Pro Max SPI_NAND 整包 `update.img` 已通过 Loader 模式实机烧写启动验证
   - SD_CARD RV1103 Pico 完整 host 构建通过：`rootfs.img` 227M ext4、`userdata.img` 9.6M ext4、`sd_update.img` 516M（偏移按 manifest 分区表，rootfs growup 至末尾）、`update.img` 15M；FIT boot、env bootargs（`root=/dev/mmcblk1p6 rootfstype=ext4`）验证通过
-  - EMMC RV1106 Ultra 首次完整 Buildroot 构建发现 uClibc 兼容问题：已补 `procps-ng` xlocale、`pppd` getauxval patch；完整镜像回归进行中
+  - EMMC RV1106 Ultra 完整 host 构建通过：`boot.img` 3.7M、`oem.img` 46M ext4、`userdata.img` 9.6M ext4、`rootfs.img` 419M ext4（mkfs 6144M 后 resize2fs -M 裁剪）、`update.img` 479M；env bootargs 为 `root=/dev/mmcblk0p7 rootfstype=ext4 rk_dma_heap_cma=66M`，update.img 内 uboot/boot/oem/userdata/rootfs 偏移与 manifest 一致
+  - Buildroot/uClibc 兼容修复：`procps-ng`（xlocale）、`pppd`（getauxval/`__GLIBC__` 兼容宏）patch 已加入 `project/patches/buildroot/`；`e2fsprogs` host helper 修复 config/dirpaths 头路径
 
 ### P2.5 patch 与第三方源码边界整理
 
@@ -272,11 +273,11 @@
   - kernel 已移除每次无条件 `mrproper`/`distclean`，改为在板级 O= 工作区增量构建；`kernel_clean` 仍提供完整清理
   - 已清理过时的 `save uboot/kernel/buildroot` 分支（对应源码树已外置，配置修改统一走 kernelconfig/buildrootconfig），简化 `clean all`，合并 rootfs 准备/staging helper
   - 仍待继续收敛 info/check 输出与阶段 DAG 显式调度
-- [~] **P2.7.3 验证 P2.7**
+- [x] **P2.7.3 验证 P2.7**
   - 验证无改动二次构建只重跑必要阶段
   - 修改 DTS、kernel fragment、app 或分区表分别触发正确的重编/重打包
   - `firmware` 在缺失或过期依赖时明确失败，不静默打包旧产物
-  - 已完成：stage stamp 记录配置 MD5 + 阶段输入摘要（DTS/fragment/patch/Buildroot/overlay 等）；firmware 检查 `uboot kernel rootfs media`，输入变化会拒绝打包；待补完整触发回归测试
+  - 完成：stage stamp 记录配置 MD5 + 阶段输入摘要（DTS/fragment/patch/Buildroot/overlay 等）；firmware 检查 `uboot kernel rootfs media`。已验证：无改动 `firmware` 仅重打包通过；临时修改 DTS 内容不重建 kernel 时 `firmware` 明确报 `'kernel' inputs changed` 失败；移除 `media.stamp` 时明确报缺 stamp 失败；恢复后重新 `firmware` 通过；`kernel` 二次构建仅约 13.6s，未重编整树
 
 ### P2.8 清理兼容层、文档与全组合回归
 
