@@ -56,9 +56,10 @@ Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`，这是当前 SDK 唯一的
   `ff480000.acodec`（`rockchip,rv1106-codec`）；
 - 内核已启用 `CONFIG_SND_SOC_RV1106=y`、`CONFIG_SND_SOC_ROCKCHIP_I2S_TDM=y`、
   `CONFIG_SND_SIMPLE_CARD=y`；另启用 `CONFIG_SND_USB_AUDIO=y` 支持 USB 声卡；
-- 当前运行中的旧 rootfs 还不含 libasound/alsa-utils，以上信息来自 `/proc/asound`
-  与旧的 `rk_mpi_amix_test --list_contents`（需 `LD_LIBRARY_PATH=/oem/usr/lib`）；
-  重新烧写本次构建的 rootfs 后可直接用 `aplay`/`arecord`/`amixer`。
+- 旧 rootfs 上通过 `/proc/asound` 与
+  `LD_LIBRARY_PATH=/oem/usr/lib rk_mpi_amix_test --list_contents` 获取以上信息；
+  烧写本次构建的完整固件后，板端已具备完整 `alsa-utils` 与 `libasound`，
+  `aplay -l`/`arecord -l` 均识别 `card 0 rvacodec [rv-acodec]`。
 
 ### 2.2 设备树链路
 
