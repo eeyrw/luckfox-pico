@@ -1,59 +1,39 @@
 # 编译与烧写
 
-适用板级：**RV1106 Luckfox Pico Pro Max / SPI NAND / Buildroot**
+适用板级：**RV1106 Luckfox Pico Pro Max / SPI NAND / Buildroot**。
+各阶段详细输入/输出见 [build-flow.md](build-flow.md)，在线增量更新和免按键进入 Loader
+见 [debug-update.md](debug-update.md)。
 
 ## 1. 选择板级
 
 ```bash
 ./build.sh lunch
+# 硬件版本: RV1106_Luckfox_Pico_Pro_Max  -> 4
+# 启动介质: SPI_NAND                      -> 1
+# 系统版本: Buildroot                     -> 0
 ```
 
-依次选择：
+结果保存在根目录 `.BoardConfig.mk` 符号链接，指向
+`project/targets/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk`。
 
-```text
-硬件版本: RV1106_Luckfox_Pico_Pro_Max  -> 输入 4
-启动介质: SPI_NAND                       -> 输入 1
-系统版本: Buildroot                      -> 输入 0
-```
-
-选择结果保存在 SDK 根目录的符号链接：
-
-```text
-.BoardConfig.mk -> project/targets/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
-```
-
-查看当前配置：
+不修改 `.BoardConfig.mk` 时可临时指定任意 target：
 
 ```bash
-./build.sh info
+./build.sh --board BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk <命令>
+./build.sh info          # 查看当前配置
 ```
 
 ## 2. 环境检查
 
 ```bash
 ./build.sh check
-```
-
-如果缺少串口/打包/设备树工具，根据输出安装对应软件包。
-
-确认交叉工具链可用：
-
-```bash
 which arm-rockchip830-linux-uclibcgnueabihf-gcc
 arm-rockchip830-linux-uclibcgnueabihf-gcc --version
 ```
 
-如果找不到，按 `./build.sh info` 中的路径进入：
-
-```text
-tools/linux/toolchain/arm-rockchip830-linux-uclibcgnueabihf/
-```
-
-执行安装脚本：
-
-```bash
-source env_install_toolchain.sh
-```
+缺少工具按 `check`/`info` 提示安装。工具链不在 PATH 时，根据 `info` 给出的路径进入
+`tools/linux/toolchain/arm-rockchip830-linux-uclibcgnueabihf/` 执行
+`source env_install_toolchain.sh`。板子当前保持外部 uClibc 工具链，不要切换 glibc/musl。
 
 ## 3. 编译
 
@@ -61,99 +41,52 @@ source env_install_toolchain.sh
 
 ```bash
 ./build.sh all
+./build.sh allsave     # 保留调试包；不带参数运行 ./build.sh 等价于 allsave
 ```
 
-默认不保存调试包；如果需要编译并保存发布包：
+### 按修改内容重跑必要阶段
 
-```bash
-./build.sh allsave
-```
+通常只重跑相关阶段再 `firmware`，不要每次清空重建：
 
-`./build.sh` 不带参数等同于 `allsave`。
+| 修改内容 | 最短操作 |
+| --- | --- |
+| Buildroot defconfig / rootfs overlay | `./build.sh rootfs && ./build.sh firmware` |
+| 内核 defconfig / kernel fragment / kernel patch | `./build.sh kernel && ./build.sh firmware` |
+| 设备树 DTS/DTSI | `./build.sh kernel && ./build.sh firmware` |
+| U-Boot 配置 / DTS / patch | `./build.sh uboot && ./build.sh firmware` |
+| media 库、配置或 patch | `./build.sh media && ./build.sh firmware` |
+| 分区表 / BoardConfig | 对应受影响阶段 + `firmware`；必要时 `./build.sh clean all && ./build.sh all` |
+| 单个应用 | 独立构建/部署，不进固件，见 [applications.md](applications.md) |
 
-### 分步编译
+说明：
 
-修改 Buildroot 配置或 rootfs overlay 后：
-
-```bash
-./build.sh rootfs
-./build.sh firmware
-```
-
-修改内核 defconfig 或 DTS 后：
-
-```bash
-./build.sh clean kernel
-./build.sh kernel
-./build.sh firmware
-```
-
-修改应用后（应用独立构建部署，不进入板级固件）：
-
-```bash
-./project/scripts/debug/app.sh uvc_tiny build
-./project/scripts/debug/app.sh uvc_tiny deploy
-```
-
-修改媒体库后：
-
-```bash
-./build.sh clean media
-./build.sh media
-./build.sh firmware
-```
-
-修改 U-Boot 后：
-
-```bash
-./build.sh clean uboot
-./build.sh uboot
-./build.sh firmware
-```
-
-重新执行 `lunch` 切换板级或修改分区配置后，建议完整编译：
-
-```bash
-./build.sh clean all
-./build.sh all
-```
+- `firmware` 只做镜像组装/打包；打包前校验 `uboot`、`kernel`、`rootfs`、`media`
+  stage stamp，缺失、配置或输入变化会直接失败，提示先重建对应阶段。
+- 修改 Buildroot overlay 后必须重建 rootfs；只执行 `firmware` 不会重新应用 overlay。
+- 应用不进入基础固件，也不注册开机自启。
 
 ## 4. 固件产物
 
-编译完成后，产物位于：
-
-```text
-output/image/
-```
-
-重点文件：
+完整编译后位于 `output/image/`（真实路径
+`output/boards/<board-id>/image/`）：
 
 | 文件 | 说明 |
-|---|---|
-| `update.img` | 完整升级固件，包含 loader、参数分区和各分区镜像 |
-| `download.bin` | Loader 文件 |
-| `uboot.img` | U-Boot 镜像 |
-| `boot.img` | 内核 + DTB + resource |
-| `rootfs.img` | rootfs 分区 |
-| `oem.img` | oem 分区 |
-| `userdata.img` | userdata 分区 |
-| `env.img` | U-Boot 环境变量分区 |
+| --- | --- |
+| `update.img` | 完整升级固件，推荐烧写 |
+| `download.bin` | Loader |
+| `uboot.img` / `idblock.img` / `env.img` | U-Boot、idblock、环境变量分区 |
+| `boot.img` | 内核 + DTB + resource（FIT） |
+| `rootfs.img` | rootfs 分区镜像 |
+| `oem.img` | OEM 分区镜像（独立 oem 分区时） |
+| `userdata.img` | userdata 分区镜像 |
 
 `./build.sh firmware` 会重新生成并更新这些文件。
 
 ## 5. 烧写
 
-SDK 自带 Linux 烧写脚本：
+烧写脚本为根目录 `rkflash.sh`（指向 `project/rkflash.sh`），默认读取 `output/image/`。
 
-```text
-project/rkflash.sh
-```
-
-所有烧写命令默认读取 `output/image/` 下的镜像。
-
-### 5.1 Linux udev 规则
-
-如果设备识别异常或权限不足，安装 udev 规则：
+### 5.1 驱动与 udev
 
 ```bash
 sudo cp tools/linux/Linux_Upgrade_Tool/88-rockusb.rules /etc/udev/rules.d/
@@ -163,19 +96,20 @@ sudo udevadm trigger
 
 ### 5.2 进入烧写模式
 
-- 系统可正常启动并 SSH/ADB 登录时，可在板端执行 `rk-reboot loader`，或主机执行：
+- 系统可正常启动时，使用软件重启进入 Loader：
 
   ```bash
+  # 板端
+  rk-reboot loader
+  # 或主机通过 SSH 触发并等待
   ./project/scripts/debug/enter-loader.sh --wait
   ```
 
-  板子会自动重启进入 Rockchip USB 下载模式，不需要按 BOOT 键。
-  （Buildroot 里 BusyBox 自带的 `reboot loader` 不支持参数，不要用它；`rk-reboot`
-  是 SDK `toolkits` 提供的 RESTART2 小工具。）
-- 系统无法启动时，将 USB 连接到电脑，按住板子的 BOOT 键重新上电/连接，进入
-  Loader/Maskrom 模式。
+  详细原理、手动等价命令和退出方式见
+  [debug-update.md](debug-update.md#4-软件进入-loader免按-boot-键)。
+- 系统无法启动时：连接 USB，按住 BOOT 键重新上电/连接进入 Loader/Maskrom。
 
-连接成功后可检查 USB 设备：
+确认设备可见：
 
 ```bash
 lsusb
@@ -186,24 +120,16 @@ lsusb
 
 ```bash
 ./rkflash.sh update
+# 等价于：upgrade_tool uf output/image/update.img
 ```
 
-实际执行：
-
-```bash
-tools/linux/Linux_Upgrade_Tool/upgrade_tool uf output/image/update.img
-```
-
-说明：
-
-- `update.img` 必须已经由 `./build.sh firmware` 生成
-- 烧写完成后设备自动重启
-- SPI NAND 板子建议直接烧写完整 `update.img`，确保分区表、loader、U-Boot、kernel、rootfs 一致
+SPI NAND 建议烧写完整 `update.img`，确保 loader、分区表、U-Boot、内核和 rootfs 一致；
+烧写完成后设备自动重启。
 
 ### 5.4 单独烧写分区
 
 ```bash
-./rkflash.sh boot
+./rkflash.sh boot      # boot.img 并 reset
 ./rkflash.sh rootfs
 ./rkflash.sh oem
 ./rkflash.sh userdata
@@ -212,20 +138,6 @@ tools/linux/Linux_Upgrade_Tool/upgrade_tool uf output/image/update.img
 ./rkflash.sh rd
 ```
 
-说明：
-
-- `boot` 会烧写 `boot.img` 并执行 reset
-- `rootfs` / `oem` / `userdata` 只写入对应分区
-- 修改分区大小或 BoardConfig 后不要只烧单个分区，应重新烧写 `update.img`
-
-## 6. 修改后的最短操作路径
-
-| 修改内容 | 最短操作 |
-|---|---|
-| Buildroot defconfig | `./build.sh rootfs && ./build.sh firmware && ./rkflash.sh update` |
-| Buildroot rootfs overlay | `./build.sh rootfs && ./build.sh firmware && ./rkflash.sh update` |
-| 内核 defconfig / kernel driver | `./build.sh kernel && ./build.sh firmware && ./rkflash.sh update` |
-| 设备树 DTS/DTSI | `./build.sh kernel && ./build.sh firmware && ./rkflash.sh update` |
-| 应用代码 | `./project/scripts/debug/app.sh uvc_tiny build/deploy/run`（独立应用，不进入板级固件） |
-| 媒体库 | `./build.sh media && ./build.sh firmware && ./rkflash.sh update` |
-| BoardConfig / 分区表 | `./build.sh clean all && ./build.sh all && ./rkflash.sh update` |
+修改分区大小或 BoardConfig 后不要只烧单个分区，应重新烧写 `update.img`。
+正常系统运行时也可以走在线更新：内核用 `update-kernel.sh`、rootfs/oem 用
+`update-rootfs.sh`，见 [debug-update.md](debug-update.md)。

@@ -85,10 +85,9 @@ DWC3 USB2 High-Speed
   VI/VPSS/VENC，并分配用户态 `uvc_buffer`。
 - **StreamOn**：立即启动 V4L2 输出流（`REQBUFS` + `STREAMON`），随后启动
   VI/VPSS/VENC 和 `uvcProcessThread`。
-- **StreamOff**：先同步停止 VI/VENC 和编码线程，再同步重置 3A/ISP
-  （`rk_isp_deinit` + `rk_isp_init`），最后停止 V4L2 输出流。
-  这个同步顺序是为了避免 3A 初始化和下一次 STREAMON 并发，导致
-  `can not get first iq setting in stream on`、ISP 模块全部 `OFF` 的严重画质问题。
+- **StreamOff**：同步停止 VI/VENC 和编码线程，再同步重置 3A/ISP
+  （`rk_isp_deinit` + `rk_isp_init`），最后停止 V4L2 输出流；原因和排查见
+  [uvc-app.md](uvc-app.md#5-图像发暗--噪点大--颜色异常)。
 
 ### 2.2 缓冲深度和延迟
 
@@ -103,12 +102,7 @@ DWC3 USB2 High-Speed
 因此 `uvc_process_config()` 返回给 UVC 的 buffer 数 `dev->nbufs = 2`
 （当前实现为 venc buf_cnt + vpss buf_cnt），实际同时最多允许约 2 帧在途。
 
-实测板端延迟（打开 `/tmp/uvc_use_time` 调试开关）：
-
-- 编码帧 PTS → app 把帧交给 UVC V4L2 队列：约 38–50ms
-- USB STREAMON → 第一帧：约 35–41ms
-- 主机抓流 MJPEG/H264/HEVC 1080p 均能稳定 30fps
-
+板端/主机延迟实测与低延迟优化记录见 [uvc-app.md](uvc-app.md#4-延迟与启动时延)。
 CPU 拷贝点只有两处：
 
 1. 用户态 `rk_mpi_uvc`：VENC MB 码流 → UVC `dummy_buf`
@@ -129,40 +123,10 @@ CPU 拷贝点只有两处：
 
 ### 2.4 3A/ISP 复位与画质问题（已修复）
 
-之前一次 UVC 事件顺序重构曾把 `set_uvc_control_stop()` 放到
-`uvc_control_streamoff()` 之前，导致：
-
-- 主循环异步执行 `camera_control_stop()`（`rk_isp_deinit/init`）
-- 同时 UVC 事件线程在停 VI/VENC，或下一次 STREAMON 已经启动 VI
-- `dmesg` 出现 `rkisp-vir0: waiting on params stream on event timeout`、
-  `can not get first iq setting in stream on`
-- `/proc/rkisp-vir0` 中 `GAMMA_OUT/CCM/LSC/BAY3D/AWBGAIN/RAWAWB` 全部 `OFF`
-- `/tmp/app.log` 连续打印 `sof disorder`、`stats disorder`、`AWB stats invalid`
-- 画面明显发暗、灰绿、噪点重
-
-现在 `UVC_EVENT_STREAMOFF` 中先同步 `uvc_control_streamoff()`，停止 VI/VENC
-后再同步 `camera_control_stop()`，最后处理 V4L2 输出流。修复后连续 6 次快速
-打开/关闭，所有关键 ISP 模块保持 `ON`，无 params timeout / first iq 报错，
-`sof disorder` 和 `AWB stats invalid` 为 0。
-
-社区参考（`ashbmstu/luckfox-pico-webcam`）：
-
-- WP7：ISP 时域降噪 `BAY3D` 在建流时分配 buffer 失败会关掉，导致该次会话
-  画面偏噪；`/proc/rkisp-vir0` 可看 `BAY3D ON/OFF`。
-- WP8：多次重建 pipeline 后 `GAMMA_OUT` 可能失效，画面中灰被压暗，需重启恢复。
-  官方驱动侧原因在闭源 3A/librockit 资源释放；当前应用通过同步复位 3A
-  在 6 次快速开关测试中未观察到 GAMMA 丢失，但长期反复重建 pipeline 仍需留意。
-- 诊断时可在推流期间查看：
-
-```bash
-cat /proc/rkisp-vir0 | grep -E 'AWBGAIN|CCM|LSC|GAMMA_OUT|BAY3D|CPROC|HDRDRC|RAWAWB'
-dmesg | grep -iE 'params stream|first iq|bay3d|MIPI drop'
-grep -a -E 'sof disorder|stats disorder|AWB stats invalid' /tmp/app.log
-```
-
-注意：当前 `camera_control_stop()` 里的 ISP deinit/init 需要保留。实测如果
-ISP 保持运行而不重置，下一次 `RK_MPI_VI_EnableChn` 会卡约 1 秒等待首帧
-IQ 参数。
+此前 UVC STREAMOFF 顺序错误导致 `rkisp-vir0` 收不到首帧 IQ 参数、ISP 模块全部 `OFF`，
+画面发暗/噪点大。修复后的同步顺序、实测结果、诊断命令及社区 BAY3D/GAMMA_OUT 参考
+统一记录在 [uvc-app.md](uvc-app.md#5-图像发暗--噪点大--颜色异常) 与
+[pitfalls.md](pitfalls.md#14-uvc-重复启停后-isp-掉参数画面发暗)。
 
 ## 3. ISP 能力与 HDR 调研
 

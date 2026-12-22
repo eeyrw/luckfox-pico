@@ -11,6 +11,8 @@
 - SPI NAND：板级 DTS 使用 `rockchip,sfc-no-dma;` + 50MHz，避开 SFC DMA
   timeout 导致 UBIFS 只读/IO 错误（见 `docs/pitfalls.md` 第 13 节）
 - 工具脚本：`project/scripts/debug/update-kernel.sh`、`project/scripts/debug/update-rootfs.sh`
+- 首次编译/离线整包烧写见 [build-and-flash.md](build-and-flash.md)；应用独立部署见
+  [applications.md](applications.md)
 
 ## 0. 结论速览（nandwrite / flash_erase 路线）
 
@@ -311,8 +313,8 @@ Rockchip 的 **Thunder Boot（TB）快速启动方案** 在 Luckfox SDK 中的�
 | `*_tb_defconfig`、`rv1106-tb.config` | Thunder Boot 的 U-Boot/内核 defconfig/fragment |
 | `CONFIG_ROCKCHIP_THUNDER_BOOT=y` | 内核 Thunder Boot 支持（含 `THUNDER_BOOT_ISP`、`THUNDER_BOOT_SFC/MMC`） |
 | `project/scripts/rv1106-boot-tb.its`、`project/scripts/rv1106-boot-tb-no-ramdisk.its`、`project/scripts/rv1106-boot-tb-ramdisk.its` | Thunder Boot FIT image 配置，支持把 erofs/romfs + ramdisk 与内核一起打包 |
-| `project/app/component/fastboot_server` | 板端 **Thunder Boot 服务应用**，用于快速初始化 AIQ/ISP、ROCKIT VI/VENC 等（源码开头注释即 `thunder boot service`），不是 USB fastboot 服务端 |
-| `project/app/fastboot_client` | 板端快速启动/低功耗场景示例客户端（相机、RTSP、smart IR、meta），不是 PC 端 fastboot 命令 |
+| `project/app/archive/component/fastboot_server` | 板端 **Thunder Boot 服务应用**，用于快速初始化 AIQ/ISP、ROCKIT VI/VENC 等（源码开头注释即 `thunder boot service`），不是 USB fastboot 服务端 |
+| `project/app/archive/fastboot_client` | 板端快速启动/低功耗场景示例客户端（相机、RTSP、smart IR、meta），不是 PC 端 fastboot 命令 |
 | `LF_ENABLE_SPI_NAND_FAST_BOOT=y` | SPI NAND 快速启动变体，选择 `project/scripts/` 下的统一打包脚本 |
 | `RK_UBOOT_RKBIN_MCU_CFG`、`RK_ENABLE_RAMDISK_PARTITION` | Thunder Boot 方案的 MCU 配置/ramdisk 分区切换选项 |
 
@@ -324,12 +326,10 @@ Rockchip 的 **Thunder Boot（TB）快速启动方案** 在 Luckfox SDK 中的�
   使用 Busybox tiny rootfs、erofs/initramfs 打包、`fastboot_server` 等，和当前板的路由不同；
 - 它们的“fastboot”与 `adb fastboot` / `fastboot flash` 无关；SDK 的烧写入口是
   `rkflash.sh` + `upgrade_tool`/SocToolKit（Loader/Maskrom 模式），不是 `fastboot` 协议。
-- Fastboot 与 legacy BusyBox 没有必然绑定关系：两个 FASTBOOT BoardConfig 同时设置了
-  `LF_TARGET_ROOTFS=busybox`，而 `LF_TARGET_ROOTFS=busybox` 才会加载
-  `sysdrv/legacy/rootfs.mk` 和 `sysdrv/tools/board/busybox`（BusyBox 1.27.2 + 10 个补丁）。
-  其中 `0009-halt-Support-rebooting-with-arg.patch` 只是提供 `reboot loader` 能力，
-  不是 Thunder Boot 必需；如果后续把 FASTBOOT 板型迁移到 Buildroot 或明确退役，
-  整个 legacy BusyBox 树与补丁集都可以归档。
+- Fastboot 与 legacy BusyBox 没有必然绑定关系；两个 FASTBOOT target 当前同时选择了
+  `LF_TARGET_ROOTFS=busybox` 才触发 legacy `sysdrv/legacy/rootfs.mk`。产品配置和归档条件见
+  [porting-new-board.md](porting-new-board.md#8-fastboot--thunder-boot-补充) 与
+  [sysdrv-layout.md](sysdrv-layout.md#71-legacy-busybox--custom-rootfs-评估结论)。
 
 ## 6. 推荐日常调试闭环
 
@@ -337,13 +337,16 @@ Rockchip 的 **Thunder Boot（TB）快速启动方案** 在 Luckfox SDK 中的�
 # 1) 改内核 / DTS / 内核配置
 ./project/scripts/debug/update-kernel.sh --build --yes --reboot
 
-# 2) 改 Buildroot rootfs / 脚本 / app / media / 驱动模块
+# 2) 改 Buildroot rootfs / 脚本 / media / 驱动模块
 ./project/scripts/debug/update-rootfs.sh --build --reboot
 
-# 3) 只调 app 或 /oem 下内容（先保证 stage/oem 已更新）
+# 3) 只调 /oem 下内容（先保证 stage/oem 已更新）
 ./project/scripts/debug/update-rootfs.sh --oem-only --dry-run
 ./project/scripts/debug/update-rootfs.sh --oem-only --reboot
 ```
+
+应用调试先按 [applications.md](applications.md) 用 `app.sh` 构建部署；完整编译/烧写流程和
+修改后阶段选择见 [build-and-flash.md](build-and-flash.md)。
 
 > 建议首次配置好 SSH 公钥（`ssh-copy-id root@172.32.0.93`），或临时使用
 > `export BOARD_PASSWORD=luckfox`；脚本本身不保存密码。

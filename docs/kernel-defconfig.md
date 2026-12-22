@@ -1,75 +1,55 @@
 # 修改内核 defconfig
 
-内核源码目录：
+## 1. 文件与配置位置
 
 ```text
-sysdrv/source/kernel
+sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106_linux_defconfig   # 基线 defconfig
+project/boards/<soc>/<board>/linux/config/*.config                     # 板级 fragment（可选）
+project/boards/<soc>/common/linux/config/*.config                      # SoC 共享 fragment
 ```
 
-当前 Pico Max 的 BoardConfig：
-
-```text
-project/targets/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
-```
-
-相关配置：
+当前 Pro Max Buildroot target 使用：
 
 ```bash
-export RK_ARCH=arm
-export RK_KERNEL_DTS=rv1106g-luckfox-pico-pro-max.dts
 export RK_KERNEL_DEFCONFIG=luckfox_rv1106_linux_defconfig
+export RK_KERNEL_DTS=rv1106g-luckfox-pico-pro-max.dts
 ```
 
-对应内核 defconfig 文件：
+fragment 在板级工作区与 defconfig 合并，不修改 vendor configs；路径规则见
+[config-files-reference.md](config-files-reference.md#4-dts-与-fragment)。
 
-```text
-sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106_linux_defconfig
-```
-
-## 1. 使用 menuconfig 修改（推荐）
+## 2. 使用 menuconfig 修改（推荐）
 
 ```bash
-./build.sh lunch
-# 选择 RV1106_Luckfox_Pico_Pro_Max + SPI_NAND + Buildroot
-
+./build.sh lunch      # 选择 Pro Max / SPI_NAND / Buildroot
 ./build.sh kernelconfig
 ```
 
-执行流程：
+流程：复制当前 defconfig 为内核 `.config` → 打开 Linux menuconfig → 保存退出 →
+savedefconfig 写回 `sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106_linux_defconfig`。
 
-1. `sysdrv/Makefile` 把当前 `arch/arm/configs/luckfox_rv1106_linux_defconfig` 复制为内核 `.config`
-2. 打开 Linux `menuconfig`
-3. 修改后保存退出
-4. 生成 savedefconfig，并由 `build.sh` 写回：
+每次 `kernelconfig` 都从基线 defconfig 开始；未走完保存流程的临时 `.config` 不会成为
+长期配置。
 
-```text
-sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106_linux_defconfig
-```
+## 3. 直接编辑或使用 fragment
 
-注意：重新运行 `./build.sh kernelconfig` 时会再次从 `arch/arm/configs/luckfox_rv1106_linux_defconfig` 开始，所以每次修改必须完成保存流程，而不是只留下临时 `.config`。
-
-## 2. 直接编辑 defconfig
-
-直接编辑：
-
-```text
-sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106_linux_defconfig
-```
-
-例如启用 configfs（用于运行时设备树 overlay）：
+直接编辑 defconfig，例如启用运行时设备树 overlay 所需 configfs：
 
 ```conf
 CONFIG_CONFIGFS_FS=y
 ```
 
-然后重新编译内核：
+或在板级/共享 fragment 中写同一项，并在 target/board 中用
+`RK_KERNEL_DEFCONFIG_FRAGMENT="my-board.config"` 引用。
+
+修改后重建 kernel 并重新打包：
 
 ```bash
 ./build.sh kernel
 ./build.sh firmware
 ```
 
-如果需要彻底重编内核：
+仅怀疑构建目录状态异常时再清理重建：
 
 ```bash
 ./build.sh clean kernel
@@ -77,31 +57,13 @@ CONFIG_CONFIGFS_FS=y
 ./build.sh firmware
 ```
 
-## 3. 使用 defconfig fragment
+修改了内核模块配置时，还需同步内核模块/OEM：执行 `./build.sh driver` 或
+`./build.sh sysdrv`（推荐按 [build-and-flash.md](build-and-flash.md) 的最短路径选择）。
+内核/DTB 更新必须 `./build.sh firmware` 才会进入 `boot.img`、`resource.img` 和 `update.img`。
 
-BoardConfig 支持内核配置 fragment：
+## 4. 与设备树 overlay 相关的选项
 
-```bash
-export RK_KERNEL_DEFCONFIG_FRAGMENT=my.config
-```
-
-fragment 文件放在 `project/boards/<soc>/common|board>/linux/config/`（命名与 target 中引用的 fragment 名一致），构建时通过 `KERNEL_CFG_FRAGMENT` 传给内核配置命令。
-
-## 4. 修改后影响哪些文件
-
-- 仅修改内核配置：重新执行 `./build.sh kernel`
-- 修改了内核模块配置：建议同时执行 `./build.sh driver`，或直接执行 `./build.sh sysdrv` / `./build.sh all`
-- 内核或 DTB 更新后必须执行：
-
-```bash
-./build.sh firmware
-```
-
-重新生成 `output/image/boot.img`、`output/image/resource.img` 及 `output/image/update.img`。
-
-## 5. 与设备树 overlay 相关的内核选项
-
-Luckfox RV1106 内核 defconfig 默认已经开启：
+Luckfox RV1106 内核 defconfig 默认开启：
 
 ```conf
 CONFIG_DTC_SYMBOLS=y
@@ -109,19 +71,5 @@ CONFIG_OF_OVERLAY=y
 CONFIG_OF_DTBO=y
 ```
 
-如果要使用 configfs 方式在运行时加载 `.dtbo`，还需要启用：
-
-```conf
-CONFIG_CONFIGFS_FS=y
-```
-
-修改方法：
-
-```bash
-./build.sh kernelconfig
-# 进入 Filesystems -> Pseudo filesystems -> Configfs virtual filesystem
-# 保存退出
-
-./build.sh kernel
-./build.sh firmware
-```
+运行时通过 configfs 加载 `.dtbo` 还需 `CONFIG_CONFIGFS_FS=y`（见
+[device-tree-overlay.md](device-tree-overlay.md)）。

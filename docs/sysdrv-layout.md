@@ -17,7 +17,7 @@ sysdrv/
 ├── legacy/
 │   └── rootfs.mk            # 旧 busybox rootfs 构建路径（仅 busybox 模式加载；custom 已移除）
 ├── drv_ko/                  # 外置内核驱动（rockit/kmpp/wifi/motor）
-├── source/                  # U-Boot、内核、MCU 源码；Buildroot 解压目录（构建时）
+├── source/                  # vendor 内核/U-Boot/MCU 基线与 rkbin（只读）
 ├── tools/
 │   ├── board/               # 运行在单板上的工具源码与预置资源
 │   └── pc/                  # 运行在宿主机上的镜像/打包工具
@@ -72,27 +72,14 @@ sysdrv/
 | `clean.mk` | `out_clean`、`printvars`（调试变量打印） |
 | `legacy/rootfs.mk` | 旧 busybox rootfs：`busybox`、`busybox_menuconfig`、`busybox_clean`（`custom` 已移除） |
 
-典型依赖关系：
-
-```text
-uboot   -> prepare -> copy u-boot 产物到 SYSDRV_DIR_OUT_IMAGE / 输出 image
-kernel  -> prepare -> make O=<SYSDRV_KERNEL_OBJS_OUTPUT_DIR> -C source/kernel
-rootfs  -> ROOTFS_BUILD_ENV：
-             Buildroot: rootfs_prepare pctools buildroot boardtools drv
-             Busybox:   rootfs_prepare pctools busybox   boardtools drv
-             drv/boardtools/pctools 等阶段目标仍可单独调用
-drv     -> prepare -> 内核 modules + 外置驱动模块 -> kernel_drv_ko
-pctools -> prepare -> 构建 tools/pc 下宿主机工具
-boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
-```
+阶段依赖和每阶段输入/输出清单统一见 [build-flow.md](build-flow.md)；`rootfs` 目标按
+`LF_TARGET_ROOTFS` 选择 Buildroot 或 legacy busybox 前置目标，其余阶段可单独调用。
+`rootfs_<libc>_<chip>/` 生成在 `build/work/sysdrv/`，由 `build_rootfs` 直接复制到板级
+`stage/rootfs/`（不再生成中间 tar 往返）。
 
 > `env.img` 由 `project/scripts/lib/build.sh::build_env` 使用 `RK_PARTITION_*` 派生的
 > `SYS_BOOTARGS` 直接生成；旧的 `sysdrv/mk/env.mk` 和 `make -C sysdrv env` 已删除。
 > 完整构建/打包统一走 `./build.sh --board ... all|firmware`，`sysdrv` 只提供单阶段入口。
-
-`rootfs.mk` 的最终 `rootfs` 目标在 `output/boards/<board>/build/work/sysdrv/rootfs_<libc>_<chip>/`
-生成 rootfs 目录（不再生成中间 tar）；随后 `project/scripts/lib/build.sh::build_rootfs`
-直接复制到 `output/boards/<board>/stage/rootfs/` 供固件打包。
 
 ## 3. `sysdrv/source/`
 
@@ -189,25 +176,20 @@ boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
 
 ### 7.1 legacy busybox / custom rootfs 评估结论
 
-| 路径 | 当前引用 | 处理 |
-| --- | --- | --- |
-| `custom` rootfs | 无 BoardConfig、无 `tools/board/custom*` 资产；仅残留 `custom` 目标/注释/变量 | **已移除**，不是受支持构建路径 |
-| `busybox` rootfs | `BoardConfig-SPI_NAND-Busybox-RV1106_Luckfox_Pico_Pro_Max-IPC_FASTBOOT.mk`、`BoardConfig-EMMC-Busybox-RV1106_Luckfox_Pico_Ultra-IPC_FASTBOOT.mk`；`build_recovery` 通过 `busybox` 目标构建 recovery tiny rootfs | **暂保留为 legacy**，但仅限 `LF_TARGET_ROOTFS=busybox` 时加载 |
+- `custom` rootfs 无配置/资产引用且实现残缺，**已移除**；非法 `LF_TARGET_ROOTFS` 由
+  `sysdrv/mk/config.mk` 直接报错。
+- `busybox` 仅限 `LF_TARGET_ROOTFS=busybox` 时加载，当前只被两个 FASTBOOT 板级组合和
+  `build_recovery` 的 recovery tiny rootfs 使用；Thunder Boot 本身不强制要求 BusyBox。
+- `0009-halt-Support-rebooting-with-arg.patch` 的 `reboot loader` 能力已迁移到 Buildroot
+  BusyBox 1.37.0，且另有独立 `rk-reboot`。是否废弃 FASTBOOT legacy 组合见
+  [debug-update.md#5-fastboot-到底是什么](debug-update.md#5-fastboot-到底是什么)。
 
-> 说明：是 FASTBOOT 板级配置显式选择了 `LF_TARGET_ROOTFS=busybox`，才触发 legacy
-> BusyBox 路径；Thunder Boot 本身并不强制要求 BusyBox，也不要求旧 BusyBox 的 10 个补丁。
-> `0009-halt-Support-rebooting-with-arg.patch`（`reboot loader` 支持）只是便利补丁，
-> 已同时迁移到 Buildroot BusyBox 1.37.0（`0101-halt-Support-rebooting-with-arg.patch`），
-> 并且当前又提供了独立工具 `rk-reboot`。
+归档/移除 busybox 路径的前置条件：
 
-后续归档/移除 busybox 路径的前置条件：
-
-1. 明确两个 FASTBOOT 板型是否退役，或将其 rootfs 迁移到 Buildroot 方案。
-2. 为 recovery tiny rootfs 提供独立构建目标（当前 Buildroot + `RK_ENABLE_RECOVERY=y`
-   会因未包含 `legacy/rootfs.mk` 而找不到 `busybox` 目标；目前也没有板级配置启用
-   `RK_ENABLE_RECOVERY`）。
-3. 将 `sysdrv/tools/board/busybox/` 资源、`build_recovery` 及 `project/scripts` 中相关
-   条件分支一并归档，避免留下半启用路径。
+1. 明确两个 FASTBOOT 板型退役或迁移到 Buildroot；
+2. 为 recovery tiny rootfs 提供不依赖 legacy `busybox` 目标的独立构建入口
+   （当前无板级配置默认启用 `RK_ENABLE_RECOVERY`）；
+3. 一并归档 `sysdrv/tools/board/busybox/`、`build_recovery` 和 `project/scripts` 相关分支。
 
 ## 8. 常见直接调用与调试
 

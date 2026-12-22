@@ -563,47 +563,19 @@ cd /home/yuan/luckfox-pico
 
 ### 5.2 输出目录
 
-```text
-output/boards/<board-id>/
-├── config/          # board.mk/resolved.mk/manifest.txt/fragments/overlays
-├── build/
-│   ├── work/        # sysdrv、kernel_src、objs_kernel、uboot、media、app
-│   ├── buildroot/   # 独立 Buildroot 源码与编译树
-│   └── out/         # stamps、S20linkmount、wifi、apps、fastboot/ramdisk
-├── stage/
-│   ├── rootfs/      # 最终 rootfs 组装树
-│   ├── oem/         # OEM 分区内容（ko/媒体/IQ 等）
-│   ├── userdata/    # userdata 内容
-│   ├── boot/        # vmlinux/dtb/uboot.debug.tar.bz2
-│   └── recovery_rootfs/  # 可选 recovery tiny rootfs
-└── image/           # 最终固件（update.img/boot.img/rootfs.img/...）
-```
-
-板根目录 `work`/`out`/`buildroot` 是兼容符号链接；`output/{out,image,config}` 指向
-最近一次构建的板。新增板请不要手写这些目录，统一由 `build.sh` 创建。
+所有产物按 target 隔离在 `output/boards/<board-id>/`：`config/`（解析配置）、
+`build/{work,buildroot,out}/`（源码工作树/构建树/stamps）、
+`stage/{rootfs,oem,userdata,boot,recovery_rootfs}/`（最终组装区）和 `image/`（最终固件）。
+完整目录树见 [build-flow.md](build-flow.md#4-最终输出目录)，由 `build.sh` 创建，不要手写。
 
 ### 5.3 修改后如何只重跑必要阶段
 
-| 修改内容 | 最少需要重跑 |
-| --- | --- |
-| 板级 DTS/DTSI、kernel fragment、kernel patch | `kernel` → `firmware` |
-| U-Boot DTS/defconfig/fragment/patch | `uboot` → `firmware` |
-| rootfs overlay、Buildroot defconfig、Buildroot patch | `rootfs` → `firmware` |
-| media 库/配置/patch | `media` → `firmware` |
-| 分区表/BoardConfig 配置 | 对应受影响阶段 + `firmware` |
-| 单应用 | `project/scripts/debug/app.sh ... build/deploy/run`，不进固件 |
+按修改内容选择最短重建路径见
+[build-and-flash.md](build-and-flash.md#3-编译) 的“按修改内容重跑必要阶段”表。
 
-`firmware` 打包前会检查 `uboot/kernel/rootfs/media` 的 stage stamp：配置 MD5 或阶段
-输入摘要（DTS、fragment、overlay、patch 等）不一致时会直接失败，不会静默打包旧产物。
-无改动时运行 `firmware` 只重新打包镜像。
-
-清理命令要谨慎使用；`clean all` 会清掉输出和 `.BoardConfig.mk` 等生成文件：
-
-```bash
-./build.sh clean kernel
-./build.sh clean rootfs
-./build.sh --board <target>.mk clean sysdrv
-```
+`firmware` 打包前检查 `uboot`/`kernel`/`rootfs`/`media` 的 stage stamp：配置 MD5 或
+阶段输入摘要（DTS、fragment、overlay、patch 等）不一致会直接失败，不会静默打包旧产物；
+无改动时只重新打包镜像。谨慎使用清理命令，`clean all` 会删除输出和生成文件。
 
 ---
 
@@ -611,33 +583,11 @@ output/boards/<board-id>/
 
 ### 6.1 进入 Loader 并烧写
 
-板子正常运行且能 SSH 时：
-
-```bash
-./project/scripts/debug/enter-loader.sh --wait
-./rkflash.sh update
-```
-
-或单独更新分区：
-
-```bash
-./rkflash.sh boot    # 只更新 boot.img
-./rkflash.sh uboot   # 只更新 U-Boot
-./rkflash.sh rootfs  # 只更新 rootfs
-```
-
-正常系统运行时也可以在线快速更新：
-
-```bash
-# 只更新 boot 内核分区（自动备份/回读校验/可重启）
-./project/scripts/debug/update-kernel.sh --image output/image/boot.img --yes --reboot
-
-# 通过 SSH/rsync 同步最终 rootfs/oem staging
-./project/scripts/debug/update-rootfs.sh --dry-run
-./project/scripts/debug/update-rootfs.sh --reboot
-```
-
-完整说明见 [build-and-flash.md](build-and-flash.md) 和 [debug-update.md](debug-update.md)。
+- 编译、环境检查、完整烧写与单分区烧写命令统一见
+  [build-and-flash.md](build-and-flash.md#5-烧写)。
+- 系统可启动且能 SSH 时用 `./project/scripts/debug/enter-loader.sh --wait` 进入 Loader，
+  无需按 BOOT 键；系统无法启动时按住 BOOT 重新上电/连接 USB。
+- 正常系统在线更新内核/rootfs 见 [debug-update.md](debug-update.md)。
 
 ### 6.2 新板启动验收清单
 
@@ -744,55 +694,16 @@ EMMC-Busybox-RV1106_Luckfox_Pico_Ultra-IPC_FASTBOOT
 
 ---
 
-## 9. 常见问题
+## 9. 常见问题索引
 
-### 9.1 配置改了但固件还是旧的？
-
-`firmware` 会检查 stage stamp。修改 DTS/fragment/overlay 后先运行对应阶段，例如：
-
-```bash
-./build.sh --board <target>.mk kernel
-./build.sh --board <target>.mk firmware
-```
-
-报错如：
-
-```text
-'kernel' inputs changed since the last build; run ./build.sh kernel before packaging
-```
-
-表示需要重建 kernel（或对应 rootfs/media/uboot）。
-
-### 9.2 Buildroot 编不过 / uClibc 缺函数
-
-当前工具链是外部 uClibc 工具链，不切换 glibc/musl。新包遇到 uClibc 兼容问题：
-
-1. 查看错误包名称/版本；
-2. 在 `project/patches/buildroot/<pkg>/<version>/` 增加最小兼容 patch；
-3. 删除该包构建目录后重跑 `rootfs` 阶段，不重跑整个 `all`。
-
-### 9.3 新板启动后分区不对
-
-检查：
-
-```bash
-cat output/boards/<board-id>/config/manifest.txt
-strings output/boards/<board-id>/image/env.img
-```
-
-板端：
-
-```bash
-cat /proc/cmdline
-cat /proc/mtd
-cat /proc/partitions
-```
-
-先确认 storage profile/target 中 `set_partition_table` 与 target 覆盖关系。
-
-### 9.4 想新增一个存储介质但不确定要改什么
-
-先按 [3.5](#35-选择或新增存储分区配置) 增加 `profiles/storage.mk` 分支，并使用现有
-打包脚本支持的 `RK_BOOT_MEDIUM` token；如果引入全新的 token，还需要在
-`project/scripts/lib/rootfs.sh` / `package.sh` 中补齐对应启动参数、镜像生成和升级包
-分支，并在 docs 中记录。
+- **配置改了但固件仍是旧的**：`firmware` 的 stage stamp 校验失败，按提示先重建对应阶段；
+  见 [build-flow.md](build-flow.md#6-stage-stamp-机制)。
+- **Buildroot 包在 uClibc/GCC 8.3 下编不过**：按 [buildroot-defconfig.md](buildroot-defconfig.md)
+  在 `project/patches/buildroot/<pkg>/<version>/` 加最小 patch；常见问题见
+  [pitfalls.md](pitfalls.md)。
+- **新板启动后分区不对**：先看 `output/boards/<board-id>/config/manifest.txt`、`strings
+  output/boards/<board-id>/image/env.img` 和板端 `/proc/cmdline`、`/proc/mtd`、
+  `/proc/partitions`，核对 [3.5 分区表](#35-选择或新增存储分区配置)。
+- **新增存储介质要改什么**：先在 [3.5](#35-选择或新增存储分区配置) 给
+  `profiles/storage.mk` 增加分支；若引入全新 `RK_BOOT_MEDIUM` token，还需补齐
+  `project/scripts/lib/rootfs.sh`、`package.sh` 中的启动参数/镜像/升级包分支并更新文档。

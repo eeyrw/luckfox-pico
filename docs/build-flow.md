@@ -9,19 +9,7 @@
 
 同时描述各阶段的入口命令、输入文件、输出文件以及中间目录。
 
-> **输出路径约定**：从当前板级隔离改造开始，所有产物的真实位置都在
-> `output/boards/<board-id>/` 下：
->
-> - `output/boards/<board-id>/build/work/`：sysdrv、内核、驱动、media/app 中间目录
-> - `output/boards/<board-id>/build/buildroot/`：该板独立解压/编译的 Buildroot
-> - `output/boards/<board-id>/build/out/`：stamps、打包输入、app 构建输出、启动脚本
-> - `output/boards/<board-id>/stage/`：最终组装区 `rootfs/`、`oem/`、`userdata/`、`boot/`
-> - `output/boards/<board-id>/image/`：最终固件
-> - `output/boards/<board-id>/config/board.mk`：自动生成的板级配置
->
-> 板根目录 `work`/`out`/`buildroot` 保留为指向 `build/*` 的兼容符号链接；
-> 根目录 `output/out`、`output/image`、`output/config` 是指向最近一次实际构建板的兼容链接。
-> 其中 `<board-id>` 为 BoardConfig 去掉 `BoardConfig-` 前缀和 `.mk` 后缀后的名称。
+> 输出路径均按 target 隔离在 `output/boards/<board-id>/` 下，完整目录树见第 4 节。
 
 ## 1. 总入口与配置流
 
@@ -31,79 +19,21 @@
 ./build.sh -> project/build.sh
 ```
 
-主要命令：
+常用命令的完整说明和增量重建路径见 [build-and-flash.md](build-and-flash.md)。阶段入口包括
+`all`/`sysdrv`/`uboot`/`kernel`/`rootfs`/`media`/`env`/`meta`/`recovery`/`firmware`/`tool`；
+`info`/`check` 为只读命令；`--board <config>` 只影响本次调用，不修改 `.BoardConfig.mk`。
 
-| 命令 | 作用 |
-| --- | --- |
-| `./build.sh all` | 按顺序编译并打包完整固件 |
-| `./build.sh sysdrv` | uboot + kernel + rootfs + recovery |
-| `./build.sh uboot` | 只编译 U-Boot |
-| `./build.sh kernel` | 只编译内核和内核镜像 |
-| `./build.sh rootfs` | 编译 sysdrv rootfs（Buildroot/工具/驱动）并复制到板级 `stage/rootfs/` |
-| `./build.sh driver` | 编译内核与外部驱动模块 |
-| `./build.sh media` | 编译 Rockchip 媒体库和示例 |
-| `./build.sh env` | 生成 `env.img` |
-| `./build.sh firmware` | 组装 rootfs/oem/userdata，打包分区镜像和 `update.img` |
-| `./build.sh info` | 只读显示当前配置（不写构建产物） |
-| `./build.sh --board <config> <cmd>` | 临时指定 BoardConfig，不修改 `.BoardConfig.mk` 符号链接 |
-| `./build.sh tool` | 构建宿主机打包工具 |
+### 1.2 板级配置
 
-### 1.2 板级配置选择
+BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filename>` 可临时
+指定 target，`lunch` 修改 `.BoardConfig.mk` 符号链接。配置分层、feature/product、
+`config/*` 生成文件和分区表语法见
+[config-files-reference.md](config-files-reference.md) 与
+[porting-new-board.md](porting-new-board.md)。
 
-配置来源优先级/流程：
-
-1. `--board <path|filename>` 指定的 BoardConfig；否则使用 `.BoardConfig.mk` 符号链接指向的 BoardConfig。
-2. `build.sh` `source` 该 target 文件，由 `config_model.sh` 依次加载 SoC common、
-   `board.mk`、`profiles/storage.mk`、`profiles/system.mk`、`profiles/features.mk`，
-   得到 `RK_*` / `LF_*` 环境变量。
-3. `build.sh` 计算派生变量：
-   - `RK_JOBS`：`CPU 核数 / 2 + 1`
-   - `RK_LIBC_TYPE`：由工具链名称推导（当前为 `uclibc`）
-   - 输出路径：`RK_PROJECT_OUTPUT`、`RK_PROJECT_OUTPUT_IMAGE`、`RK_PROJECT_PATH_*` 等
-   - 分区派生信息：`RK_PARTITION_ARGS`、`RK_KERNEL_CMDLINE_FRAGMENT`、`RK_PROJECT_ROOTFS_TYPE`、`SYS_BOOTARGS`、`ENV_SIZE` 等
-4. 构建命令执行 `__PREPARE_BOARD_CFG` 并生成：
-   - `output/boards/<board-id>/config/board.mk`（兼容路径 `output/config/board.mk`）
-   - `output/image/.env.txt`
-   - `output/boards/<board-id>/build/out/S20linkmount`
-   - recovery 相关脚本（若开启 recovery）
-
-> 只读命令 `info`/`check` 等不会执行上述文件写入。
-
-### 1.3 统一配置加载
-
-`project/mk/board_config.mk` 被以下 Makefile 统一加载：
-
-- `sysdrv/Makefile`（其配置与各阶段 target 分布在 `sysdrv/mk/*.mk`）
-- `sysdrv/Makefile.param`
-- `media/Makefile.param`
-- `project/app/Makefile.param`
-
-公共颜色和并行数默认值统一由 `project/mk/common.mk` 提供。
-
-加载行为：
-
-- 优先读取 `output/config/board.mk`（即当前板 `output/boards/<board-id>/config/board.mk` 的兼容符号链接；变量采用 `?=` + `export`，当前 `build.sh` 环境优先）。
-- 若 `board.mk` 不存在且未提供 `RK_CHIP`，直接报错，不再静默回退到
-  `sysdrv/cfg/cfg.mk` 的 evb/emmc 默认配置。
-- 自动将 SDK 工具链目录加入子进程 `PATH`，直接 `make` 也能找到交叉编译器。
-
-### 1.4 关键配置变量
-
-| 变量 | 当前值/含义 |
-| --- | --- |
-| `RK_BOARD_CONFIG_NAME` | 当前 BoardConfig 文件名 |
-| `RK_CHIP` | `rv1106` |
-| `RK_BOOT_MEDIUM` | `spi_nand` |
-| `RK_BUILDROOT_DEFCONFIG` | `luckfox_pico_defconfig` |
-| `RK_KERNEL_DEFCONFIG` | `luckfox_rv1106_linux_defconfig` |
-| `RK_KERNEL_DTS` | `rv1106g-luckfox-pico-pro-max.dts` |
-| `RK_PARTITION_CMD_IN_ENV` | 分区布局，当前为 256K(env), 256K@256K(idblock), 512K(uboot), 4M(boot), 30M(oem), 10M(userdata), 210M(rootfs) |
-| `RK_PARTITION_FS_TYPE_CFG` | `rootfs@IGNORE@ubifs,oem@/oem@ubifs,userdata@/userdata@ubifs` |
-| `RK_BUILD_APP_TO_OEM_PARTITION` | `y` |
-
-> 媒体相关开关也可由 BoardConfig 通过 `export CONFIG_RK_*` / `export CONFIG_*`
-> 覆盖；`build.sh` 会把 BoardConfig 导出的 `CONFIG_*` 一并写入
-> `output/config/board.mk`，`media/cfg/cfg.mk` 只提供 `?=` 默认值。
+`build.sh` 根据解析结果派生 `RK_JOBS`、工具链 libc 类型、板级输出路径
+`RK_PROJECT_OUTPUT*` 以及分区 bootargs/镜像参数。`info`/`check` 等只读命令不写
+`board.mk`、`.env.txt` 或启动脚本。
 
 ## 2. 顶层构建图
 
@@ -290,7 +220,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
   - `board/luckfox/busybox.config`
   - `board/luckfox/post-build.sh`
   - `board/luckfox/rootfs-overlay/`
-  - `patches/`
+- 项目补丁仓库：`project/patches/`（Buildroot 全局 patch 在 `patches/buildroot/`）
 - `RK_POST_OVERLAY`：由 Buildroot `post-build.sh` 应用到 target，路径为
   `project/rootfs/overlays/<overlay>/`
 - 外部工具链路径：
@@ -339,18 +269,16 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 - 复制到 `<RK_WORK_DIR>/sysdrv/kernel_drv_ko/`
 - 复制到 `output/boards/<board-id>/build/work/sysdrv/kernel_drv_ko/`
 
-#### 3.4.5 rootfs tar 与展开
+#### 3.4.5 rootfs staging
 
 **输入**
 
-- `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
+- `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`（由 sysdrv rootfs 目标生成）
 
 **输出**
 
-- `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>.tar`
-- `output/boards/<board-id>/build/work/sysdrv/rootfs_<libc>_<chip>/`
-- `build_rootfs` 在 `build.sh` 中再展开到：
-  - `output/boards/<board-id>/stage/rootfs/`（后续固件打包使用的根目录）
+- `output/boards/<board-id>/stage/rootfs/`：`build_rootfs` 直接将上述目录复制到板级
+  stage（不再生成中间 rootfs tar 往返），供 firmware 后续 overlay/打包使用
 - stage stamp：`output/boards/<board-id>/build/out/stamps/rootfs.stamp`
 
 ### 3.5 Recovery（可选）
@@ -478,7 +406,6 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
     调试工具/VQE 模型，使 legacy busybox rootfs 适配 20M ramdisk）
   - `RK_PRE_BUILD_USERDATA_SCRIPT`
   - `RK_POST_BUILD_SCRIPT`
-- 模型过滤配置：`RK_AUDIO_MODEL`、`RK_AIISP_MODEL`、`RK_NPU_MODEL`
 - `RK_BUILD_APP_TO_OEM_PARTITION`
 
 **输出/修改**
@@ -567,13 +494,13 @@ output/
 │     │     ├─ kernel_src/        # patch 后的内核源码工作树
 │     │     ├─ objs_kernel/       # 内核 O= 目录
 │     │     ├─ uboot/             # U-Boot 工作树 + rkbin 副本
-│     │     ├─ media/ media_pkg/ media_build/
-│     │     └─ app/ app_pkg/ app_build/
+│     │     └─ media/ media_pkg/ media_build/
 │     ├─ stage/
 │     │  ├─ rootfs/               # 最终 rootfs 组装树（含 overlay/驱动/启动脚本）
 │     │  ├─ oem/                  # OEM 分区内容（ko/媒体/IQ 等）
 │     │  ├─ userdata/             # userdata 分区内容
-│     │  └─ boot/                 # 调试安装物：vmlinux/dtb/uboot.debug.tar.bz2
+│     │  ├─ boot/                 # 调试安装物：vmlinux/dtb/uboot.debug.tar.bz2
+│     │  └─ recovery_rootfs/      # 可选 recovery tiny rootfs
 │     ├─ work -> build/work       # 兼容符号链接
 │     ├─ out -> build/out         # 兼容符号链接
 │     └─ buildroot -> build/buildroot # 兼容符号链接
@@ -583,10 +510,10 @@ output/
 └─ current -> boards/<当前板>      # 当前板输出目录快捷入口
 ```
 
-> 旧版扁平输出（`output/out`、`output/image`、`sysdrv/out`、`sysdrv/source/objs_kernel`、
-> `media/out` 等）以及板根的 `work/`、`out/`、`buildroot/` 会在首次构建时迁移到
-> `output/boards/<board-id>/build/`，并保留兼容符号链接；旧的 `out/sysdrv_out`、
-> `out/media_out`、`out/{oem,userdata}` 镜像目录已废弃，打包只读取 stage 与 build/work。
+> 旧扁平输出不再自动迁移：若发现非符号链接的旧 `output/{out,image,config}` 或
+> `sysdrv/source/buildroot` 等遗留布局，`build.sh` 会直接报错，需手工迁移或清理。
+> 板根 `work`/`out`/`buildroot` 与顶层 `output/{out,image,config,current}` 仅为兼容符号链接；
+> 打包只读取 `stage/` 与 `build/work/`。
 
 ## 5. 中间目录与源码树副作用
 
@@ -596,15 +523,14 @@ output/
 | `output/boards/<board>/build/work/objs_kernel/` | 内核 out-of-tree 构建目录（recovery 为 `objs_kernel_recovery`） |
 | `output/boards/<board>/build/buildroot/buildroot-2025.02.21/` | 解压的 Buildroot 源码和构建目录，`output/` 在其内部 |
 | `output/boards/<board>/build/work/media_pkg/`、`media_build/` | 媒体组件独立输出与 CMake 构建目录；汇总到 `build/work/media` |
-| `output/boards/<board>/build/work/app_pkg/`、`app_build/` | 应用组件独立输出与 CMake 构建目录；汇总到 `build/work/app` |
 | `output/boards/<board>/build/out/wifi/` | 生成的 `wpa_supplicant.conf`（不再写源码树） |
 | `sysdrv/source/kernel/` | 只读 vendor 基线；构建在 `<RK_WORK_DIR>/kernel_src/` 应用 patch 后编译，不再修改 vendor 树 |
 | `sysdrv/drv_ko/` | 驱动源码与 `out/` 中间 staging；当前仍位于源码目录，后续可继续隔离 |
 | `sysdrv/source/buildroot/` | 已移除；Buildroot 只解压/构建在板级 `output/boards/<board>/build/buildroot/` |
 | `media/`、`project/app/` 下旧 `<pkg>/out`、`build` | 升级前遗留的忽略目录，新构建不再使用，可安全清理 |
 
-> 当前仍保留的整理项见 `docs/backlog.md`，例如统一依赖图、fastboot 驱动源码树符号链接、
-> 部分包内源码树临时产物、预编译资源与工具链边界等。
+> 已知遗留项见 [backlog.md](backlog.md)（如 P0.9 fastboot 驱动工作树副作用、预编译资源与
+> 工具链边界整理）。
 
 ## 6. Stage stamp 机制
 
@@ -618,6 +544,7 @@ output/
   `rootfs` = Buildroot external + overlays + Buildroot patches，`media` = media Makefile/patches）
 - `stage` 包括：
   `uboot`、`kernel`、`rootfs`、`sysdrv`、`recovery`、`media`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
+- 板级输出目录统一在 `output/boards/<board-id>/`，旧格式目录不再迁移。
 - `build_firmware` 在打包前检查 `uboot`、`kernel`、`rootfs`、`media`：
   - stamp 缺失：直接失败
   - `board.mk` MD5 变化（例如 DTS/fragment/分区表/BoardConfig 变化）：直接失败
