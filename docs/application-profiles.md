@@ -1,58 +1,44 @@
-# 应用差异的目录划分与抽象层边界
+# 应用方案（solution）的全栈目录划分与抽象层边界
 
-本文记录“同一块板子跑不同应用，但应用会改变内核 patch、设备树、内核模块加载
-集合或 rootfs 脚本”时的目录划分建议，以及当前 SDK 各层能覆盖到哪一层。
+本文记录“同一块板子跑不同应用，但应用会改变内核 patch/config、设备树、内核模块
+加载集合、启动/USB gadget 行为以及用户态程序”时的目录划分建议，以及当前 SDK
+各层能覆盖到哪一层。
 
-> 状态：现状分析 + 目标结构建议；除现状说明外，下面的 `profiles/apps/`、
-> 分层 patch 目录和 `modules.list` 尚未实现。
+> 状态：现状分析 + 目标结构建议；除现状说明外，下面的 `solutions/`、分层 patch
+> 目录、`modules.list` 和 `load_solution` 尚未实现。
+>
+> 重要前提：**不把应用简单等同于“用户态程序”**。应用方案是贯穿 kernel → 设备树 →
+> 模块 → 启动脚本/USB gadget 枚举 → 用户态二进制与资源的全栈纵向切片。
 
-## 1. 先区分两类“应用不同”
+## 1. 为什么不能按“用户态/固件”二分
 
-1. **只有用户态不同**：应用只改 `/oem/usr` 下的二进制、库和配置，不改变内核
-   patch、kernel config、DTS 或 `insmod` 的模块集合。继续放 `project/app/<app>/`，
-   用 `project/scripts/debug/app.sh` 独立构建/部署即可，不需要新的固件目标。
-2. **固件层不同**：应用依赖不同的内核 patch/config、设备树节点、模块集合或
-   启动脚本。这已经不是单个应用包，而是一个**固件变体**，必须有独立的组合入口
-   和独立输出目录，否则后一次构建会覆盖前一次的内核、DTS 或模块。
+以当前 UVC 方案为例，它远不只是部署一个 `rk_mpi_uvc` 二进制：
 
-当前实例正好横跨两类：
+- 内核：依赖 DWC3/UVC gadget 相关 patch（公共 DWC3 `0004`/`0005` 以及 UVC 相关
+  的 `0001`），可能需要 USB gadget/configfs/UVC 功能的内核配置；
+- 设备树：USB 控制器角色/外设、摄像头 CSI/ISP 等节点或参数；
+- 模块：`sc3336`、`video_rkisp`、`video_rkcif`、`rga3`、`mpp_vcodec`、
+  `rknpu`、`rockit` 等按顺序加载，且必须与运行内核 vermagic 一致；
+- 启动与 USB 枚举：`S22luckfox-kmod`、`S50usbdevice`、`/usr/bin/usbdevice`
+  占位、`luckfox-usb-gadget.sh` 的复合设备组合与 UVC/NCM/ADB configfs 配置、
+  `rkuvc.ini` 等——这些直接决定主机看到的 USB 枚举结果，不是普通用户态配置；
+- 用户态：`rk_mpi_uvc`、RockIVA 模型、OSD/MJPEG/H264 配置等。
 
-| 应用 | 内核 | 内核 patch | 模块/启动 | 设备树 |
-| --- | --- | --- | --- | --- |
-| `fluidsynth_rt` | PREEMPT_RT + `rv1106-preempt-rt.config` | RT 补丁 `0002`/`0003` | 音频相关驱动；`snd-soc-rv1106.ko` | I2S/ACodec 已在 Pro Max IPC dtsi 中 |
-| `uvc_app_tiny` | 当前非 RT（RT 需重编全部相机/MPP 模块） | UVC/DWC3 公共修复 + 可选 UVC patch | 相机/ISP/MPP/NPU/RGA/rockit + UVC/NCM/ADB gadget | 相机 CSI/ISP 已在 Pro Max IPC dtsi 中 |
+`fluidsynth_rt` 方案同样横跨多层：PREEMPT_RT patch 与 fragment、音频/I2S 设备树
+与驱动、`snd-soc-rv1106` 等模块、实时调度用户态程序；但它与 UVC 方案共享 DWC3 等
+公共内核修复。
 
-其中 DWC3 的 `0004`/`0005` 属于所有 USB 应用都需要的公共修复；RT 的
-`0002`/`0003` 只属于启用 RT 的变体。
+因此应划分成两大部分：
 
-## 2. 当前各抽象层能做到什么
+- **公共平台/BSP**：硬件事实、公共内核 patch、基础 DTS/config、基础 rootfs 与
+  启动骨架、公共模块加载机制；
+- **应用方案 solution**：某个产品形态所需的全部层差异，作为可复用、可整体选择的
+  纵向切片。
 
-| 目录/层级 | 当前职责 | 对“应用差异”的能力 |
-| --- | --- | --- |
-| `project/targets/BoardConfig-*.mk` | 调用 `load_board_config_model` 并做少量覆盖；文件名决定 `output/boards/<board-id>/` | **能**表达完整固件变体，是现状下唯一能把 kernel fragment、DTS、overlay 组合起来并隔离输出的位置；但每个变体需要一个独立 target/board-id，不是应用级复用抽象 |
-| `project/boards/<soc>/<board>/` | 板级硬件事实：基础 DTS、板级 kernel fragment、sensor IQ 等 | **只适合硬件差异**。应用专属 patch/DTS/模块不应堆到这里；否则不同应用互相污染 |
-| `project/profiles/features.mk` | 可复用 feature：追加 `RK_POST_OVERLAY`、`RK_UBOOT_DEFCONFIG_FRAGMENT`、导出配置变量 | **部分能**：已能挂 rootfs overlay 和编译开关，是应用 profile 的合适落点；但目前不能选择 kernel patch 目录、应用 DTS 片段或模块清单 |
-| `project/patches/linux/5.10.160/` | 一个全局 patch 目录，按文件名/`series` 全部应用 | **不能**按应用分层复用。没有 common + profile 两层，也不能只选择某个应用所需 patch |
-| `project/rootfs/overlays/overlay-*/` + `RK_POST_OVERLAY` | 静态 rootfs 覆盖 | **只能覆盖用户态文件/脚本**。现在用 overlay 替换整个 `insmod_ko.sh` 是在绕过缺失的模块 profile，无法表达不同模块构建集合 |
-| `project/app/<app>/` + `app.sh` | 用户态应用源码、构建、部署 | **仅用户态**；应用源码本身不携带/决定内核 patch、DTS 和模块配置 |
-| `sysdrv/mk/drv.mk`、`sysdrv/drv_ko/` | 编译全部 in-tree 模块及 `rockit`/`kmpp`/`wifi`/`motor`，全部拷入 `/oem/usr/ko` | **不能**按 profile 选择模块。`luckfox-kmod-load.sh` 已支持 `/oem/usr/ko/<uname-r>/` 按内核版本查找，是 RT/non-RT 模块隔离的基础，但打包仍是平铺全量模块 |
-| 板级 `insmod_ko.sh` | 手写固定模块顺序和参数 | 可工作但不随 profile 生成；不同应用需要手工维护不同脚本，容易漏模块或 vermagic 失配 |
+## 2. 建议的目录划分
 
-结论：
-
-- **今天可以做到的最小方式**：为每个固件差异建立独立
-  `BoardConfig-*.mk`，在该 target 中覆盖 `RK_KERNEL_DEFCONFIG_FRAGMENT`、
-  `RK_KERNEL_DTS`、追加不同的 `RK_POST_OVERLAY`，必要时导出
-  `KERNEL_PATCH_DIR`；输出天然按 `<board-id>` 隔离。缺点是 patch 目录仍只有
-  一份、DTS 要复制、模块加载靠手工 overlay 脚本。
-- **现有抽象里最接近的是**：`targets` 负责完整组合，`profiles/features.mk` 负责
-  可复用能力，`output/boards/<board-id>` 负责产物隔离，`/oem/usr/ko/<uname-r>`
-  负责模块按内核版本隔离。缺的是把“应用 profile”接入 patch/DTS/模块这三层。
-
-## 3. 建议的目标目录划分
-
-原则：**硬件事实留在 `boards/`，公共改动留在 `common/`，应用引起的固件差异集中在
-`profiles/apps/<app>/`，用户态代码仍留在 `app/`。**
+原则：**硬件事实留在 `boards/`，所有方案共享的修复留在 `common/`，某个应用方案
+跨层的全部差异集中在 `solutions/<solution>/`，最终由独立 BoardConfig 组合。**
 
 ```text
 project/
@@ -61,83 +47,119 @@ project/
 │   │   ├── dts/                      # SoC 共享 dtsi
 │   │   └── linux/config/             # SoC 公共 fragment
 │   └── luckfox-pico-pro-max/
-│       ├── dts/                      # 板级基础 DTS（只描述硬件）
+│       ├── dts/                      # 板级基础硬件 DTS（只描述硬件）
 │       └── linux/config/             # 板级硬件 fragment
-├── profiles/
-│   ├── features.mk
-│   └── apps/
-│       ├── audio_rt/
-│       │   ├── profile.mk            # 声明 kernel fragment/DTS/overlay/模块清单/patch feature
-│       │   ├── linux/config/rv1106-preempt-rt.config
-│       │   ├── dts/<soc>/<board>/*.dtsi   # 如应用确实需要额外节点
-│       │   └── modules.list          # 有序模块名及参数（如 snd-soc-rv1106）
-│       └── uvc_ipc/
-│           ├── profile.mk
-│           ├── linux/config/*.config
-│           ├── dts/<soc>/<board>/*.dtsi
-│           └── modules.list          # sc3336/video_rkisp/mpp_vcodec/rockit/...
-├── patches/linux/5.10.160/
-│   ├── common/                       # 所有变体都应用：DWC3 0004/0005 等
+├── patches/linux/5.10.160/           # 集中维护内核源码 delta
+│   ├── common/                       # 所有方案应用：DWC3 0004/0005 等
 │   │   └── series
-│   └── features/
+│   └── solutions/
 │       ├── preempt_rt/               # RT 0002/0003
 │       │   └── series
-│       └── uvc/                      # 仅 UVC 变体需要的 patch（如 0001）
+│       └── uvc/                      # UVC 专属 patch，如 0001
 │           └── series
-├── rootfs/overlays/                  # 用户态 overlay 仍集中放这里
-└── app/
-    └── uvc_app_tiny/                 # 仍只放用户态应用源码
+├── solutions/
+│   ├── uvc/
+│   │   ├── solution.mk               # 声明本方案组合的所有层输入
+│   │   ├── kernel/config/uvc.config  # USB gadget/UVC/camera 相关 fragment
+│   │   ├── dts/rv1106/*.dtsi         # 方案需要的 DTS 增量（不复制整份 DTS）
+│   │   ├── modules/modules.list      # 模块白名单、顺序、参数
+│   │   ├── rootfs/overlay/           # 启动链、gadget/profile、rkuvc.ini 等
+│   │   └── app/                      # rk_mpi_uvc/模型/OSD 等用户态源码或引用
+│   └── audio_rt/
+│       ├── solution.mk
+│       ├── kernel/config/rv1106-preempt-rt.config
+│       ├── dts/rv1106/*.dtsi
+│       ├── modules/modules.list
+│       ├── rootfs/overlay/
+│       └── app/
+├── rootfs/overlays/                  # 只保留公共平台基础 overlay
+└── app/                              # 可迁移进 solutions/<name>/app/；此目录不再承担方案职责
 ```
 
-组合入口保持现有 `targets` 模型，例如：
+### 2.1 `solution.mk` 的职责
+
+`solution.mk` 是这个方案的全栈清单，而不是某一个“应用包”的 Makefile。它声明：
+
+- 追加的内核 patch 集和 kernel config fragment；
+- 追加的 DTS dtsi；
+- 模块清单（加载顺序、参数、是否需要特定内核版本/RT）；
+- rootfs overlay（允许覆盖公共平台的 USB gadget/启动脚本）；
+- 应用源码/构建入口、部署所需资源；
+- 方案要求的兼容约束（例如 RT 需要重建所有 out-of-tree 模块，UVC 需要 UVC
+  gadget 配置与对应 patch）。
+
+组合入口仍使用 BoardConfig，但应用差异通过 solution 显式选择：
 
 ```bash
 # BoardConfig-SPI_NAND-Buildroot-RV1106_ProMax-UVC-IPC.mk
 load_board_config_model rv1106/luckfox-pico-pro-max spi_nand buildroot sbc \
     config_overlay base_overlay wifi
-load_app_profile uvc_ipc
+load_solution uvc
 
 # BoardConfig-SPI_NAND-Buildroot-RV1106_ProMax-AudioRT-IPC.mk
 load_board_config_model rv1106/luckfox-pico-pro-max spi_nand buildroot sbc \
     config_overlay base_overlay wifi
-load_app_profile audio_rt
+load_solution audio_rt
 ```
 
-每个固件变体使用不同的 target 文件名，从而得到不同的 `<board-id>` 输出目录；
-后续也可以把 `--app <profile>` 纳入 board-id，但那是第二阶段，优先复用现有隔离。
+每个固件变体使用独立 target 文件名，从而得到不同的 `<board-id>` 输出目录；
+`output/boards/<board-id>/` 必须能区分同一硬件上的不同 solution。
 
-### 3.1 内核 patch 分层
+### 2.2 分层组合规则
 
-- `common/` 无条件先应用，按自身 `series` 排序；
-- 应用 profile 通过引用的 feature 依次追加 patch 目录（如 `preempt_rt`、`uvc`）；
-- 同一 patch 不能重复出现，冲突或顺序失败应直接报错；
-- `kernel_patches.list` 记录实际应用顺序和 SHA-256，stage fingerprint 只纳入本次
-  选中的 patch 目录，避免无关应用改动触发内核重编。
+1. **内核 patch**：先应用 `patches/linux/5.10.160/common/`，再按 solution 引用顺序
+   应用 `patches/linux/5.10.160/solutions/<name>/`；实际顺序和 SHA-256 写入
+   `kernel_patches.list`，stage fingerprint 只纳入本次选中的目录。
+2. **kernel config**：板级基础 fragment → solution fragment（如 RT/UVC）。
+3. **DTS**：板级基础 DTS 由 `build-dtb.sh` 组合 solution dtsi，方案只写增量，
+   不复制整份板级 DTS。
+4. **模块**：板级公共模块 + solution 模块清单；按清单生成/执行加载脚本，按
+   `/oem/usr/ko/<uname-r>/` 隔离构建产物，并保留 vermagic 校验。公共模块 loader
+   提供机制，solution 只提供清单，不再靠整份手写 `insmod_ko.sh` overlay。
+5. **rootfs/启动/USB 枚举**：公共基础 overlay 先应用，solution overlay 后应用，
+   允许 UVC 方案整体接管 `S50usbdevice`、`usbdevice`、`luckfox-usb-gadget.sh` 等
+   枚举相关脚本，而不是把它当普通应用配置。
+6. **用户态应用**：由 solution 引用或包含源码、模型、库和运行配置，纳入同一方案
+   版本和部署流程。
 
-### 3.2 设备树分层
+## 3. 当前哪个抽象级别能做到
 
-- `boards/.../dts/` 只保留板级基础硬件描述；
-- profile 只提供小型 `dtsi` 增量（节点使能、引脚/外设参数），不复制整份板级 DTS；
-- 构建时由 `build-dtb.sh` 将选中的 profile dtsi 与板级基础 DTS 组合后交给 dtc，
-  或把板级基础拆成 `.dtsi` 后由变体 wrapper DTS 包含。
+| 当前层 | 当前职责 | 对全栈方案差异的能力 |
+| --- | --- | --- |
+| `project/targets/BoardConfig-*.mk` | 调用 `load_board_config_model` 并做少量覆盖；文件名决定 `output/boards/<board-id>/` | **目前唯一能完整表达固件变体的层**：能组合 kernel fragment、DTS、overlay，并天然隔离输出；但需要每个变体新建 target，手动覆盖，且没有 solution 级复用 |
+| `project/boards/<soc>/<board>/` | 板级硬件事实、基础 DTS、板级 fragment | 只适合硬件；不应承载 UVC/音频等方案差异 |
+| `project/profiles/features.mk` | 追加 overlay、U-Boot fragment、导出部分配置开关 | **部分能**：适合作为公共 feature 组合机制，但当前不能选择 kernel patch 目录、应用 DTS、模块清单和全栈应用源码；也没有 solution 概念 |
+| `project/patches/linux/5.10.160/` | 全局单目录，按文件名/`series` 全量应用 | **不能**区分公共 DWC3 patch 与仅 UVC/RT 需要的 patch；需要 common + solution 分层 |
+| `project/rootfs/overlays/overlay-*/` | 静态 rootfs 覆盖，通过 `RK_POST_OVERLAY` 应用 | **只能覆盖其中一层**：UVC 方案的 USB 枚举脚本确实放这里，但它无法同时描述对应 kernel patch、DTS、模块和编译配置 |
+| `project/app/<app>/` + `app.sh` | 用户态源码构建与部署 | 只是全栈方案的用户态片段，不能表达 USB 枚举、内核、DTS、模块依赖；不应作为“应用”的唯一边界 |
+| `sysdrv/drv_ko/`、`sysdrv/mk/drv.mk` | 全量编译并平铺拷贝所有模块，手写 `insmod_ko.sh` | 无方案级模块清单；`/oem/usr/ko/<uname-r>/` 的版本目录支持是模块隔离基础，但尚未按 solution 打包/加载 |
+| `output/boards/<board-id>/` | 板级输出隔离、stage stamp、patch manifest | 隔离机制可复用；只要每个 solution 固件变体有自己的 target/board-id，就能保留独立 boot/image 和模块 |
 
-### 3.3 模块分层
+当前最接近可用的是：**`BoardConfig` 负责全栈组合 + 独立 `board-id` 隔离**。如果今天
+必须实现，可以新建 target，手动覆盖 fragment/DTS/KERNEL_PATCH_DIR/overlay 并使用
+手写 gadget/kmod 脚本；但这不是好的复用抽象。
 
-- 板级 common 模块清单描述 USB/存储等基础模块；
-- 应用 profile 的 `modules.list` 描述应用需要的模块、加载顺序和参数；
-- `insmod` 脚本由清单生成或按清单执行，不再由 overlay 手写整张全量模块列表；
-- 产物按 `/oem/usr/ko/<uname-r>/` 分目录，内核与模块必须成对构建/部署；加载前
-  继续做 vermagic 校验，失败时明确报“内核与模块不匹配”；
-- 模块集合可以不裁剪编译（初期仍全量编译更简单），但**加载集合和打包目录**必须
-  按变体区分，并且 RT 内核必须配套重建 `rockit.ko`/`mpp_vcodec.ko` 等
-  out-of-tree 模块，不能复用非 RT 预编译模块。
+要成为清晰的可复用方案层，需要在现有机制上补：
 
-## 4. 选择规则
+1. `load_solution` 作为全栈组合入口（或把现有 `load_profile_feature` 升级为
+   solution 层）；
+2. 多目录 kernel patch 顺序选择与 manifest/fingerprint 记录；
+3. solution kernel config/DTS 的搜索与组合；
+4. solution 模块清单驱动打包和 `insmod` 脚本生成；
+5. solution overlay 在公共平台 overlay 之后应用，并纳入 manifest/stamp；
+6. 应用源码迁移或引用到 solution 内，target/board-id 体现 solution 名称。
 
-- 只改应用逻辑和用户态配置 → `project/app/<app>/` + `app.sh`，不动板级固件；
-- 改 kernel patch/config、DTS、模块加载集合或启动脚本 → 新建/复用应用 profile +
-  独立 BoardConfig 固件变体，不复用同一个 `<board-id>`；
-- 公共内核修复（如 DWC3）放 `patches/linux/5.10.160/common/`；只有特定应用需要
-  的 RT/UVC/外设 patch 放对应 feature 目录；
-- 不要在 `boards/<board>` 中堆应用差异，也不要用整份手写 `insmod_ko.sh` overlay
-  代替模块 profile。
+## 4. 两个当前方案的映射
+
+- **公共平台/common**：DWC3 `0004`/`0005`、基础 USB/ADB/NCM 骨架、板级基础
+  DTS/config、公共加载器机制。
+- **`solutions/uvc/`**：UVC 专属 patch（`0001` 等）、USB gadget/UVC kernel
+  fragment、相机相关 DTS 增量、相机/ISP/MPP/NPU/RGA/rockit 模块清单、USB 枚举
+  全套 overlay 脚本（`S50usbdevice`、`usbdevice`、`luckfox-usb-gadget.sh` 等）、
+  `rk_mpi_uvc` 及其模型/OSD 资源。
+- **`solutions/audio_rt/`**：PREEMPT_RT patch `0002`/`0003` 与 RT fragment、音频
+  相关 DTS/模块、实时合成器源码及配置；与 UVC 方案共享公共 DWC3 修复，但各自
+  拥有独立内核/模块构建和输出目录。
+
+这样 UVC 对 USB 枚举的大幅调整、RT 对内核调度和模块的要求，都在各自 solution
+内完整可见，同时公共修复只维护一份。
