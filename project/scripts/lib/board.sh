@@ -413,21 +413,9 @@ function buildroot_config() {
 
 
 function kernel_config() {
-	KERNEL_CONFIG_FILE=${KERNEL_PATH}/defconfig
-
-	if [ -f $KERNEL_CONFIG_FILE ]; then
-		KERNEL_CONFIG_FILE_MD5=$(md5sum "$KERNEL_CONFIG_FILE")
-		make kernel_menuconfig -C ${SDK_SYSDRV_DIR}
-		KERNEL_CONFIG_FILE_NEW_MD5=$(md5sum "$KERNEL_CONFIG_FILE")
-		if [ "$KERNEL_CONFIG_FILE_MD5" != "$KERNEL_CONFIG_FILE_NEW_MD5" ]; then
-			msg_info "Kernel Save Defconfig"
-			make kernel_savedefconfig -C ${SDK_SYSDRV_DIR}
-		fi
-	else
-		make kernel_menuconfig -C ${SDK_SYSDRV_DIR}
-		msg_info "Kernel create .config and Save Defconfig"
-		make kernel_savedefconfig -C ${SDK_SYSDRV_DIR}
-	fi
+	make kernel_menuconfig -C ${SDK_SYSDRV_DIR}
+	msg_info "Kernel Save Defconfig"
+	make kernel_savedefconfig -C ${SDK_SYSDRV_DIR}
 	finish_build
 }
 

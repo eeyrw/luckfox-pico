@@ -334,7 +334,7 @@ output/boards/<board-id>/config/
   `RK_KERNEL_DEFCONFIG_FRAGMENT` / `RK_UBOOT_DEFCONFIG_FRAGMENT` 中引用；
 - U-Boot defconfig：放 `project/boards/rv1106/common/uboot/defconfigs/`，target 中用
   `RK_UBOOT_DEFCONFIG=<name>_defconfig` 指定；
-- 基线 defconfig 若要升级/调整，后续 P2.5 会将项目 delta 提取为 `project/patches/`。
+- 基线 defconfig 若要升级/调整，项目源码 delta 提取到 `project/patches/{linux,uboot}/`。
 
 ## 6. Patch
 
@@ -343,6 +343,10 @@ output/boards/<board-id>/config/
 ```text
 project/patches/
 ├── README.md
+├── linux/5.10.160/               # kernel 项目 patch
+├── uboot/2017.09/                # U-Boot 项目 patch（当前为空）
+├── buildroot/                    # Buildroot 全局 patch
+├── media/{alsa-lib/1.1.5,libv4l/1.16.5,argp/1.3}/
 └── packages/
     ├── android-tools/4.2.2/
     ├── eudev/3.2.7/
@@ -355,22 +359,34 @@ project/patches/
 对应 Makefile 使用相对/绝对路径引用这些 patch 目录，统一复制到包构建工作区后应用；
 源码树中因解包产生的 patch 副本属于 ignored 构建残留，不是仓库维护来源。
 
-### 6.2 仍在旧位置的 patch
+### 6.2 kernel / U-Boot 与第三方包 patch 位置
 
 - Buildroot 全局 patch：`project/patches/buildroot/<pkg>/<ver>/*.patch`
   - BR2_EXTERNAL 根目录：`project/buildroot/`
   - defconfig 中 `BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_LUCKFOX_PATH)/../patches/buildroot"`
 - media 第三方包 patch：`project/patches/media/{alsa-lib/1.1.5,libv4l/1.16.5,argp/1.3}/`
   - 对应 Makefile 通过相对路径引用，不再放在 media 包源码目录旁
-- kernel/U-Boot 当前仍是 vendor 基线源码树，项目自有修改尚未全部提取为 patch
-  （P2.5.3 计划处理）。
+- kernel 项目 patch：`project/patches/linux/5.10.160/`
+  - `sync-patched-source.sh` 在 `<RK_WORK_DIR>/kernel_src/` 创建干净 vendor 基线
+    的板级工作树并应用 patch，列表写入 `work/sysdrv/kernel_patches.list`
+- U-Boot 项目 patch：`project/patches/uboot/2017.09/`
+  - 当前无项目自有源码 delta；构建时在 `<RK_WORK_DIR>/uboot/u-boot/` 工作树应用，
+    列表写入 `work/sysdrv/uboot_patches.list`
+- kernel/U-Boot 的 vendor 源码树 `sysdrv/source/...` 保持只读；若存在旧解包/构建残留，
+  先清理未跟踪文件再构建（如 `git clean -fdx sysdrv/source/uboot`）。
 
 ### 6.3 新增 patch 的方法
 
 - 板级工具包 patch：放 `project/patches/packages/<pkg>/<version>/`，编号命名，
   同步更新对应 `sysdrv/tools/board/.../Makefile` 的 patch 目录变量；
-- 不建议直接修改 vendor `sysdrv/source/...` 树；
-- 项目 patch 应用列表规划记录到构建 manifest（P2.5.4）。
+- kernel 项目 patch：放 `project/patches/linux/5.10.160/*.patch`（`patch -p1`，
+  路径相对 kernel 源码根）；构建时在 `<RK_WORK_DIR>/kernel_src/` 创建干净
+  vendor 基线的板级硬链接工作树并应用，vendor 树只读；
+- U-Boot 项目 patch：放 `project/patches/uboot/2017.09/*.patch`（`patch -p1`，
+  路径相对 U-Boot 源码根）；构建时在 `<RK_WORK_DIR>/uboot/u-boot/` 工作树应用；
+- 实际应用列表与 SHA-256 记录到
+  `output/boards/<board-id>/work/sysdrv/{kernel,uboot}_patches.list`；
+- 不建议直接修改 vendor `sysdrv/source/...` 树。
 
 ## 7. Rootfs overlay 与启动脚本
 

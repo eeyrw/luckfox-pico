@@ -174,7 +174,7 @@
 
 **输入**
 
-- `sysdrv/source/uboot/u-boot/` 源码
+- `sysdrv/source/uboot/u-boot/` vendor 基线 + `project/patches/uboot/2017.09/` patches
 - `RK_UBOOT_DEFCONFIG`（当前 `luckfox_rv1106_uboot_defconfig`）
 - `RK_UBOOT_DEFCONFIG_FRAGMENT`（当前 `rk-sfc.config`）
 - `sysdrv/source/uboot/rkbin/`
@@ -184,7 +184,8 @@
 
 **输出**
 
-- `sysdrv/source/uboot/u-boot/` 下生成 U-Boot 构建产物
+- `<RK_WORK_DIR>/uboot/u-boot/` 工作树生成 U-Boot 构建产物（`rkbin` 副本在
+  `<RK_WORK_DIR>/uboot/rkbin/`）
 - `<RK_WORK_DIR>/sysdrv/image_<libc>_<chip>/`：
   - `uboot.img`
   - `idblock.img`
@@ -211,7 +212,8 @@ make -C sysdrv kernel
 
 **输入**
 
-- `sysdrv/source/kernel/` 源码
+- `sysdrv/source/kernel/` vendor 基线 + `project/patches/linux/5.10.160/` patches
+- 板级工作树：`<RK_WORK_DIR>/kernel_src/`（硬链接基线 + patch + 外部 DTS/config）
 - `RK_KERNEL_DEFCONFIG`（`arch/arm/configs/luckfox_rv1106_linux_defconfig`）
 - `RK_KERNEL_DEFCONFIG_FRAGMENT`（当前为空）
 - `RK_KERNEL_DTS`（`rv1106g-luckfox-pico-pro-max.dts`）
@@ -226,8 +228,8 @@ make -C sysdrv kernel
 
 **流程**
 
-1. `make mrproper`、`distclean`（源码树清理，当前历史行为保留）
-2. 在 `O=<RK_WORK_DIR>/objs_kernel` 下配置 defconfig/fragment
+1. 通过 `sync-patched-source.sh` 从 vendor 基线准备 `<RK_WORK_DIR>/kernel_src/` 并应用 patch
+2. 在 `O=<RK_WORK_DIR>/objs_kernel` 下配置 defconfig/fragment（增量构建，不再每次 mrproper）
 3. 构建 `rv1106g-luckfox-pico-pro-max.img`
    - 编译 `dtb`、`zImage`、`Image.gz`、`Image`
    - `scripts/mkimg` 生成 `resource.img`
@@ -590,7 +592,7 @@ output/
 | `output/boards/<board>/work/media_pkg/`、`media_build/` | 媒体组件独立输出与 CMake 构建目录；汇总到 `work/media` |
 | `output/boards/<board>/work/app_pkg/`、`app_build/` | 应用组件独立输出与 CMake 构建目录；汇总到 `work/app` |
 | `output/boards/<board>/out/wifi/` | 生成的 `wpa_supplicant.conf`（不再写源码树） |
-| `sysdrv/source/kernel/` | 内核源码；当前构建仍会执行部分 `mrproper`/`distclean`，fastboot 下还可能修改 `drivers/`（待后续收敛） |
+| `sysdrv/source/kernel/` | 只读 vendor 基线；构建在 `<RK_WORK_DIR>/kernel_src/` 应用 patch 后编译，不再修改 vendor 树 |
 | `sysdrv/drv_ko/` | 驱动源码与 `out/` 中间 staging；当前仍位于源码目录，后续可继续隔离 |
 | `sysdrv/source/buildroot/buildroot-*` | 仅在迁移旧 Buildroot 树时作为兼容符号链接存在；新板不使用 |
 | `media/`、`project/app/` 下旧 `<pkg>/out`、`build` | 升级前遗留的忽略目录，新构建不再使用，可安全清理 |

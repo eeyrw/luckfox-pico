@@ -1,7 +1,7 @@
 ##########################################################################################
 #	build driver ko
 ##########################################################################################
-drv: prepare
+drv: prepare kernel_prepare_src
 	@echo -e "$(C_GREEN) ==sysdrv== build drv $(C_NORMAL)"
 	@-rm -rf $(SYSDRV_KERNEL_MOD_PATH) $(KERNEL_DIR_DRV_KO)
 	@-mkdir -p $(SYSDRV_KERNEL_MOD_PATH)

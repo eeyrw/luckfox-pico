@@ -1,15 +1,23 @@
 ##########################################################################################
 #	build kernel
 ##########################################################################################
-kernel_menuconfig:
+kernel_prepare_src:
+	@$(SYNC_PATCHED_SOURCE_SCRIPT) kernel "$(KERNEL_VENDOR_DIR)" "$(KERNEL_DIR)" \
+		"$(KERNEL_PATCH_DIR)" "$(KERNEL_PATCH_MANIFEST)"
+
+kernel_menuconfig: kernel_prepare_src
 	cp  $(KERNEL_DIR)/arch/arm/configs/$(KERNEL_CFG)  $(KERNEL_DIR)/.config
 	$(MAKE) -C $(KERNEL_DIR) ARCH=$(ARCH) menuconfig
 	$(MAKE) -C $(KERNEL_DIR) ARCH=$(ARCH) savedefconfig
 
-kernel_savedefconfig:
+kernel_savedefconfig: kernel_prepare_src
 	cp  $(KERNEL_DIR)/defconfig $(KERNEL_DIR)/arch/arm/configs/$(KERNEL_CFG)
+	@if [ "$(KERNEL_DIR)" != "$(KERNEL_VENDOR_DIR)" ] && [ -f "$(KERNEL_DIR)/arch/arm/configs/$(KERNEL_CFG)" ]; then \
+		cp -fv "$(KERNEL_DIR)/arch/arm/configs/$(KERNEL_CFG)" \
+			"$(KERNEL_VENDOR_DIR)/arch/arm/configs/$(KERNEL_CFG)"; \
+	fi
 
-kernel: prepare
+kernel: prepare kernel_prepare_src
 	@echo -e "$(C_GREEN) ==sysdrv== build kernel  $(C_NORMAL)"
 ifeq ($(SYSDRV_DRIVER_MODULE), y)
 	$(call MACRO_CHK_DRIVER_MODULE, $(SYSDRV_DIR)/drv_ko/rockit/, rockit-ko)
@@ -56,7 +64,10 @@ endif
 		$(SYSDRV_DIR_OUT_BOARD)/$(KERNEL_DTS:dts=dtb) $(SYSDRV_DIR_OUT_BOARD)/vmlinux)
 
 kernel_clean:
-	$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) distclean
+	@if [ -d "$(KERNEL_DIR)" ]; then \
+		$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) \
+			ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) distclean; \
+	fi
 	@-rm -rf $(SYSDRV_KERNEL_OBJS_BASE)/objs_*
 	@-rm -rf $(SYSDRV_KERNEL_MOD_PATH) $(KERNEL_DIR_DRV_KO)
 

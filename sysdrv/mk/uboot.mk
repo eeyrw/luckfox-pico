@@ -1,7 +1,22 @@
 ##########################################################################################
 #	build uboot
 ##########################################################################################
-uboot: prepare
+uboot_prepare_src:
+	@$(SYNC_PATCHED_SOURCE_SCRIPT) uboot "$(UBOOT_VENDOR_DIR)" "$(UBOOT_DIR)" \
+		"$(UBOOT_PATCH_DIR)" "$(UBOOT_PATCH_MANIFEST)"
+	@set -e; \
+		rk_src="$(UBOOT_RKBIN_VENDOR_DIR)"; \
+		rk_dst="$(UBOOT_RKBIN_WORK_DIR)"; \
+		repo="$(abspath $(SYSDRV_DIR)/..)"; \
+		rk_key=$$(git -C "$$repo" rev-parse HEAD:sysdrv/source/uboot/rkbin 2>/dev/null || echo unknown); \
+		if [ ! -d "$$rk_dst" ] || [ "$$(cat "$$rk_dst/.project-source.stamp" 2>/dev/null || true)" != "$$rk_key" ]; then \
+			rm -rf "$$rk_dst"; \
+			mkdir -p "$$(dirname "$$rk_dst")"; \
+			cp -a "$$rk_src" "$$rk_dst"; \
+			printf '%s\n' "$$rk_key" > "$$rk_dst/.project-source.stamp"; \
+		fi
+
+uboot: prepare uboot_prepare_src
 	@echo -e "$(C_GREEN) ==sysdrv== build uboot  $(C_NORMAL)"
 	@test -f "$(UBOOT_CFG_SRC)" || { echo "U-Boot defconfig not found: $(UBOOT_CFG) ($(UBOOT_CFG_SRC))" >&2; exit 1; }
 	@$(MAKE) -C $(UBOOT_DIR) scripts/kconfig/conf || exit 1
@@ -47,7 +62,9 @@ endif
 		$(SYSDRV_DIR_OUT_BOARD)/uboot.debug.tar.bz2)
 
 uboot_clean:
-	rm -rf $(UBOOT_DIR)/fit $(UBOOT_DIR)/dts/dt.dtb \
-		$(UBOOT_DIR)/arch/arm/dts/rv1106-luckfox*.dtb
-	pushd $(UBOOT_DIR);$(MAKE) CROSS_COMPILE=$(CROSS_COMPILE) distclean >/dev/null;popd
+	@if [ -d "$(UBOOT_DIR)" ]; then \
+		rm -rf $(UBOOT_DIR)/fit $(UBOOT_DIR)/dts/dt.dtb \
+			$(UBOOT_DIR)/arch/arm/dts/rv1106-luckfox*.dtb; \
+		pushd $(UBOOT_DIR);$(MAKE) CROSS_COMPILE=$(CROSS_COMPILE) distclean >/dev/null;popd; \
+	fi
 

@@ -63,8 +63,8 @@ sysdrv/
 | `targets.mk` | `all`（`uboot kernel rootfs env`）、`clean`、`distclean`、`info`、`help` |
 | `config.mk` | 板级配置到 `SYSDRV_*` 的映射、编译落盘路径、分区变量、驱动模块路径 |
 | `prepare.mk` | `prepare`：创建 `SYSDRV_DIR_OUT_{IMAGE,BOARD,PC,ROOTFS}` |
-| `uboot.mk` | `uboot`：调用 `source/uboot/u-boot/make.sh`，复制 `uboot.img`、`idblock.img`、`download.bin` |
-| `kernel.mk` | `kernel`、`kernel_menuconfig`、`kernel_savedefconfig`、`kernel_clean` |
+| `uboot.mk` | `uboot_prepare_src`（建板级 `work/uboot/u-boot` 与 `rkbin`，应用 `project/patches/uboot/`）、`uboot`：调用工作树 `make.sh`，复制 `uboot.img`、`idblock.img`、`download.bin` |
+| `kernel.mk` | `kernel_prepare_src`（从 vendor 基线建板级 `work/kernel_src` 并应用 `project/patches/linux/`）、`kernel`、`kernel_menuconfig`、`kernel_savedefconfig`、`kernel_clean` |
 | `buildroot.mk` | `rootfs_prepare`、`buildroot_create`、`buildroot`、`buildroot_menuconfig`、`buildroot_savedefconfig`、`buildroot_clean` |
 | `rootfs.mk` | `rootfs`：打包 rootfs tar、调用 `rootfs_{ubi,jffs2,squashfs,erofs,ext4,initramfs}`、`strip` |
 | `tools.mk` | `pctools`、`boardtools` 及其 clean；包含 `tools/pc`、`tools/board` 的聚合 Makefile |
@@ -96,16 +96,18 @@ boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
 
 | 路径 | 内容 |
 | --- | --- |
-| `source/uboot/u-boot/` | U-Boot 源码和原厂基线；Luckfox 板级 DTS/defconfig/fragment 已移至 `project/boards/<soc>/common|board>/uboot/` |
-| `source/uboot/rkbin/` | Rockchip 预编译 loader/工具与 `RKBOOT/*.ini` |
-| `source/kernel/` | Linux 5.10 内核源码；Luckfox 板级 DTS/DTSI 与板级 fragment 已移至 `project/boards/`，vendor 树仅保留 SoC/EVB 公共 dtsi、驱动与基线 defconfig |
+| `source/uboot/u-boot/` | U-Boot 干净 vendor 基线，只读；Luckfox 板级 DTS/defconfig/fragment 在 `project/boards/<soc>/common|board>/uboot/` |
+| `source/uboot/rkbin/` | Rockchip 预编译 loader/工具与 `RKBOOT/*.ini`，只读基线；构建复制到板级工作区使用 |
+| `source/kernel/` | Linux 5.10 干净 vendor 基线，只读；板级 DTS/DTSI 与 fragment 在 `project/boards/`，项目源码 patch 在 `project/patches/linux/5.10.160/` |
 | `source/mcu/` | RT-Thread MCU 工程（`build.sh` + `rt-thread/` + `project/`），由 `./build.sh mcu` 调用；首次需要下载 RISC-V 工具链 |
 | `source/buildroot/` | 旧版共享 Buildroot 工作目录；板级构建模式使用 `output/boards/<board>/buildroot/buildroot-2025.02.21/`，这里仅在迁移旧工作区时保留一个兼容 symlink，避免老构建产物路径失效 |
 
-> 内核构建目录在板级工作区 `output/boards/<board>/work/objs_kernel/`（recovery 为
-> `objs_kernel_recovery`）；Buildroot 源码树解压到
-> `output/boards/<board>/buildroot/buildroot-2025.02.21/`。`source/kernel` 中仍可能由
-> 部分上游脚本产生临时文件（例如 `scripts` 内建产物），这属于后续继续收敛的源码树副作用。
+> 内核源码工作树在 `output/boards/<board>/work/kernel_src/`，内核 out 目录在
+> `output/boards/<board>/work/objs_kernel/`（recovery 为 `objs_kernel_recovery`）；
+> U-Boot 工作树与 `rkbin` 副本在 `output/boards/<board>/work/uboot/`。构建通过
+> `project/scripts/sync-patched-source.sh` 从 vendor 基线创建板级工作树并应用 patch，
+> 不再修改 `sysdrv/source` 树。Buildroot 源码树解压到
+> `output/boards/<board>/buildroot/buildroot-2025.02.21/`。
 
 ## 4. `sysdrv/drv_ko/`
 

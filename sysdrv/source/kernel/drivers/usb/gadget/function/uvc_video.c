@@ -242,7 +242,6 @@ uvc_video_complete(struct usb_ep *ep, struct usb_request *req)
 	}
 
 	spin_lock_irqsave(&video->req_lock, flags);
-	ureq->queued = false;
 	list_add_tail(&req->list, &video->req_free);
 #if defined(CONFIG_ARCH_ROCKCHIP) && defined(CONFIG_NO_GKI)
 	complete(&ureq->req_done);
@@ -364,7 +363,6 @@ static void uvcg_video_pump(struct work_struct *work)
 		req = list_first_entry(&video->req_free, struct usb_request,
 					list);
 		list_del(&req->list);
-		((struct uvc_request *)req->context)->queued = true;
 		spin_unlock_irqrestore(&video->req_lock, flags);
 
 		/* Retrieve the first available video buffer and fill the
@@ -384,9 +382,6 @@ static void uvcg_video_pump(struct work_struct *work)
 		spin_unlock_irqrestore(&queue->irqlock, flags);
 
 		if (ret < 0) {
-			spin_lock_irqsave(&video->req_lock, flags);
-			((struct uvc_request *)req->context)->queued = false;
-			spin_unlock_irqrestore(&video->req_lock, flags);
 			uvcg_queue_cancel(queue, 0);
 			break;
 		}
@@ -399,7 +394,6 @@ static void uvcg_video_pump(struct work_struct *work)
 		return;
 
 	spin_lock_irqsave(&video->req_lock, flags);
-	((struct uvc_request *)req->context)->queued = false;
 	list_add_tail(&req->list, &video->req_free);
 	spin_unlock_irqrestore(&video->req_lock, flags);
 	return;
@@ -428,21 +422,9 @@ int uvcg_video_enable(struct uvc_video *video, int enable)
 		cancel_work_sync(&video->pump);
 		uvcg_queue_cancel(&video->queue, 0);
 
-		for (i = 0; i < video->uvc_num_requests; ++i) {
-			struct uvc_request *ureq;
-			unsigned long flags;
-			bool queued;
-
-			if (!video->ureq || !video->ureq[i].req)
-				continue;
-
-			ureq = &video->ureq[i];
-			spin_lock_irqsave(&video->req_lock, flags);
-			queued = ureq->queued;
-			spin_unlock_irqrestore(&video->req_lock, flags);
-			if (queued)
-				usb_ep_dequeue(video->ep, ureq->req);
-		}
+		for (i = 0; i < video->uvc_num_requests; ++i)
+			if (video->ureq && video->ureq[i].req)
+				usb_ep_dequeue(video->ep, video->ureq[i].req);
 
 		uvc_video_free_requests(video);
 		uvcg_queue_enable(&video->queue, 0);

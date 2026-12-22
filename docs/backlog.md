@@ -224,14 +224,16 @@
   - 已完成 sysdrv 板级包、Buildroot external 与 media 第三方包 patch 目录迁移
   - Buildroot external 已迁到 `project/buildroot/`，其
     `BR2_GLOBAL_PATCH_DIR` 指向 `project/patches/buildroot`
-- [ ] **P2.5.3 提取项目自有 kernel/U-Boot 改动**
+- [x] **P2.5.3 提取项目自有 kernel/U-Boot 改动**
   - 以干净 vendor 源码为基线，将 UVC gadget、SFC 相关修改、后续驱动修复等整理成
     `project/patches/linux/<version>/`
   - 清理 kernel/U-Boot 树中不再引用的 Luckfox 文件
   - 验证“vendor 基线 + patch 系列”可重现当前固件行为
-- [ ] **P2.5.4 验证 P2.5**
+  - 完成：UVC gadget 项目改动已提取为 `project/patches/linux/5.10.160/0001-uvc-gadget-track-queued-usb-requests.patch`；vendor kernel 恢复干净基线；U-Boot patch 目录已建立（当前无源码 delta）。新增 `project/scripts/sync-patched-source.sh` 在板级工作树应用 patch 并写 manifest
+- [x] **P2.5.4 验证 P2.5**
   - 检查不存在同一 patch 两份副本、不存在直接修改 vendor 源码树的构建步骤
   - 从干净源码重新应用 patch 并完成构建
+  - 完成：Pro Max kernel 从干净 vendor 基线 + patch 构建通过（工作树 patch 生效、vendor 树无变化）；U-Boot 从干净 vendor 基线建工作树构建通过；patch 清单记录于 `work/sysdrv/{kernel,uboot}_patches.list`
 
 ### P2.6 rootfs / oem / userdata 组装与 staging 统一
 

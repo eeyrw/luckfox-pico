@@ -245,7 +245,11 @@ endif
 # TODO: rename defconfig with BOOT_MEDIUM
 KERNEL_CFG ?=
 KERNEL_DTS ?=
-KERNEL_DIR ?= $(SYSDRV_DIR)/source/kernel
+# Vendor sources stay pristine; the build applies project patches in a
+# board-local hardlink worktree under <board work>/kernel_src.
+KERNEL_VENDOR_DIR := $(SYSDRV_DIR)/source/kernel
+KERNEL_SRC_WORK_DIR := $(SYSDRV_KERNEL_OBJS_BASE)/kernel_src
+KERNEL_DIR := $(KERNEL_SRC_WORK_DIR)
 KERNEL_DIR_DRV_KO ?= $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/drv_ko
 KERNEL_DTB :=
 ifeq ($(ARCH),arm)
@@ -262,7 +266,11 @@ RUNTIMELIB_DIR = $(shell dirname $(TOOLCHAIN_DIR))/$(RUNTIME_LIB)
 TOOLCHAIN_RUNTIME_LIB:=runtime_lib
 
 RKBIN_DIR := $(SYSDRV_DIR)/source/uboot/rkbin
-UBOOT_DIR := $(SYSDRV_DIR)/source/uboot/u-boot
+UBOOT_VENDOR_DIR := $(SYSDRV_DIR)/source/uboot/u-boot
+UBOOT_RKBIN_VENDOR_DIR := $(SYSDRV_DIR)/source/uboot/rkbin
+UBOOT_WORK_ROOT := $(SYSDRV_KERNEL_OBJS_BASE)/uboot
+UBOOT_DIR := $(UBOOT_WORK_ROOT)/u-boot
+UBOOT_RKBIN_WORK_DIR := $(UBOOT_WORK_ROOT)/rkbin
 DOWNLOAD_SRC_BIN := *_download_v*.bin
 DOWNLOAD_BIN := download.bin
 IDBLOCK_IMG := idblock.img
@@ -283,9 +291,14 @@ UBOOT_CFG_FRAGMENT ?=
 SDK_PROJECT_DIR ?= $(abspath $(SYSDRV_DIR)/../project)
 BOARD_DEFS_DIR ?= $(SDK_PROJECT_DIR)/boards
 BOARD_DTB_SCRIPT ?= $(SDK_PROJECT_DIR)/scripts/build-dtb.sh
+SYNC_PATCHED_SOURCE_SCRIPT ?= $(SDK_PROJECT_DIR)/scripts/sync-patched-source.sh
+KERNEL_PATCH_DIR ?= $(SDK_PROJECT_DIR)/patches/linux/5.10.160
+UBOOT_PATCH_DIR ?= $(SDK_PROJECT_DIR)/patches/uboot/2017.09
+KERNEL_PATCH_MANIFEST ?= $(SYSDRV_OUT_DIR)/kernel_patches.list
+UBOOT_PATCH_MANIFEST ?= $(SYSDRV_OUT_DIR)/uboot_patches.list
 
 KERNEL_BOARD_DTS_SEARCH := $(wildcard $(BOARD_DEFS_DIR)/*/*/dts/$(KERNEL_DTS))
-KERNEL_DTS_SRC ?= $(strip $(or $(firstword $(KERNEL_BOARD_DTS_SEARCH)),$(firstword $(wildcard $(KERNEL_DIR)/arch/$(ARCH)/boot/dts/$(KERNEL_DTS)))))
+KERNEL_DTS_SRC ?= $(strip $(or $(firstword $(KERNEL_BOARD_DTS_SEARCH)),$(firstword $(wildcard $(KERNEL_VENDOR_DIR)/arch/$(ARCH)/boot/dts/$(KERNEL_DTS)))))
 
 KERNEL_FRAGMENT_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/linux/config) $(wildcard $(BOARD_DEFS_DIR)/*/*/linux/config)
 UBOOT_DEFCONFIG_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/uboot/defconfigs) $(wildcard $(BOARD_DEFS_DIR)/*/*/uboot/defconfigs)
@@ -300,12 +313,12 @@ define resolve_board_config_file
 $(strip $(or $(call find_board_file,$(1),$(2)),$(firstword $(wildcard $(3)/$(1)))))
 endef
 
-KERNEL_CFG_FRAGMENT_PATHS := $(foreach f,$(KERNEL_CFG_FRAGMENT),$(call resolve_board_config_file,$(f),$(KERNEL_FRAGMENT_DIRS),$(KERNEL_DIR)/arch/$(ARCH)/configs))
-$(foreach f,$(KERNEL_CFG_FRAGMENT),$(if $(call resolve_board_config_file,$(f),$(KERNEL_FRAGMENT_DIRS),$(KERNEL_DIR)/arch/$(ARCH)/configs),,$(error Kernel config fragment not found: $(f))))
+KERNEL_CFG_FRAGMENT_PATHS := $(foreach f,$(KERNEL_CFG_FRAGMENT),$(call resolve_board_config_file,$(f),$(KERNEL_FRAGMENT_DIRS),$(KERNEL_VENDOR_DIR)/arch/$(ARCH)/configs))
+$(foreach f,$(KERNEL_CFG_FRAGMENT),$(if $(call resolve_board_config_file,$(f),$(KERNEL_FRAGMENT_DIRS),$(KERNEL_VENDOR_DIR)/arch/$(ARCH)/configs),,$(error Kernel config fragment not found: $(f))))
 
-UBOOT_CFG_SRC ?= $(strip $(call resolve_board_config_file,$(UBOOT_CFG),$(UBOOT_DEFCONFIG_DIRS),$(UBOOT_DIR)/configs))
-UBOOT_CFG_FRAGMENT_PATHS := $(foreach f,$(UBOOT_CFG_FRAGMENT),$(call resolve_board_config_file,$(f),$(UBOOT_FRAGMENT_DIRS),$(UBOOT_DIR)/configs))
-$(foreach f,$(UBOOT_CFG_FRAGMENT),$(if $(call resolve_board_config_file,$(f),$(UBOOT_FRAGMENT_DIRS),$(UBOOT_DIR)/configs),,$(error U-Boot config fragment not found: $(f))))
+UBOOT_CFG_SRC ?= $(strip $(call resolve_board_config_file,$(UBOOT_CFG),$(UBOOT_DEFCONFIG_DIRS),$(UBOOT_VENDOR_DIR)/configs))
+UBOOT_CFG_FRAGMENT_PATHS := $(foreach f,$(UBOOT_CFG_FRAGMENT),$(call resolve_board_config_file,$(f),$(UBOOT_FRAGMENT_DIRS),$(UBOOT_VENDOR_DIR)/configs))
+$(foreach f,$(UBOOT_CFG_FRAGMENT),$(if $(call resolve_board_config_file,$(f),$(UBOOT_FRAGMENT_DIRS),$(UBOOT_VENDOR_DIR)/configs),,$(error U-Boot config fragment not found: $(f))))
 
 ifeq ($(SYSDRV_BUILD_RECOVERY),y)
 BUSYBOX_CFG := config_tiny_arm
