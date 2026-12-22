@@ -255,24 +255,36 @@
   - buildroot 与 busybox 共用 staging/打包边界；busybox/fastboot 作为明确 product 分支隔离
   - recovery tiny rootfs 复用同一套基础 rootfs 组装接口
   - 完成：新增 `stage_rootfs_tree` 作为 Buildroot/legacy busybox/recovery 共用 staging 接口；`busybox` 目标统一用 `BUSYBOX_ROOTFS_DEST` 支持普通与 tiny rootfs；recovery tiny rootfs 先构建到 `build/work/sysdrv/tiny_rootfs_recovery`，再 stage 到 `stage/recovery_rootfs`；修复 fastboot recovery 仍引用 build/out 旧路径的问题
-- [~] **P2.6.4 验证 P2.6**
+- [x] **P2.6.4 验证 P2.6**
   - 对比迁移前后 `stage/rootfs`、`stage/oem`、`stage/userdata` 文件清单和内容
   - 推流、启动脚本、IQ/ko/媒体库路径不回归
-  - 已重新生成 ProMax stage 并通过 firmware 打包；`update-rootfs.sh --dry-run` 验证 stage 路径仅文件时间戳差异，待最终整包板端回归补完
+  - 完成：Pro Max SPI_NAND Buildroot 重打包输出 `stage/rootfs` 89M、`stage/oem` 28M、
+    `stage/userdata` 4K，根 `etc/init.d` 启动脚本、IQ/CAC、媒体库和 47 个 ko 布局完整；
+    临时打包测试 `update-rootfs.sh --dry-run` 仅见时间戳差异；板端烧写确认 USB CDC-NCM
+    `172.32.0.93`、eth0 `192.168.10.93`、`/oem/usr/ko`/`librkaiq.so`/`librockit.so`/
+    `librockchip_mpp.so` 路径正常，单 `uvc.gs6` 的 MJPEG/H264/HEVC 640x480@30 推流正常
+    （2s/60 帧）。Fastboot busybox rootfs 从 29M 裁剪到 18M erofs 后适配 20M ramdisk，
+    `boot.img`/`update.img` 打包通过。
 
 ### P2.7 精简编译与打包编排
 
-- [~] **P2.7.1 单一构建编排与真实依赖**
+- [x] **P2.7.1 单一构建编排与真实依赖**
   - `build.sh` 退化为薄入口：解析 target/命令、生成解析配置、调用统一构建入口
   - 消除 `project/scripts/lib/build.sh` 与 `sysdrv/mk/*.mk` 的重复阶段编排
   - 已实现 stage stamp 强校验：firmware 前检查 `uboot kernel rootfs media`，缺少 stamp、配置变化或阶段输入文件内容变化时直接失败
-- [~] **P2.7.2 精简阶段与增量构建**
+  - 完成：删除 `sysdrv/mk/env.mk` 及旧 `make -C sysdrv env`；`sysdrv/mk/targets.mk` 删除旧
+    `all: uboot kernel rootfs env` 编排，默认目标改为 `help`，仅保留 `clean/distclean/info/help`
+    和 `uboot|kernel|rootfs|drv|pctools|boardtools` 等单阶段入口；`env.img`、镜像打包与
+    `update.img` 统一由 `project/build.sh` + `scripts/lib/*.sh` 负责。
+- [x] **P2.7.2 精简阶段与增量构建**
   - 明确 `configure → uboot/kernel/media/app/buildroot → stage → image → firmware`
     的 DAG，允许独立阶段并行
   - `firmware` 只做镜像打包，不再重新决定 app/media/rootfs 内容
   - kernel 已移除每次无条件 `mrproper`/`distclean`，改为在板级 O= 工作区增量构建；`kernel_clean` 仍提供完整清理
   - 已清理过时的 `save uboot/kernel/buildroot` 分支（对应源码树已外置，配置修改统一走 kernelconfig/buildrootconfig），简化 `clean all`，合并 rootfs 准备/staging helper
-  - 仍待继续收敛 info/check 输出与阶段 DAG 显式调度
+  - 完成：`build_info` 输出收敛为 SDK/目标/BoardConfig/输出路径/manifest/关键有效变量；
+    stage stamp 与输入摘要验证通过；Fastboot 增量只重跑失败阶段（rootfs→media→firmware），
+    未重跑已通过的 uboot/kernel；recovery 测试耗时 2m40.9s（临时 target 覆盖后已撤销）
 - [x] **P2.7.3 验证 P2.7**
   - 验证无改动二次构建只重跑必要阶段
   - 修改 DTS、kernel fragment、app 或分区表分别触发正确的重编/重打包
@@ -291,10 +303,35 @@
     `docs/device-tree-overlay.md`、`docs/backlog.md`
   - 记录如何新增一块板、一个 storage 形态、一个 feature/product，以及如何整理 patch
   - 完成：新增 `docs/porting-new-board.md`，覆盖新板/新 SoC、板级 DTS、kernel/U-Boot fragment、storage/feature/product、rootfs overlay/钩子、Buildroot/patch、编译/烧写/bring-up 验收和文件增删改清单；同步索引和配置参考文档
-- [ ] **P2.8.3 全组合回归**
+- [x] **P2.8.3 全组合回归**
   - 至少验证：RV1106 Pro Max SPI_NAND Buildroot（SBC/UVC 手动部署）、
     RV1103 SD_CARD/EMMC、RV1106 EMMC、Fastboot/busybox、recovery 路径
   - 汇报构建耗时、镜像布局和已知遗留差异
+  - 完成：
+    - **RV1106 Pro Max SPI_NAND Buildroot**：uboot/kernel/rootfs/media/firmware 全链路通过；
+      `update.img` 78M、`boot.img` 3.6M、`oem.img` 19M、`rootfs.img` 53M、`userdata.img` 1.9M；
+      已通过 Loader 模式烧写并验证启动、USB CDC-NCM、eth0、IQ/ko/媒体路径及 UVC
+      640x480 MJPEG 30fps 推流。
+    - **RV1103 Pico SD_CARD Buildroot**：完整构建通过；`rootfs.img` 227M ext4、
+      `userdata.img` 9.6M ext4、`sd_update.img` 516M、`update.img` 15M；
+      env bootargs 为 `root=/dev/mmcblk1p6 rootfstype=ext4`。
+    - **RV1106 Ultra EMMC Buildroot**：完整构建通过；`boot.img` 3.7M、`oem.img` 46M ext4、
+      `rootfs.img` 419M ext4、`userdata.img` 9.6M ext4、`update.img` 479M；
+      env bootargs 为 `root=/dev/mmcblk0p7 rootfstype=ext4 rk_dma_heap_cma=66M`。
+    - **SPI_NAND Fastboot/busybox + recovery**：uboot/kernel/rootfs/media/firmware 通过；
+      `boot.img` 12M、`meta.img` 384K、`userdata.img` 1.9M、`update.img` 16M；
+      `boot.img` FIT 内 rootfs erofs 18M、gzip 8.7M，满足 DTS `ramdisk_r` 20M/`ramdisk_c` 16M；
+      `media` 阶段约 25s；recovery 临时开启 `RK_ENABLE_RECOVERY=y` 构建耗时 2m40.9s，
+      生成 `recovery.img` 2.4M、`stage/recovery_rootfs` 含 `RkLunch.sh`/`RK_OTA_erase_misc.sh`/
+      `S99lunch_recovery`，测完已恢复 target 与 `config/board.mk`（MD5 与已有 stamp 一致）。
+    - 回归中修复：`sysdrv/mk/config.mk` 外置驱动目录在板级 `KERNEL_DIR` 下改为绝对路径；
+      `mk-fitimage.sh` 兼容无 thunder-boot 节点的 legacy fastboot DTB `ramdisk_c/ramdisk_r`；
+      新增 `luckfox-rv1106-tb-pre-oem.sh` 裁剪 legacy busybox rootfs 的 gdb/adbd/VQE；
+      `firmware` 合并前清理旧 `rootfs/oem` 避免残留。
+    - 已知遗留：P0.9 fastboot 驱动模块编译仍通过板级 kernel 工作树修改
+      `drivers/Makefile`/建立符号链接（与 vendor 源 hardlink 共享 inode，构建后已恢复
+      vendor 树）；busybox fastboot 板型仍为 legacy 且不包含应用（应用独立部署），
+      是否退役归档待确认。
 - [x] **P2.0 评估移除/归档不再维护的 legacy busybox/custom rootfs 构建路径**
   - 结论：`custom` rootfs 无 BoardConfig/资产引用且实现残缺，已移除并改为对未知 rootfs 类型明确报错
   - `busybox` rootfs 仍被两个 FASTBOOT 板级配置依赖，且 recovery tiny rootfs 复用其 `busybox` 目标，暂保留为 legacy 路径

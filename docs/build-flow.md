@@ -473,8 +473,9 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 - `SDK_ROOT_DIR/external/`
 - `output/boards/<board-id>/build/out/S20linkmount`
 - `RK_CAMERA_SENSOR_IQFILES`、`RK_CAMERA_SENSOR_CAC_BIN`
-- 板级脚本：
-  - `RK_PRE_BUILD_OEM_SCRIPT`
+- 板级脚本（位于 `project/rootfs/scripts/`）：
+  - `RK_PRE_BUILD_OEM_SCRIPT`（fastboot 使用 `luckfox-rv1106-tb-pre-oem.sh` 裁剪
+    调试工具/VQE 模型，使 legacy busybox rootfs 适配 20M ramdisk）
   - `RK_PRE_BUILD_USERDATA_SCRIPT`
   - `RK_POST_BUILD_SCRIPT`
 - 模型过滤配置：`RK_AUDIO_MODEL`、`RK_AIISP_MODEL`、`RK_NPU_MODEL`
@@ -496,7 +497,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
   - app/media 的安装内容
 - 若 `RK_BUILD_APP_TO_OEM_PARTITION=y`：
   - 生成 `output/image/oem.img`
-- 否则 oem 合并回 `rootfs/oem`
+- 否则先清理旧 `rootfs/oem`，再把本次 `stage/oem/` 合并回 `rootfs/oem`
 - `output/boards/<board-id>/stage/userdata/`：
   - 从 `output/boards/<board-id>/build/work/media/install_to_userdata` 复制
 - 分区镜像：
@@ -599,7 +600,7 @@ output/
 | `output/boards/<board>/build/out/wifi/` | 生成的 `wpa_supplicant.conf`（不再写源码树） |
 | `sysdrv/source/kernel/` | 只读 vendor 基线；构建在 `<RK_WORK_DIR>/kernel_src/` 应用 patch 后编译，不再修改 vendor 树 |
 | `sysdrv/drv_ko/` | 驱动源码与 `out/` 中间 staging；当前仍位于源码目录，后续可继续隔离 |
-| `sysdrv/source/buildroot/buildroot-*` | 仅在迁移旧 Buildroot 树时作为兼容符号链接存在；新板不使用 |
+| `sysdrv/source/buildroot/` | 已移除；Buildroot 只解压/构建在板级 `output/boards/<board>/build/buildroot/` |
 | `media/`、`project/app/` 下旧 `<pkg>/out`、`build` | 升级前遗留的忽略目录，新构建不再使用，可安全清理 |
 
 > 当前仍保留的整理项见 `docs/backlog.md`，例如统一依赖图、fastboot 驱动源码树符号链接、

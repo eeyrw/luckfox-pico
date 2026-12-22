@@ -8,7 +8,7 @@
 
 ```text
 sysdrv/
-├── Makefile                 # 顶层入口，只包含 mk/*.mk 并定义 all/clean/info
+├── Makefile                 # 顶层入口，只包含 mk/*.mk，提供单阶段目标与 clean/info/help
 ├── Makefile.param           # 平台/工具链/公共变量与拷贝宏
 ├── cfg/
 │   ├── cfg.mk               # 老平台/启动介质默认配置（evb/emmc 等）
@@ -60,7 +60,7 @@ sysdrv/
 
 | 文件 | 目标/职责 |
 | --- | --- |
-| `targets.mk` | `all`（`uboot kernel rootfs env`）、`clean`、`distclean`、`info`、`help` |
+| `targets.mk` | `clean`、`distclean`、`info`、`help`（默认 `help`）；不再提供旧的 `all` 组合编排 |
 | `config.mk` | 板级配置到 `SYSDRV_*` 的映射、编译落盘路径、分区变量、驱动模块路径 |
 | `prepare.mk` | `prepare`：创建 `SYSDRV_DIR_OUT_{IMAGE,BOARD,PC,ROOTFS}` |
 | `uboot.mk` | `uboot_prepare_src`（建板级 `build/work/uboot/u-boot` 与 `rkbin`，应用 `project/patches/uboot/`）、`uboot`：调用工作树 `make.sh`，复制 `uboot.img`、`idblock.img`、`download.bin` |
@@ -69,7 +69,6 @@ sysdrv/
 | `rootfs.mk` | `rootfs`：在 `build/work/sysdrv/rootfs_<libc>_<chip>/` 生成 rootfs、调用 `rootfs_{ubi,jffs2,squashfs,erofs,ext4,initramfs}`、`strip` |
 | `tools.mk` | `pctools`、`boardtools` 及其 clean；包含 `tools/pc`、`tools/board` 的聚合 Makefile |
 | `drv.mk` | `drv`：编译内核模块并安装外置驱动到 `SYSDRV_KERNEL_MOD_PATH`、`drv_clean` |
-| `env.mk` | `env`：使用 `mkenvimage` 生成 `env.img` |
 | `clean.mk` | `out_clean`、`printvars`（调试变量打印） |
 | `legacy/rootfs.mk` | 旧 busybox rootfs：`busybox`、`busybox_menuconfig`、`busybox_clean`（`custom` 已移除） |
 
@@ -81,12 +80,15 @@ kernel  -> prepare -> make O=<SYSDRV_KERNEL_OBJS_OUTPUT_DIR> -C source/kernel
 rootfs  -> ROOTFS_BUILD_ENV：
              Buildroot: rootfs_prepare pctools buildroot boardtools drv
              Busybox:   rootfs_prepare pctools busybox   boardtools drv
-             Custom:    custom drv
-env     -> prepare -> mkenvimage 生成 env.img
+             drv/boardtools/pctools 等阶段目标仍可单独调用
 drv     -> prepare -> 内核 modules + 外置驱动模块 -> kernel_drv_ko
 pctools -> prepare -> 构建 tools/pc 下宿主机工具
 boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
 ```
+
+> `env.img` 由 `project/scripts/lib/build.sh::build_env` 使用 `RK_PARTITION_*` 派生的
+> `SYS_BOOTARGS` 直接生成；旧的 `sysdrv/mk/env.mk` 和 `make -C sysdrv env` 已删除。
+> 完整构建/打包统一走 `./build.sh --board ... all|firmware`，`sysdrv` 只提供单阶段入口。
 
 `rootfs.mk` 的最终 `rootfs` 目标在 `output/boards/<board>/build/work/sysdrv/rootfs_<libc>_<chip>/`
 生成 rootfs 目录（不再生成中间 tar）；随后 `project/scripts/lib/build.sh::build_rootfs`
@@ -100,7 +102,7 @@ boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
 | `source/uboot/rkbin/` | Rockchip 预编译 loader/工具与 `RKBOOT/*.ini`，只读基线；构建复制到板级工作区使用 |
 | `source/kernel/` | Linux 5.10 干净 vendor 基线，只读；板级 DTS/DTSI 与 fragment 在 `project/boards/`，项目源码 patch 在 `project/patches/linux/5.10.160/` |
 | `source/mcu/` | RT-Thread MCU 工程（`build.sh` + `rt-thread/` + `project/`），由 `./build.sh mcu` 调用；首次需要下载 RISC-V 工具链 |
-| `source/buildroot/` | 旧版共享 Buildroot 工作目录；板级构建模式使用 `output/boards/<board>/build/buildroot/buildroot-2025.02.21/`，这里仅在迁移旧工作区时保留一个兼容 symlink，避免老构建产物路径失效 |
+| `source/buildroot/` | 已删除旧版共享 Buildroot 工作目录/兼容 symlink；Buildroot 只使用 `output/boards/<board>/build/buildroot/buildroot-2025.02.21/` |
 
 > 内核源码工作树在 `output/boards/<board>/build/work/kernel_src/`，内核 out 目录在
 > `output/boards/<board>/build/work/objs_kernel/`（recovery 为 `objs_kernel_recovery`）；
@@ -224,6 +226,8 @@ make -C sysdrv printvars VARS='SYSDRV_OUT_DIR SYSDRV_KERNEL_OBJS_OUTPUT_DIR BUIL
 make -C sysdrv clean
 make -C sysdrv distclean
 ```
+
+`make -C sysdrv` 不带目标时只打印 `help`；旧 `all`/`env` 组合目标已移除。
 
 注意：直接 `make -C sysdrv` 不会经过 `project/build.sh` 的配置选择与 `__PREPARE_BOARD_CFG`，
 因此需要先通过 `./build.sh lunch`（或 `./build.sh <cmd>`）生成 `board.mk` 和目标板输出布局。

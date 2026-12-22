@@ -16,5 +16,4 @@ include $(SYSDRV_DIR)/mk/buildroot.mk
 include $(SYSDRV_DIR)/mk/tools.mk
 include $(SYSDRV_DIR)/mk/drv.mk
 include $(SYSDRV_DIR)/mk/rootfs.mk
-include $(SYSDRV_DIR)/mk/env.mk
 include $(SYSDRV_DIR)/mk/clean.mk

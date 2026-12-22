@@ -733,7 +733,12 @@ EMMC-Busybox-RV1106_Luckfox_Pico_Ultra-IPC_FASTBOOT
   `meta/boot(erofs)/userdata` 等特殊布局；
 - U-Boot 侧还需要 MCU 固件/`rkbin` overlay 和 MCU 工具链（可能依赖 `scons`）；
 - recovery tiny rootfs 由 `build_recovery` 使用 `stage/recovery_rootfs`，和普通 rootfs
-  共用 staging helper。
+  共用 staging helper；
+- legacy busybox fastboot rootfs 受 fastboot DTS 的 `ramdisk_r`（当前 20M）限制：
+  `luckfox-rv1106-tb-pre-oem.sh` 会裁剪 gdb/gdbserver/adbd 和 VQE 模型，`firmware`
+  合并前会先清理旧 `rootfs/oem`，避免上次打包残留；
+- 验证 recovery 时可临时在 target 增加 `RK_ENABLE_RECOVERY=y` 执行
+  `./build.sh --board ... recovery`，测完恢复 target/config；不要把它写进 SBC target。
 
 如果新板不是 Thunder Boot，**不要**引入这些变量；按普通 `sbc + buildroot` 组合即可。
 

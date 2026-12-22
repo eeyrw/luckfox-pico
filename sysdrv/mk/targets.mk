@@ -1,8 +1,8 @@
+.DEFAULT_GOAL := help
+
 ################################################################################
 ##    set task
 ################################################################################
-all: uboot kernel rootfs env
-
 #clean: uboot_clean kernel_clean buildroot_clean busybox_clean pctools_clean boardtools_clean rootfs_clean drv_clean
 clean: uboot_clean kernel_clean $(LEGACY_ROOTFS_CLEAN_TARGETS) pctools_clean boardtools_clean rootfs_clean drv_clean
 
@@ -61,20 +61,16 @@ endif
 
 help:
 	@echo -e "$(C_YELLOW)-------------------------------------------------------------------------$(C_NORMAL)"
-	@echo -e "$(C_YELLOW)help: 	specified parameters:                              $(C_NORMAL)"
-	@echo -e "$(C_YELLOW)        BOOT_MEDIUM: emmc/spi_nor/spi_nand/slc_nand (default emmc) $(C_NORMAL)"
-	@echo -e "$(C_YELLOW)        KERNEL_DTS:                $(C_NORMAL)"
-	@echo -e "$(C_YELLOW)        KERNEL_CFG:                $(C_NORMAL)"
-	@echo -e "$(C_YELLOW)        KERNEL_CFG_FRAGMENT:       $(C_NORMAL)"
-	@echo -e "$(C_YELLOW)        UBOOT_CFG:              $(C_NORMAL)"
-	@echo -e "$(C_YELLOW)        UBOOT_CFG_FRAGMENT:     $(C_NORMAL)"
-	@echo -e "$(C_YELLOW)$(C_NORMAL)"
-	@echo -e "$(C_YELLOW)e.g.:$(C_NORMAL)"
-	@echo -e "$(C_YELLOW)        make BOOT_MEDIUM=emmc     # default build uboot/kernel/rootfs   $(C_NORMAL)"
-	@echo -e "$(C_YELLOW)$(C_NORMAL)"
-	@echo -e "$(C_YELLOW)        make uboot   [BOOT_MEDIUM=...]  # build uboot $(C_NORMAL)"
-	@echo -e "$(C_YELLOW)        make kernel  [BOOT_MEDIUM=...]  # build kernel $(C_NORMAL)"
-	@echo -e "$(C_YELLOW)        make rootfs  [BOOT_MEDIUM=...]  # build rootfs $(C_NORMAL)"
+	@echo -e "$(C_YELLOW)sysdrv direct stage targets (configured by output/boards/<board>/config/board.mk):$(C_NORMAL)"
+	@echo -e "$(C_YELLOW)        make -C sysdrv uboot    # build U-Boot                                  $(C_NORMAL)"
+	@echo -e "$(C_YELLOW)        make -C sysdrv kernel   # build kernel                                  $(C_NORMAL)"
+	@echo -e "$(C_YELLOW)        make -C sysdrv rootfs   # build rootfs                                  $(C_NORMAL)"
+	@echo -e "$(C_YELLOW)        make -C sysdrv drv      # build kernel/external driver modules          $(C_NORMAL)"
+	@echo -e "$(C_YELLOW)        make -C sysdrv pctools  # build host tools                              $(C_NORMAL)"
+	@echo -e "$(C_YELLOW)        make -C sysdrv clean|distclean|info|printvars                         $(C_NORMAL)"
+	@echo -e "$(C_YELLOW)Full image/firmware orchestration: use ./build.sh --board <target> ...   $(C_NORMAL)"
+	@echo -e "$(C_YELLOW)-------------------------------------------------------------------------$(C_NORMAL)"
+	@echo -e "$(C_YELLOW)rootfs image helper targets:                     $(C_NORMAL)"
 	@echo -e "$(C_YELLOW)        make rootfs_ubi          # force package ubi rootfs image$(C_NORMAL)"
 	@echo -e "$(C_YELLOW)        make rootfs_ext4         # force package ext4 rootfs image$(C_NORMAL)"
 	@echo -e "$(C_YELLOW)        make rootfs_jffs2        # force package jffs2 rootfs image$(C_NORMAL)"

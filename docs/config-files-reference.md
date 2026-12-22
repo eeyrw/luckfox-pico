@@ -1,8 +1,8 @@
 # 板级配置、设备树、Patch 与 Overlay 文件参考
 
 本文说明当前 Luckfox Pico SDK 中与“板子”相关的配置、设备树、Kernel/U-Boot
-fragment、patch、rootfs overlay 等文件的位置和使用方式。当前仍处于 P2 重构过渡期，
-文中会明确标注仍保留在旧路径、由兼容层或后续阶段处理的内容。
+fragment、patch、rootfs overlay 等文件的位置和使用方式。当前配置/构建模型已按 P2 重构落地，
+文件位置以本文和 `docs/porting-new-board.md` 为准。
 
 相关文档：
 
@@ -52,8 +52,8 @@ sysdrv/
 project/build.sh                    # 唯一入口（lunch/info/config/kernel/uboot/rootfs/media/firmware...）
 ```
 
-> 注意：根目录 `build.sh` 是 `project/build.sh` 的入口软链；板上 `rootfs overlay`
-> 目录暂时仍在 `project/rootfs/overlays/`（P2.6 计划迁到 `project/rootfs/overlays/`）。
+> 注意：根目录 `build.sh` 是 `project/build.sh` 的入口软链；静态 `rootfs overlay`
+> 统一位于 `project/rootfs/overlays/`。
 
 ## 2. 分层配置模型
 
@@ -188,6 +188,7 @@ set_partition_table \
   - `RK_META_SIZE=393216`、`RK_UBOOT_RKBIN_MCU_CFG=rv1106_evb-SC3338-ADC`
   - `RK_KERNEL_DEFCONFIG=luckfox_rv1106_linux_tb_defconfig`
   - `RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT=...`、`RK_POST_OVERLAY=overlay-luckfox-fastboot`
+  - `RK_PRE_BUILD_OEM_SCRIPT=luckfox-rv1106-tb-pre-oem.sh`
 
 Buildroot defconfig 覆盖（如 EMMC 板使用 `luckfox_pico_w_defconfig`）放在 target 的
 少量覆盖里。
@@ -413,13 +414,14 @@ project/rootfs/overlays/
 - 展开后的 overlay 列表写入
   `output/boards/<target>/config/rootfs.overlays`。
 - 新增 overlay：在 `project/rootfs/overlays/` 建 `overlay-<name>/`，在对应
-  feature 或 target 中追加 `overlay-<name>`；后续 P2.6 会迁移到 `project/rootfs/overlays/`。
+  feature 或 target 中追加 `overlay-<name>`；`project/rootfs/overlays/` 是唯一 overlay 位置。
 
 ### 7.3 pre/post 打包脚本与分区挂载脚本
 
 位于 `project/rootfs/scripts/`：
 
 - `luckfox-buildroot-oem-pre.sh`、`luckfox-buildroot-nocsi-oem-pre.sh`
+- `luckfox-rv1106-tb-pre-oem.sh`（裁剪 legacy busybox rootfs 以适配 fastboot ramdisk）
 - `luckfox-rv1106-tb-emmc-post.sh`、`luckfox-rv1106-tb-spi_nand-post.sh`
 - `luckfox-userdata-pre.sh`
 
