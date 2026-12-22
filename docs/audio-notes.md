@@ -36,7 +36,7 @@ Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`，这是当前 SDK 唯一的
 - 应用侧 `project/app/uvc_app_tiny/` 含 UAC 相关模块和 `uvc_mpi_cfg.conf`；视频
   ISP/MPP 说明见 [camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)。
 
-## 2. 当前 Pro Max 板级音频与设备树现状（2026-12-22 实测）
+## 2. 当前 Pro Max 板级音频、硬件通道与设备树现状（2026-12-22 实测）
 
 ### 2.1 运行时设备
 
@@ -62,7 +62,140 @@ Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`，这是当前 SDK 唯一的
   烧写本次构建的完整固件后，板端已具备完整 `alsa-utils` 与 `libasound`，
   `aplay -l`/`arecord -l` 均识别 `card 0 rvacodec [rv-acodec]`。
 
-### 2.2 设备树链路
+### 2.2 硬件音频通道与接口能力
+
+Pro Max 当前可用声卡是“SoC 内部 ACodec + I2S0 内部连接”的结构，不是外部 I2S
+codec，也不是 USB 声卡。先把 RV1106 的音频 IP、模拟引脚和数字通道对应关系列清楚。
+
+#### 2.2.1 总体拓扑
+
+```text
+                           RV1106G3 SoC
+ +--------------------------------------------------------------------------------+
+ |  ALSA card0 "rv-acodec" (simple-audio-card)                                    |
+ |    playback: ffae0000.i2s --(internal I2S)-- ff480000.acodec (DAI)             |
+ |    capture : ff480000.acodec (DAI) --(internal I2S)-- ffae0000.i2s             |
+ |                                                                                |
+ |  +---------------------------+          +-----------------------------------+  |
+ |  | I2S0_8CH @ 0xffae0000     |  I2S0    | ACodec @ 0xff480000               |  |
+ |  | rockchip,rv1106-i2s-tdm   |<-------->| rockchip,rv1106-codec             |  |
+ |  | 8ch TX / 8ch RX (TDM 16ch)| internal | 2x ADC (L/R) + 1x DAC / LINEOUT   |  |
+ |  | I2S/LJ/RJ/PCM/TDM         |  link    | ALC/AGC, MICBIAS, HPMIX           |  |
+ |  +-------------+-------------+          +----+-----------+------------------+  |
+ |                |                             |           |                     |
+ |     external I2S0 pins                 MIC0P/N       MIC1P/N    LINEOUT MICBIAS |
+ |     GPIO2_A0..A7                       (ADC L)       (ADC R)    (DAC)           |
+ |     not muxed on Pro Max                    \           /          |      |      |
+ |                                              +-- P4-P9 pads -------+------+      |
+ |  DSM/PWM codec @ 0xff340000: disabled (P/N on GPIO1_D2/D3)                      |
+ +--------------------------------------------------------------------------------+
+```
+
+| 音频模块/通道 | 硬件能力 | Pro Max 当前状态 |
+| --- | --- | --- |
+| ACodec ADC | 2 路 24-bit ADC（左/右）；支持差分或单端麦克风/line 输入；RV1106 最多 2 个差分 MIC 或 2 个单端 MIC | `okay`，默认 `DiffadcL` 只用 ADC L，ADC R 关闭；模拟输入只到 P4–P9 焊盘 |
+| ACodec DAC | 1 路 24-bit DAC、1 路 LINEOUT（不是双路独立立体声 lineout）；HPMIX 是 LINEOUT 前级增益 | `okay`，单路 LINEOUT 引出到 P4–P9 焊盘，无板载功放/音箱 |
+| ACodec MICBIAS | 共用一路 MICBIAS，0.8–0.975×AVDD，最大约 3mA | 默认 On、0.9×AVDD，只引到 P4–P9 焊盘 |
+| ADC/DAC 采样率 | 模拟 ACodec 标称 8/12/16/24/32/44.1/48/96kHz | 驱动 DAI 声明 8–192kHz，但模拟 ACodec 应以 datasheet 的 96kHz 上限为准；192kHz 仅属于 I2S0 数字接口能力 |
+| I2S0 | 唯一 I2S/PCM/TDM 控制器：常规最多 8ch TX + 8ch RX，TDM 最多 16ch；16–32bit；≤192kHz；主/从；I2S/LJ/RJ 及 4 种 PCM 模式 | `okay`，仅用于 ACodec 内部数字链路；未配置 `i2s0_pins`，外部 I2S 引脚未启用 |
+| DSM/PWM | `codec-digital@ff340000`，从 I2S0 内部取数，P/N 差分 PWM 输出到 GPIO1_D2/D3 | 所有当前板级 DTS 均为 disabled；若启用也会占用 I2S0 内部路径 |
+| USB Audio | 内核 `CONFIG_SND_USB_AUDIO=y`，可接 USB 声卡；UAC gadget 属于应用侧 UVC/UAC 功能 | 无板载 USB 声卡，UAC default 未开启 |
+
+#### 2.2.2 ACodec 模拟 ADC/DAC 通道
+
+```text
+                         ACodec analog front-end
+  MIC0P/N (P4-P9) --+--- [ADC L] --+-- boost / ALC / AGC / HPF / dig vol --> I2S0 capture
+                    |              |
+  MIC1P/N (P4-P9) --+--- [ADC R] --+
+                    |
+  MICBIAS ----------+ (shared bias, default On = 0.9*AVDD)
+
+  I2S0 playback --> [DAC L] --> [HPMIX pre-gain] --> [LINEOUT driver] --> LINEOUT
+```
+
+`ADC Mode` 与模拟引脚组合（RV1106 支持全部 6 种；RV1103 不支持 `DiffadcLR`）：
+
+| `ADC Mode` | 启用 ADC | 输入方式 | 说明 |
+| --- | --- | --- | --- |
+| `DiffadcL` | ADC L | `MIC0P/N` 差分 | 当前固件默认值；只启用左路，功耗最低 |
+| `SingadcL` | ADC L | `MIC0P` 单端 | 1 路单端输入 |
+| `DiffadcR` | ADC R | `MIC1P/N` 差分 | 只启用右路 |
+| `SingadcR` | ADC R | `MIC1P` 单端 | 1 路单端输入 |
+| `SingadcLR` | ADC L + R | `MIC0P`、`MIC1P` 单端 | 2 路单端输入 |
+| `DiffadcLR` | ADC L + R | `MIC0P/N`、`MIC1P/N` 差分 | 2 路差分输入，可用于双麦 BF/AINR |
+
+- ACodec 模拟侧只有 **2 个 ADC + 1 个 DAC/LINEOUT**；驱动 DAI 声明
+  playback 1–2ch、capture 1–4ch，其中 4ch capture 是 ASoC/DAI 侧上限，不等于有
+  4 路模拟 ADC，额外通道需要结合数字 loopback/通道映射理解；
+- 可用格式：`S16_LE`、`S20_3LE`、`S24_LE`、`S32_LE`；
+- 模拟增益：MIC boost 0/12/20dB，ALC `-9..+37.5dB`（1.5dB step），数字
+  `-97.5..+30dB`（0.5dB step），LINEOUT `-39..+6dB`（1.5dB step），HPMIX 0/6dB；
+- 两路 MIC 共用同一路 `MICBIAS`，不是独立两路 bias 电源；
+- Pro Max 没有板载麦克风/lineout 插座/功放，`CODEC_MIC0P/N`、`MIC1P/N`、
+  `LINEOUT`、`MICBIAS` 均只到 P4–P9 焊盘。
+
+#### 2.2.3 I2S0/TDM 控制器和外部引脚
+
+RV1106 只有一个 I2S/TDM 控制器 `i2s0_8ch@ffae0000`，没有第二个独立 I2S 控制器；
+当前 `rv1106.dtsi` 中也没有 PDM 控制器节点和板级 PDM 配置。外部引脚复用
+（`i2s0_pins`，见 `rv1106-pinctrl.dtsi`）：
+
+```text
+  clock/control:   I2S0_MCLK = GPIO2_A2    I2S0_SCLK = GPIO2_A0    I2S0_LRCK = GPIO2_A1
+  TX data:         SDO0 = GPIO2_A4         SDO1 = GPIO2_A7         SDO2 = GPIO2_A6         SDO3 = GPIO2_A3
+  RX data:         SDI0 = GPIO2_A5         SDI1 = GPIO2_A3         SDI2 = GPIO2_A6         SDI3 = GPIO2_A7
+                                            ^ shared with SDO3         ^ shared with SDO2    ^ shared with SDO1
+```
+
+硬件能力（RV1106 Datasheet Rev 2.0 / TRM Chapter 16）：
+
+- I2S0：最多 **8ch TX + 8ch RX**（4 条数据 lane/方向，I2S 模式每条 lane 立体声），
+  数据宽度 16–32-bit，采样率最高 192kHz；
+- 支持主/从模式、3 种 I2S 格式（normal、left-justified、right-justified）以及
+  4 种 PCM 格式（early、late1、late2、late3）；
+- **TDM**：TRM 说明 TDM 模式最多 16ch，需要配置 `TFS = TDM_I2S`、
+  `TDM_FSYNC_WIDTH_SEL0 = 1` 等；寄存器说明 TDM 模式仅 path0 生效；
+- 引脚限制：`SDO1/SDI3`、`SDO2/SDI2`、`SDO3/SDI1` 共用 3 根引脚，因此外部全双工时
+  不能把 4 条 TX + 4 条 RX 同时全部引出，需要按方向分配 lane；
+- 当前驱动（`rockchip_i2s_tdm.c`）支持 `.set_tdm_slot`、`rockchip,bclk-fs`、
+  `rockchip,tdm-fsync-half-frame`、`rockchip,i2s-tx-route`/`rx-route`；当前 Pro Max
+  DTS 没有使用任何 TDM/路由属性，也没有 `i2s0_pins`，I2S0 只作为 ACodec 的内部
+  数字音频链路；
+- 若外接 I2S codec，不能只加一个 `i2s0_pins`：还要新增 simple-audio-card/DTS
+  路由并处理与内部 ACodec（以及潜在的 DSM）共用 I2S0 的路由关系；当前 ACodec
+  驱动初始化时会通过 GRF 选择 internal ACodec 路径。
+
+#### 2.2.4 当前默认通道与数字回采（loopback）
+
+```text
+  Pro Max current default (no app):
+    ALSA capture  hw:0,0  <-- ACodec ADC L (DiffadcL, mono) or max 2 ADC ch
+    ALSA playback hw:0,0  --> ACodec DAI -> DAC L -> single LINEOUT
+
+  I2STDM Digital Loopback Mode (I2S0 hardware, default Disabled):
+    Disabled  : capture = local ADC/MIC only
+    Mode1     : 4ch = ch0-1 MIC + ch2-3 playback reference
+    Mode2     : 2ch = ch0 MIC(ADC L) + ch1 playback-right reference
+    Mode2 Swap: 2ch = ch0 playback-left reference + ch1 MIC(ADC R)
+```
+
+- `I2STDM Digital Loopback Mode` 是 I2S0 控制器内部的数字回采，把 playback 数据
+  混入 capture 流作为 AEC 参考，不是模拟侧 loopback；
+- `uvc_app_tiny` 的 UAC 代码（`uac_amixer.h`）默认选择 `Mode2`
+  （1 mic + 1 ref）；但 `COMPILE_FOR_UVC_UAC` 默认关闭，当前固件里该 control 为
+  `Disabled`，所以没有硬件回采参考通道；
+- 对 AINR 的含义：AINR 需要 16kHz/16bit/16ms 的单通道输入。默认 `DiffadcL` 只能
+  提供左路模拟 MIC；要做双麦 BF 需改 `ADC Mode` 为 `SingadcLR`/`DiffadcLR` 并
+  使用 MIC0+MIC1；要 AEC 参考则需外部回采或启用数字 loopback/对应 UAC 引用通道。
+  使用 USB 声卡时走独立 ALSA card，不经过 ACodec/I2S0 这条链路。
+
+> 依据：`rv1106.dtsi`、`rv1106-pinctrl.dtsi`、`rv1106-luckfox-pico-pro-max-ipc.dtsi`、
+> `rv1106_codec.c/.h`、`rockchip_i2s_tdm.c/.h`、`rk_codec_digital.c`，以及 Rockchip
+> RV1106 Datasheet Rev 2.0、RV1106 TRM V0.3（Chapter 16）、
+> `Rockchip_Developer_Guide_Linux_RV1106_ACodec.pdf`。
+
+### 2.3 设备树链路
 
 - 板级 DTS：`project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106-luckfox-pico-pro-max-ipc.dtsi`
   - `acodec-sound`：`simple-audio-card`，name `rv-acodec`，format `i2s`，
@@ -81,7 +214,7 @@ Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`，这是当前 SDK 唯一的
 - 板级 bootargs 保留 `snd_soc_core.prealloc_buffer_size_kbytes=16`（在
   `rv1106-luckfox-pico-pro-max-ipc.dtsi` 的 `chosen` 中）。
 
-### 2.3 控制项与硬件引出
+### 2.4 控制项与硬件引出
 
 `rk_mpi_amix_test --list_contents` 当前列出 26 个 control，常用默认值：
 
