@@ -247,27 +247,27 @@ function build_info() {
 
 	build_get_sdk_version
 
-	# Support copy RK-RELEASE-NOTES-V*.txt from project/cfg/BoardConfig*/RK-RELEASE-NOTES-V*.txt to SDK_ROOT_DIR
-	local board_dir board_version_notes
-	board_dir=$(realpath $BOARD_CONFIG)
-	board_dir=$(dirname $board_dir)
-	# if ls $board_dir/RK-RELEASE-NOTES-V*.txt &>/dev/null;then
-	# 	board_version_notes=$(ls $board_dir/RK-RELEASE-NOTES-V*.txt |sort -r |head -1)
-	# 	rm -f $SDK_ROOT_DIR/RK-RELEASE-NOTES-V*.txt
-	# 	test ! -f $board_version_notes || cp -f $board_version_notes $SDK_ROOT_DIR
-	# fi
+	echo "SDK: ${GLOBAL_SDK_VERSION}"
+	echo "Target: ${RK_BOARD_ID:-unknown}"
+	echo "Board config: $(realpath "$BOARD_CONFIG")"
+	echo "Output root: ${RK_OUTPUT_ROOT:-unknown}"
 
-	echo "Current Building Information:"
-	echo "Target cfg: $(realpath $BOARD_CONFIG)"
-	echo "Target Misc config:"
-	echo "$(env | grep "^RK_" | grep -v "=$" | sort)"
+	local var
+	echo "Effective configuration:"
+	for var in \
+		RK_ARCH RK_CHIP RK_BOOT_MEDIUM LF_TARGET_ROOTFS \
+		RK_KERNEL_DTS RK_KERNEL_DEFCONFIG RK_KERNEL_DEFCONFIG_FRAGMENT \
+		RK_UBOOT_DEFCONFIG RK_UBOOT_DEFCONFIG_FRAGMENT \
+		RK_BUILDROOT_DEFCONFIG RK_POST_OVERLAY RK_PARTITION_TABLE; do
+		[ -n "${!var:-}" ] && echo "  ${var}=${!var}"
+	done
 
-	make info -C ${SDK_SYSDRV_DIR}
-	make info -C ${SDK_MEDIA_DIR}
-
+	if [ -f "${RK_OUTPUT_ROOT:-}/config/manifest.txt" ]; then
+		echo "Manifest: ${RK_OUTPUT_ROOT}/config/manifest.txt"
+	fi
+	__SHOW_ACTIVE_CONFIG
 	build_check_power_domain
 }
-
 
 function build_check_power_domain() {
 	local dump_kernel_dtb_file
