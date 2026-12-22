@@ -111,7 +111,6 @@ function stage_dependency_fingerprint() {
 		;;
 	media)
 		hash_stage_paths \
-			"$project"/patches/media \
 			"$SDK_ROOT_DIR"/media/Makefile \
 			"$SDK_ROOT_DIR"/media/Makefile.param \
 			"$SDK_ROOT_DIR"/media/*/Makefile

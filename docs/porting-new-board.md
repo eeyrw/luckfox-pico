@@ -532,9 +532,9 @@ project/patches/packages/<pkg>/<version>/
 - Buildroot 全局 patch：`project/patches/buildroot/<pkg>/<version>/*.patch`
   - 通过 `BR2_GLOBAL_PATCH_DIR` 生效；当前只保留 uClibc/旧工具链无法绕过的最小兼容 patch
     （bluez5_utils、mpv、pppd、procps-ng）；
-- media 源码 patch：`project/patches/media/alsa-lib/1.1.5/`
-  - 仅在 `CONFIG_ALSA_LIB=y` 且走源码重建时使用；当前 `libv4l`/`argp` 及 ALSA 构建均使用
-    仓库自带 prebuilt 库，不再维护旧 vendor patch。详见 `docs/audio-notes.md`。
+- media 侧当前不维护 patch：`media/alsa-lib` 已升级为标准 `alsa-lib 1.2.13` 源码，
+  `libv4l/argp` 不再维护旧 patch；`CONFIG_ALSA_LIB=y` 时从标准源码直接构建。详见
+  `docs/audio-notes.md`。
 
 ### 4.4 设备驱动加载与媒体/IQ 数据
 

@@ -1,6 +1,6 @@
 */build
 */out
-#alsa-lib/alsa-lib-1.1.5/
+alsa-lib/alsa-lib-1.2.13/
 #avs
 #cfg
 #common_algorithm/common_algorithm/

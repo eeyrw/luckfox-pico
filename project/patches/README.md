@@ -8,9 +8,11 @@ patches/
 ├── linux/5.10.160/               # kernel 项目 patch（板级 kernel_src 工作树，-p1）
 ├── uboot/2017.09/                # U-Boot 项目 patch（当前无 delta）
 ├── buildroot/<pkg>/<ver>/        # Buildroot 全局 patch（BR2_GLOBAL_PATCH_DIR）
-├── media/alsa-lib/1.1.5/         # ALSA 源码重建 fallback（当前默认用 prebuilt）
 └── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd）
 ```
+
+media/alsa-lib 已升级到标准 `alsa-lib 1.2.13`（与 Buildroot 2025.02.21 一致），
+不再维护任何 media/ALSA patch；详见 [docs/audio-notes.md](../../docs/audio-notes.md)。
 
 ## 当前保留的 patch 及理由
 
@@ -86,33 +88,17 @@ legacy `busybox/1.27.2`：**0 个 patch**。标准 BusyBox 1.27.2 在 uClibc/GCC
   不适用于 ARM/aarch64；manpage/reproducible 补丁不影响功能，全部移除后 OpenSSL
   1.1.1h 从干净 tarball 完整编译通过。
 
-### ALSA 与 media
+### ALSA 与 media（0 个 patch）
 
-`media/alsa-lib` 现状：
+`media/alsa-lib` 已从旧 `1.1.5` + 3 个预编译 vendor tarball + 7 个 patch 升级为标准
+`alsa-lib-1.2.13.tar.bz2`，与 Buildroot 2025.02.21 一致；删除全部旧预编译包和 ALSA
+patch，`CONFIG_ALSA_LIB=y` 时直接使用当前工具链从干净源码构建（uClibc 自动
+`--without-versioned`）。历史 7 个 ALSA patch 的逐项作用（DCB 滤波、隐藏采集增益、
+silence 修复等）见 [docs/audio-notes.md](../../docs/audio-notes.md)。
 
-- SDK 自带预编译库 `alsa-lib-1.1.5-*.tar.bz2`（arm uclibc/glibc、aarch64）；`media/cfg/cfg.mk`
-  中 `CONFIG_ALSA_LIB ?= n`，当前所有 target 都未启用，正常 `media` 构建不会从源码编译
-  ALSA，也不会应用 ALSA patch。
-- `CONFIG_ALSA_LIB=y` 时 Makefile 优先解压预编译 tarball；只有预编译包不存在时才进入
-  `alsa-lib-1.1.5.tar.bz2` 源码路径并应用 `project/patches/media/alsa-lib/1.1.5/`。
-
-历史 ALSA patch 的行为分析：
-
-| 原 patch | 实际作用 | 处理 |
-| --- | --- | --- |
-| `0001-no-mmu.patch` | 无 MMU 平台把 `fork()` 换成 `vfork()` 并探测 `fork` | 已删除，ARM Linux/uClibc 有 MMU + fork |
-| `0002-dlmisc.patch` | FLAT 工具链缺 `dlfcn.h` 时提供空 RTLD 定义 | 已删除，uClibc 有动态加载/dlopen |
-| `0003-conditional-enabling-of-libdl-in-m4.patch` | 无 dlopen 平台在 `alsa.m4` 中条件去掉 `-ldl` | 已删除，当前平台有 libdl |
-| `0004-add-dcbfilter-16bit-process.patch` | 给 `snd_pcm_readi()` 加 16-bit 直流阻断滤波器（6 声道状态机）；代码在 `#ifdef DCB_FILTER_16BIT` 下，默认被注释掉，只有编译时手动定义才生效 | 已删除；这是非标准 vendor 音频效果，若未来需要应在应用/DSP 层实现，不修改 libasound |
-| `0005-add-gain-for-audio-input.patch` | 在每次 `snd_pcm_readi()` 末尾调用 `add_gain()`：读环境变量 `ALSA_LIB_ADD_GAIN`，把除最后两路外的每个 16-bit 样本左移 `level` 位（隐藏的采集增益）；预编译 `libasound.so` 中仍可见 `ALSA_LIB_ADD_GAIN` 字符串，环境未设置时无效果 | 已从源码 patch 删除；未来重新生成预编译库时使用标准 ALSA，不在库内保留隐藏环境变量 hack |
-| `0006-alsa-lib-fix-the-overflow-if-DCB_FILTER_16BIT-is-def.patch` | 把 DCB 滤波器的 `a1_y_prev` 从 `int16_t` 改为 `int32_t`，修复启用 DCB 时溢出 | 随 0004 一起删除 |
-| `0007-pcm-Fix-two-bugs-in-snd_pcm_area_silence.patch` | 上游修复：补静音 64-bit 批量处理后指针未推进到尾部；24-bit 样本只处理第一帧未循环；该 bug 会留下 PBS 数据或噪声 | 保留（仅源码 fallback；若升级 ALSA 到新版本可直接删除） |
-
-`libv4l/1.16.5`（12 个 patch）和 `argp/1.3`（3 个 patch）已删除：它们只在删除预编译
-tarball 后从源码重建时可达，正常构建始终用仓库预编译库（且 `CONFIG_LIBV4L ?= n`）。
-media Makefile 中对应 patch 复制逻辑已移除；`libv4l` 源码 fallback 现在使用标准上游源码。
-
-详细音频栈现状与后续建议见 [docs/audio-notes.md](../../docs/audio-notes.md)。
+`libv4l/1.16.5`（12 个 patch）和 `argp/1.3`（3 个 patch）也已删除：正常构建始终使用
+仓库预编译库（且 `CONFIG_LIBV4L ?= n`），对应 Makefile 中的 patch 复制逻辑已移除；
+`libv4l` 源码 fallback 使用标准上游源码。`project/patches/media` 目录已不存在。
 
 ### 其他
 

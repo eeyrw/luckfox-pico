@@ -1,63 +1,63 @@
-# 音频栈现状与 ALSA patch 说明
+# 音频栈现状与 ALSA 说明
 
-本文记录当前 SDK 中与音频相关的构建资产、历史 ALSA patch 的实际作用，以及后续做音频
-功能时的建议。平台后续会重点关注音频；原则是**优先使用标准上游 ALSA/内核接口，不把
-vendor 逻辑塞进 libasound**。
+本文记录当前 SDK 的音频构建路径和 ALSA 升级状态；平台后续重点关注音频。原则是
+**优先使用标准上游 ALSA/内核接口，不把 vendor 逻辑塞进 libasound**。
 
 ## 1. 当前构建路径
 
-- `media/alsa-lib/` 自带 `alsa-lib 1.1.5` 源码包和预编译库包：
-  - `alsa-lib-1.1.5-arm-rockchip830-linux-uclibcgnueabihf.tar.bz2`（当前 RV1106/RV1103 uClibc 平台）
-  - `alsa-lib-1.1.5-arm-rockchip830-linux-gnueabihf.tar.bz2`
-  - `alsa-lib-1.1.5-aarch64-rockchip1031-linux-gnu.tar.bz2`
-- `media/cfg/cfg.mk` 默认 `CONFIG_ALSA_LIB ?= n`，当前所有 target 都不启用 ALSA 源码构建。
-- `media/alsa-lib/Makefile` 在 `pre-built` 存在时直接解压预编译 tarball；只有删除预编译包
-  才会从 `alsa-lib-1.1.5.tar.bz2` 源码构建并应用
-  `project/patches/media/alsa-lib/1.1.5/`（当前仅保留一个上游 silence bug 修复）。
-- `media/libv4l/` 同样默认使用仓库预编译库，旧 `libv4l/argp` patch 已移除。
-- 应用侧 `project/app/uvc_app_tiny/` 含 UAC 相关模块和 `uvc_mpi_cfg.conf`；UVC 视频链路
-  的 ISP/MPP 说明见 [camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)。
+### Buildroot rootfs 中的 ALSA
 
-## 2. 历史 ALSA patch 都做了什么
+Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`。`luckfox_pico_w_defconfig`
+启用了 ALSA 工具/BlueZ ALSA 等（如 `BR2_PACKAGE_ALSA_UTILS`、`BR2_PACKAGE_BLUEZ_ALSA`），
+因此对应 target 的 rootfs 会由 Buildroot 正常构建/安装 `libasound.so.2.0.0` 和
+`alsamixer`/`aplay` 等工具；默认 `luckfox_pico_defconfig` 不启用 ALSA 组件。
 
-原始 `project/patches/media/alsa-lib/1.1.5/` 共 7 个 patch，已审计并清理为只剩 0007：
+### media 侧的 ALSA（已升级到 1.2.13）
 
-1. `0001-no-mmu.patch`：无 MMU 平台分支，探测 `fork()` 并在缺失时用 `vfork()` 替代。
-   当前 ARM Linux 有 MMU，不需要。
-2. `0002-dlmisc.patch`：为 FLAT/Blackfin 等无 `dlfcn.h` 的平台提供 RTLD 空定义并条件
-   包含头文件。uClibc 有动态加载，移除。
-3. `0003-conditional-enabling-of-libdl-in-m4.patch`：`alsa.m4` 对无 dlopen 平台去掉
-   `-ldl`。当前平台有 libdl，移除。
-4. `0004-add-dcbfilter-16bit-process.patch`：在 `snd_pcm_readi()` 中增加 6 声道 16-bit
-   直流阻断滤波器（`DCBDoing()` / `dc_filter_left/right1..3()`），代码整体包在
-   `#ifdef DCB_FILTER_16BIT` 中，但补丁自己只写了注释掉的 `//#define DCB_FILTER_16BIT`，
-   当前构建默认不生效。已删除；如后续产品需要 DC 阻断，建议在应用 DSP/ALSA 插件层
-   用标准接口实现，不修改 libasound 源码。
-5. `0005-add-gain-for-audio-input.patch`：在每次 `snd_pcm_readi()` 后调用 `add_gain()`；
-   运行时读取环境变量 `ALSA_LIB_ADD_GAIN`，若设置则把除最后两个通道以外的 16-bit
-   采集样本左移 `level` 位（隐藏的采集数字增益，`channels - 2` 是给音频回环通道留的）。
-   预编译 `libasound.so` 中仍可见 `ALSA_LIB_ADD_GAIN` 字符串，说明旧预编译库包含该
-   行为；环境变量未设置时函数空转。已从源码 patch 删除，后续重建预编译库应使用标准
-   行为；采集增益改由应用/ALSA 控件或上层音频处理完成。
-6. `0006-alsa-lib-fix-the-overflow-if-DCB_FILTER_16BIT-is-def.patch`：把 `0004` 中
-   `a1_y_prev` 从 `int16_t` 改为 `int32_t`，修复 DCB 开启时的乘法溢出。随 `0004` 删除。
-7. `0007-pcm-Fix-two-bugs-in-snd_pcm_area_silence.patch`：上游 2018 修复两个
-   `snd_pcm_area_silence()` bug：
-   - 64-bit 批量清零剩余样本时没有推进 `dst` 指针，导致重复清开头而非清尾部；
-   - 24-bit 格式只有单样本代码、没有循环，连续多帧静音不完整，会产生随机尾部数据/
-     爆音/噪声。
-   保留在源码 fallback patch 集中；若后续升级到新版本 ALSA（Buildroot 2025.02.21 自带
-   ALSA 1.2.13）则不再需要。
+- `media/alsa-lib/alsa-lib-1.2.13.tar.bz2`：标准上游源码包
+  （sha256 `8c4ff37553cbe89618e187e4c779f71a9bb2a8b27b91f87ed40987cc9233d8f6`），
+  与 Buildroot 2025.02.21 固定版本一致。
+- 已删除旧的 `alsa-lib 1.1.5` 源码包、三个旧预编译库 tarball、vendor 补丁和
+  `project/patches/media/alsa-lib` 目录；当前 media 侧 **0 个 ALSA patch**。
+- `media/cfg/cfg.mk` 默认 `CONFIG_ALSA_LIB ?= n`，当前 target 默认不编译它；需要时在
+  BoardConfig 中使用 `export CONFIG_ALSA_LIB=y` 启用。
+- `media/alsa-lib/Makefile` 启用后直接从干净源码构建；非 glibc（uClibc）工具链自动加
+  `--without-versioned`（与 Buildroot 行为一致），安装到 media 输出：
+  `include/alsa/*`、`root/usr/lib/libasound.so.2.0.0`。
+- 已用当前 uClibc 工具链验证源码构建通过（约 23s），生成 `libasound.so.2.0.0`
+  大小约 1.2MB，不再包含旧的 `ALSA_LIB_ADD_GAIN` 环境变量逻辑。
+- `media/libv4l/` 也使用标准源码/仓库自带预编译包，不再维护旧 `libv4l`/`argp` patch。
+- 应用侧 `project/app/uvc_app_tiny/` 含 UAC 相关模块和 `uvc_mpi_cfg.conf`；视频
+  ISP/MPP 说明见 [camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)。
 
-## 3. 后续音频工作的建议
+## 2. 旧 1.1.5 ALSA patch 清理记录（均不再需要）
 
-- **优先升级/采用标准 ALSA**：当前 `1.1.5` 很旧，若启用 `CONFIG_ALSA_LIB=y` 或做音频
-  功能，建议直接引入更新版 ALSA（对应 Buildroot 的 1.2.x 版本）并重建当前平台所需的
-  prebuilt tarball，而不是在 1.1.5 上继续叠加 vendor patch。
-- **隐藏环境变量/库内增益不要沿用**：`ALSA_LIB_ADD_GAIN` 这类库内左移会带来削波、
-  与硬件 PGA/数字增益重复、行为不可见等问题；应在应用层或 ALSA mixer/plugin 中显式
-  配置。
-- **采集/回放与 DSP 分层**：DCB/降噪/增益等放在应用或标准 ALSA 插件；内核层保留
-  I2S/PDM/ADC/DAC 与 mixer 控件，避免修改 libasound 私有逻辑。
-- **重建预编译库时同步清理**：替换 `media/alsa-lib/*.tar.bz2` 后，确认源码构建与
-  prebuilt 一致，并删除 `project/patches/media/alsa-lib` 中不再需要的 patch。
+原始 `project/patches/media/alsa-lib/1.1.5/` 共 7 个 vendor patch，已全部删除：
+
+1. `0001-no-mmu.patch`：无 MMU 平台探测/替代 `fork()`；当前 ARM Linux 有 MMU，不需要。
+2. `0002-dlmisc.patch`：无 `dlfcn.h` 的 FLAT 平台提供 RTLD 空定义；uClibc 有动态加载。
+3. `0003-conditional-enabling-of-libdl-in-m4.patch`：无 dlopen 平台从 `alsa.m4` 去掉
+   `-ldl`；当前平台有 libdl。
+4. `0004-add-dcbfilter-16bit-process.patch`：在 `snd_pcm_readi()` 中加入 16-bit 六声道
+   直流阻断滤波器，但整个功能包在默认关闭的 `#ifdef DCB_FILTER_16BIT` 中。属于 vendor
+   音频特效，不在 libasound 中继续保留。
+5. `0005-add-gain-for-audio-input.patch`：在 `snd_pcm_readi()` 后读取环境变量
+   `ALSA_LIB_ADD_GAIN`，左移除最后两路外的采集样本（隐藏增益 hack）。已删除；旧预编译
+   库中的该字符串也随旧 tarball 一起清理，采集增益应由应用/ALSA 控件显式完成。
+6. `0006-alsa-lib-fix-the-overflow-if-DCB_FILTER_16BIT-is-def.patch`：把 DCB 滤波器
+   的 `a1_y_prev` 从 `int16_t` 改为 `int32_t`，随 `0004` 一起删除。
+7. `0007-pcm-Fix-two-bugs-in-snd_pcm_area_silence.patch`：上游 2018 修复
+   `snd_pcm_area_silence()` 的尾部指针/24-bit 循环问题，会留下随机静音数据/爆音；
+   该修复已包含在 ALSA 1.2.13 中，patch 已删除。
+
+## 3. 后续音频工作建议
+
+- 当前 media 侧与 Buildroot 均已对齐标准 **alsa-lib 1.2.13**；升级 Buildroot 时同步升级
+  `media/alsa-lib` 源码版本，保持两边版本一致。
+- 标准 ALSA 1.2.13 在 uClibc/GCC 8.3 下已能直接构建，不再需要 vendor ALSA patch；
+  只有出现确定的 uClibc 编译阻塞时才在 `project/patches/media/` 新增最小 patch，并记录
+  原因。
+- 32-bit 采集/回放链路的增益、DC 阻断、降噪等音频处理放在应用、ALSA plugin 或 DSP
+  层；内核层保留 I2S/PDM/ADC/DAC/mixer 标准接口，避免修改 `media/alsa-lib` 私有行为。
+- 如后续开启 `CONFIG_ALSA_LIB=y`，请使用当前标准 1.2.13 源码和工具链直接编译；不要再
+  引入旧预编译 vendor tarball。

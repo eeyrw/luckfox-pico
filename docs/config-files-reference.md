@@ -125,9 +125,11 @@ project/patches/
 ├── linux/5.10.160/               # kernel 项目 patch（板级 kernel_src 工作树应用）
 ├── uboot/2017.09/                # U-Boot 项目 patch（当前无 delta）
 ├── buildroot/<pkg>/<ver>/        # Buildroot 全局 patch（仅保留必要 uClibc 兼容 patch）
-├── media/alsa-lib/1.1.5/         # ALSA 源码重建 fallback（当前默认用 prebuilt）
 └── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd 必要 patch）
 ```
+
+media/alsa-lib 已升级到标准 `alsa-lib 1.2.13`（与 Buildroot 2025.02.21 对齐），
+不再维护 media patch；详见 [audio-notes.md](audio-notes.md)。
 
 各 patch 是否保留、原因及已清理清单见 [project/patches/README.md](../project/patches/README.md)；
 音频相关分析与后续建议见 [audio-notes.md](audio-notes.md)。
