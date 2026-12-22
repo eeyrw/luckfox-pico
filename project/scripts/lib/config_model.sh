@@ -46,3 +46,53 @@ load_board_config_model() {
 		source "$f"
 	done
 }
+
+# Define partitions once as "name:size[@offset]:fs[:mount]" entries and
+# materialize the legacy bootargs/partition-variable forms consumed by current
+# packaging scripts. fs=raw/fit entries are omitted from filesystem config.
+set_partition_table() {
+	local entry name spec fs mount item
+	local cmd="" fs_table="" fs_cfg=""
+	local names=() specs=() fss=() mounts=()
+
+	for entry in "$@"; do
+		IFS=: read -r name spec fs mount <<<"$entry"
+		[ -n "$name" ] && [ -n "$spec" ] || {
+			echo "set_partition_table: invalid entry '$entry'" >&2
+			return 1
+		}
+		fs=${fs:-raw}
+		mount=${mount:-IGNORE}
+		names+=("$name")
+		specs+=("$spec")
+		fss+=("$fs")
+		mounts+=("$mount")
+		cmd="${cmd:+$cmd,}$spec($name)"
+	done
+
+	if [ -n "${PARTITION_FS_ORDER:-}" ]; then
+		local order=($PARTITION_FS_ORDER)
+		for name in "${order[@]}"; do
+			for i in "${!names[@]}"; do
+				if [ "${names[$i]}" = "$name" ]; then
+					fs=${fss[$i]}
+					if [ "$fs" != "raw" ] && [ "$fs" != "fit" ]; then
+						fs_cfg="${fs_cfg:+$fs_cfg,}${names[$i]}@${mounts[$i]}@$fs"
+					fi
+					break
+				fi
+			done
+		done
+	else
+		for i in "${!names[@]}"; do
+			fs=${fss[$i]}
+			if [ "$fs" != "raw" ] && [ "$fs" != "fit" ]; then
+				fs_cfg="${fs_cfg:+$fs_cfg,}${names[$i]}@${mounts[$i]}@$fs"
+			fi
+		done
+	fi
+
+	export RK_PARTITION_TABLE="$*"
+	export RK_PARTITION_CMD_IN_ENV="$cmd"
+	export RK_PARTITION_FS_TYPE_CFG="$fs_cfg"
+}

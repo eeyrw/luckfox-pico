@@ -194,11 +194,12 @@
 
 ### P2.4 统一分区表与镜像定义
 
-- [ ] **P2.4.1 用结构化分区表替换两套字符串**
+- [x] **P2.4.1 用结构化分区表替换两套字符串**
   - 在 storage profile 中维护单一分区表（名称、大小/偏移、FS/类型、镜像来源）
   - 由同一份定义派生 `mtdparts`/`blkdevparts`、env 大小/偏移、rootfs 挂载表/
     `S20linkmount`、各镜像打包参数和 update/factory 清单
   - 移除 `RK_PARTITION_CMD_IN_ENV` 与 `RK_PARTITION_FS_TYPE_CFG` 的同步维护
+  - 完成：storage profile/target override 统一使用 `set_partition_table` 单表定义，自动派生旧变量与 `RK_PARTITION_TABLE` manifest；旧变量仅作为过渡兼容输出保留
 - [ ] **P2.4.2 收敛 boot/FIT 镜像生成**
   - 统一 kernel `mkimg` 与 `project/scripts*/mk-fitimage.sh` 的 FIT/boot.img 生成逻辑
   - 合并 `project/scripts/` 与 `project/sfc_scripts/` 中重复的 FIT/压缩/恢复脚本

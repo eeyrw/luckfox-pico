@@ -6,4 +6,11 @@ load_board_config_model rv1103/luckfox-pico-plus sd_card buildroot sbc config_ov
 
 # Target-specific overrides
 unset RK_BUILD_APP_TO_OEM_PARTITION
-export RK_PARTITION_CMD_IN_ENV='32K(env),512K@32K(idblock),256K(uboot),32M(boot),256M(userdata),-(rootfs)'
+PARTITION_FS_ORDER="rootfs userdata oem"
+set_partition_table \
+	env:32K:raw \
+	idblock:512K@32K:raw \
+	uboot:256K:raw \
+	boot:32M:fit \
+	userdata:256M:ext4:/userdata \
+	rootfs:-:ext4:IGNORE

@@ -277,6 +277,7 @@ write_board_config_mk() {
 		echo "rootfs_overlays: ${RK_POST_OVERLAY:-}"
 		echo "partition_cmd: ${RK_PARTITION_CMD_IN_ENV:-}"
 		echo "partition_fs: ${RK_PARTITION_FS_TYPE_CFG:-}"
+		echo "partition_table: ${RK_PARTITION_TABLE:-}"
 	} >"${config_dir}/manifest.txt"
 }
 
