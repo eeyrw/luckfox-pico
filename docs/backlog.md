@@ -238,10 +238,10 @@
 
 ### P2.6 rootfs / oem / userdata 组装与 staging 统一
 
-- [~] **P2.6.1 重构板级输出目录**
-  - 已新增 `output/boards/<target>/stage/{rootfs,oem,userdata}/` 作为最终组装区；`build/` 与 `stage/boot/` 及现有 `work/out` 完整迁移仍待完成
-  - kernel/uboot/buildroot/media/app 只写 `build/`；安装物只写 `stage/`；最终镜像只写 `image/`
-  - 保持 `output/boards/<target>/` 隔离和必要的 `output/{out,image,config}` 兼容链接
+- [x] **P2.6.1 重构板级输出目录**
+  - 完成：`output/boards/<target>/build/{work,out,buildroot}/` 承载全部中间构建；`stage/{rootfs,oem,userdata,boot}/` 为最终组装/调试安装区；`image/` 只放最终镜像
+  - kernel/uboot 不再复制 `out/sysdrv_out`；media 不再复制 `out/media_out`，打包直接从 `build/work/{sysdrv,media}` 读取；board 根 `work/out/buildroot` 保留兼容链接，旧镜像目录迁移时清理
+  - 保持 `output/boards/<target>/` 隔离和 `output/{out,image,config}` 兼容链接；Pro Max SPI_NAND 重新构建 kernel/uboot/rootfs/media/firmware 验证通过
 - [x] **P2.6.2 Buildroot / overlay / app / media 统一组装**
   - Buildroot `TARGET_DIR`/产物直接进入 `stage/rootfs`，静态 overlay 由 Buildroot
     post-build 一次性应用

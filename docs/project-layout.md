@@ -61,16 +61,19 @@ project/
 
 几个关键约定：
 
-- **板级输出隔离**：输出位于 `output/boards/<board-id>/`，包含
-  `out/`（中间与打包输入）、`image/`（最终固件）、`config/board.mk`、
-  `buildroot/`（独立 Buildroot 树）、`work/`（sysdrv/内核/驱动/媒体/应用中间目录）。
-  根目录 `output/out`、`output/image`、`output/config` 为兼容符号链接，指向最近一次
-  实际构建的板。
+- **板级输出隔离**：输出位于 `output/boards/<board-id>/`：
+  - `build/`：全部中间构建（`build/work/` 的 sysdrv/内核/驱动/媒体/应用目录、
+    `build/buildroot/` Buildroot 树、`build/out/` stamps/打包输入）；
+  - `stage/`：最终组装区（`rootfs/`、`oem/`、`userdata/`、`boot/` 调试安装物）；
+  - `image/`：最终固件；`config/board.mk`：解析配置。
+  - 板根目录 `work`/`out`/`buildroot` 保留为指向 `build/*` 的兼容符号链接；
+    顶层 `output/out`、`output/image`、`output/config` 指向最近一次构建的板。
 - **只读命令无副作用**：`info`、`check`、`usage` 不创建/迁移输出目录，也不写
   `.env.txt`、启动脚本或 `board.mk`。
 - **stage stamp**：每个构建阶段成功后写入
-  `output/out/stamps/<stage>.stamp`（内容为当前 `board.mk` 的 MD5），
-  `firmware` 打包前检查 `rootfs`/`media`/`app` 是否缺失或过期并给出 warning。
+  `output/boards/<board-id>/build/out/stamps/<stage>.stamp`（兼容路径
+  `output/out/stamps/<stage>.stamp`，内容为当前 `board.mk` 的 MD5），`firmware`
+  打包前检查 `rootfs`/`media` 等依赖是否缺失或过期并直接失败。
 - **公共配置**：`project/mk/board_config.mk` 让各子 Makefile 读取同一份
   `board.mk`；`project/mk/common.mk` 提供颜色和 `RK_JOBS` 默认值。
 

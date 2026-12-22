@@ -278,7 +278,7 @@ output/boards/<board-id>/config/
    - 预处理 include 顺序：板级 `dts/` → `common/dts/` → vendor `arch/arm/boot/dts/`
      → kernel `scripts/dtc/include-prefixes`
    - 使用 kernel 自己的 `scripts/dtc/dtc`，`CONFIG_DTC_SYMBOLS=y` 时加 `-@`
-   - 输出到 `output/boards/<target>/work/objs_kernel/arch/arm/boot/dts/<dts>.dtb`
+   - 输出到 `output/boards/<target>/build/work/objs_kernel/arch/arm/boot/dts/<dts>.dtb`
    - 随后由 kernel `scripts/mkimg` 生成 `resource.img` 和 `boot.img`
 4. 不向 vendor kernel 树复制/软链板级文件。
 
@@ -368,10 +368,10 @@ project/patches/
   - 对应 Makefile 通过相对路径引用，不再放在 media 包源码目录旁
 - kernel 项目 patch：`project/patches/linux/5.10.160/`
   - `sync-patched-source.sh` 在 `<RK_WORK_DIR>/kernel_src/` 创建干净 vendor 基线
-    的板级工作树并应用 patch，列表写入 `work/sysdrv/kernel_patches.list`
+    的板级工作树并应用 patch，列表写入 `build/work/sysdrv/kernel_patches.list`
 - U-Boot 项目 patch：`project/patches/uboot/2017.09/`
   - 当前无项目自有源码 delta；构建时在 `<RK_WORK_DIR>/uboot/u-boot/` 工作树应用，
-    列表写入 `work/sysdrv/uboot_patches.list`
+    列表写入 `build/work/sysdrv/uboot_patches.list`
 - kernel/U-Boot 的 vendor 源码树 `sysdrv/source/...` 保持只读；若存在旧解包/构建残留，
   先清理未跟踪文件再构建（如 `git clean -fdx sysdrv/source/uboot`）。
 
@@ -385,7 +385,7 @@ project/patches/
 - U-Boot 项目 patch：放 `project/patches/uboot/2017.09/*.patch`（`patch -p1`，
   路径相对 U-Boot 源码根）；构建时在 `<RK_WORK_DIR>/uboot/u-boot/` 工作树应用；
 - 实际应用列表与 SHA-256 记录到
-  `output/boards/<board-id>/work/sysdrv/{kernel,uboot}_patches.list`；
+  `output/boards/<board-id>/build/work/sysdrv/{kernel,uboot}_patches.list`；
 - 不建议直接修改 vendor `sysdrv/source/...` 树。
 
 ## 7. Rootfs overlay 与启动脚本

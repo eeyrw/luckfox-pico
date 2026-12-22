@@ -25,7 +25,9 @@ media_src := $(filter-out ./samples/,$(media_src))
 ################################################################################
 all: media_libs
 	make -C ./samples
+ifneq ($(strip $(RK_PROJECT_PATH_MEDIA)),$(strip $(RK_MEDIA_OUTPUT)))
 	$(call MAROC_COPY_PKG_TO_MEDIA_OUTPUT, $(RK_PROJECT_PATH_MEDIA), $(RK_MEDIA_OUTPUT))
+endif
 
 media_libs:
 	@rm -rf $(RK_MEDIA_OUTPUT)

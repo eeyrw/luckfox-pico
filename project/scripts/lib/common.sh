@@ -132,10 +132,11 @@ configure_board_output_paths() {
 
 	export RK_BOARD_ID="$board_id"
 	export RK_OUTPUT_ROOT="${RK_OUTPUT_ROOT:-$SDK_ROOT_DIR/output/boards/$RK_BOARD_ID}"
-	export RK_WORK_DIR="${RK_WORK_DIR:-$RK_OUTPUT_ROOT/work}"
+	export RK_BUILD_DIR="$RK_OUTPUT_ROOT/build"
+	export RK_WORK_DIR="${RK_WORK_DIR:-$RK_BUILD_DIR/work}"
 	export SYSDRV_OUT_DIR="$RK_WORK_DIR/sysdrv"
 	export SYSDRV_KERNEL_OBJS_BASE="$RK_WORK_DIR"
-	export BUILDROOT_DIR="$RK_OUTPUT_ROOT/buildroot"
+	export BUILDROOT_DIR="$RK_BUILD_DIR/buildroot"
 	export RK_MEDIA_OUTPUT="$RK_WORK_DIR/media"
 }
 
@@ -153,10 +154,36 @@ prepare_board_output_layout() {
 
 	legacy_id="${LEGACY_BOARD_ID:-${RK_LEGACY_BOARD_ID:-$RK_BOARD_ID}}"
 	legacy_root="$SDK_ROOT_DIR/output/boards/$legacy_id"
-	legacy_work="$legacy_root/work"
-	legacy_buildroot="$legacy_root/buildroot"
+	legacy_work="$legacy_root/build/work"
+	legacy_buildroot="$legacy_root/build/buildroot"
 
-	mkdir -p "$RK_OUTPUT_ROOT" "$RK_WORK_DIR" "$SDK_ROOT_DIR/output/boards"
+	mkdir -p "$RK_OUTPUT_ROOT" "$RK_BUILD_DIR" "$SDK_ROOT_DIR/output/boards"
+
+	# Move real board directories under build/ and keep board-root links for
+	# old tooling and for Buildroot trees that embedded their original path.
+	local build_names=(work out buildroot)
+	for name in "${build_names[@]}"; do
+		local real="$RK_OUTPUT_ROOT/$name"
+		local moved="$RK_BUILD_DIR/$name"
+		if [ -e "$real" ] && [ ! -L "$real" ]; then
+			if [ ! -e "$moved" ] || [ -z "$(ls -A "$moved" 2>/dev/null)" ]; then
+				[ -d "$moved" ] && rmdir "$moved"
+				mv "$real" "$moved"
+			else
+				local backup="$RK_BUILD_DIR/${name}.legacy.$(date +%s)"
+				msg_warn "Migrating legacy board/$name to $backup"
+				mv "$real" "$backup"
+			fi
+		fi
+		if [ "$name" = out ] && [ -d "$moved" ]; then
+			# Old mirror directories were superseded by build/work and stage/.
+			rm -rf "$moved/sysdrv_out" "$moved/media_out" "$moved/oem" \
+				"$moved/userdata" "$moved/app_out" "$moved"/rootfs_*
+		fi
+		mkdir -p "$moved"
+		[ -L "$real" ] || ln -sfn "build/$name" "$real"
+	done
+	mkdir -p "$RK_WORK_DIR"
 
 	for name in out image config; do
 		link="$SDK_ROOT_DIR/output/$name"
@@ -178,7 +205,7 @@ prepare_board_output_layout() {
 	ln -sfn "boards/$RK_BOARD_ID" "$SDK_ROOT_DIR/output/current"
 
 	# One-time migration of legacy shared build directories into the legacy
-	# board's workspace so existing build artifacts are not lost.
+	# board's build workspace so existing build artifacts are not lost.
 	if [ -d "$SDK_SYSDRV_DIR/out" ] && [ ! -L "$SDK_SYSDRV_DIR/out" ] &&
 		[ ! -e "$legacy_work/sysdrv" ]; then
 		mkdir -p "$legacy_work"
@@ -202,7 +229,13 @@ prepare_board_output_layout() {
 			# (e.g. output/host/bin/fakeroot). Keep the old path resolvable
 			# solely for migrated legacy trees; fresh builds do not use it.
 			mkdir -p "$SDK_SYSDRV_DIR/source/buildroot"
+			mkdir -p "$legacy_root/build"
+			[ -e "$legacy_root/buildroot" ] || mkdir -p "$legacy_root/buildroot"
 			ln -sfn "$legacy_buildroot/$name" "$SDK_SYSDRV_DIR/source/buildroot/$name"
+			if [ -d "$legacy_root/buildroot" ] && [ ! -L "$legacy_root/buildroot" ] && [ -z "$(ls -A "$legacy_root/buildroot" 2>/dev/null)" ]; then
+				rmdir "$legacy_root/buildroot"
+			fi
+			[ -e "$legacy_root/buildroot" ] || ln -sfn "build/buildroot" "$legacy_root/buildroot"
 		fi
 	done
 	if [ -d "$SDK_MEDIA_DIR/out" ] && [ ! -L "$SDK_MEDIA_DIR/out" ] &&

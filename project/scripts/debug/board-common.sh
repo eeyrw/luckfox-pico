@@ -73,21 +73,7 @@ board_rsync() {
 
 resolve_output_dirs() {
 	IMAGE_DIR=${IMAGE_DIR:-$SDK_ROOT_DIR/output/image}
-	OUT_DIR=${OUT_DIR:-$SDK_ROOT_DIR/output/out}
 	BOARD_MK=${BOARD_MK:-$SDK_ROOT_DIR/output/config/board.mk}
-
-	if [ -z "${ROOTFS_DIR:-}" ]; then
-		local d matches=()
-		for d in "$OUT_DIR"/rootfs_*; do
-			[ -d "$d" ] && matches+=("$d")
-		done
-		if [ "${#matches[@]}" -eq 1 ]; then
-			ROOTFS_DIR=${matches[0]}
-		elif [ "${#matches[@]}" -gt 1 ]; then
-			die "Multiple rootfs staging dirs under $OUT_DIR; set ROOTFS_DIR explicitly"
-		fi
-	fi
-	OEM_DIR=${OEM_DIR:-$OUT_DIR/oem}
 
 	local current_board=""
 	if [ -L "$SDK_ROOT_DIR/output/current" ] || [ -d "$SDK_ROOT_DIR/output/current" ]; then
@@ -95,4 +81,8 @@ resolve_output_dirs() {
 	fi
 	BOARD_ID=${BOARD_ID:-${current_board##*/}}
 	[ -n "$BOARD_ID" ] && [ "$BOARD_ID" != "/" ] || BOARD_ID=current
+
+	local stage_dir=${STAGE_DIR:-$SDK_ROOT_DIR/output/boards/$BOARD_ID/stage}
+	ROOTFS_DIR=${ROOTFS_DIR:-$stage_dir/rootfs}
+	OEM_DIR=${OEM_DIR:-$stage_dir/oem}
 }

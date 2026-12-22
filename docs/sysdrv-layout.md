@@ -63,10 +63,10 @@ sysdrv/
 | `targets.mk` | `all`（`uboot kernel rootfs env`）、`clean`、`distclean`、`info`、`help` |
 | `config.mk` | 板级配置到 `SYSDRV_*` 的映射、编译落盘路径、分区变量、驱动模块路径 |
 | `prepare.mk` | `prepare`：创建 `SYSDRV_DIR_OUT_{IMAGE,BOARD,PC,ROOTFS}` |
-| `uboot.mk` | `uboot_prepare_src`（建板级 `work/uboot/u-boot` 与 `rkbin`，应用 `project/patches/uboot/`）、`uboot`：调用工作树 `make.sh`，复制 `uboot.img`、`idblock.img`、`download.bin` |
-| `kernel.mk` | `kernel_prepare_src`（从 vendor 基线建板级 `work/kernel_src` 并应用 `project/patches/linux/`）、`kernel`、`kernel_menuconfig`、`kernel_savedefconfig`、`kernel_clean` |
+| `uboot.mk` | `uboot_prepare_src`（建板级 `build/work/uboot/u-boot` 与 `rkbin`，应用 `project/patches/uboot/`）、`uboot`：调用工作树 `make.sh`，复制 `uboot.img`、`idblock.img`、`download.bin` |
+| `kernel.mk` | `kernel_prepare_src`（从 vendor 基线建板级 `build/work/kernel_src` 并应用 `project/patches/linux/`）、`kernel`、`kernel_menuconfig`、`kernel_savedefconfig`、`kernel_clean` |
 | `buildroot.mk` | `rootfs_prepare`、`buildroot_create`、`buildroot`、`buildroot_menuconfig`、`buildroot_savedefconfig`、`buildroot_clean` |
-| `rootfs.mk` | `rootfs`：打包 rootfs tar、调用 `rootfs_{ubi,jffs2,squashfs,erofs,ext4,initramfs}`、`strip` |
+| `rootfs.mk` | `rootfs`：在 `build/work/sysdrv/rootfs_<libc>_<chip>/` 生成 rootfs、调用 `rootfs_{ubi,jffs2,squashfs,erofs,ext4,initramfs}`、`strip` |
 | `tools.mk` | `pctools`、`boardtools` 及其 clean；包含 `tools/pc`、`tools/board` 的聚合 Makefile |
 | `drv.mk` | `drv`：编译内核模块并安装外置驱动到 `SYSDRV_KERNEL_MOD_PATH`、`drv_clean` |
 | `env.mk` | `env`：使用 `mkenvimage` 生成 `env.img` |
@@ -88,9 +88,9 @@ pctools -> prepare -> 构建 tools/pc 下宿主机工具
 boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
 ```
 
-`rootfs.mk` 的最终 `rootfs` 目标会把 `rootfs_<libc>_<chip>` 打成 tar，复制到
-`output/boards/<board>/out/sysdrv_out/`，随后 `project/scripts/lib/build.sh` 解压到
-`out/rootfs_<libc>_<chip>/` 供 firmware 打包。
+`rootfs.mk` 的最终 `rootfs` 目标在 `output/boards/<board>/build/work/sysdrv/rootfs_<libc>_<chip>/`
+生成 rootfs 目录（不再生成中间 tar）；随后 `project/scripts/lib/build.sh::build_rootfs`
+直接复制到 `output/boards/<board>/stage/rootfs/` 供固件打包。
 
 ## 3. `sysdrv/source/`
 
@@ -100,14 +100,14 @@ boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
 | `source/uboot/rkbin/` | Rockchip 预编译 loader/工具与 `RKBOOT/*.ini`，只读基线；构建复制到板级工作区使用 |
 | `source/kernel/` | Linux 5.10 干净 vendor 基线，只读；板级 DTS/DTSI 与 fragment 在 `project/boards/`，项目源码 patch 在 `project/patches/linux/5.10.160/` |
 | `source/mcu/` | RT-Thread MCU 工程（`build.sh` + `rt-thread/` + `project/`），由 `./build.sh mcu` 调用；首次需要下载 RISC-V 工具链 |
-| `source/buildroot/` | 旧版共享 Buildroot 工作目录；板级构建模式使用 `output/boards/<board>/buildroot/buildroot-2025.02.21/`，这里仅在迁移旧工作区时保留一个兼容 symlink，避免老构建产物路径失效 |
+| `source/buildroot/` | 旧版共享 Buildroot 工作目录；板级构建模式使用 `output/boards/<board>/build/buildroot/buildroot-2025.02.21/`，这里仅在迁移旧工作区时保留一个兼容 symlink，避免老构建产物路径失效 |
 
-> 内核源码工作树在 `output/boards/<board>/work/kernel_src/`，内核 out 目录在
-> `output/boards/<board>/work/objs_kernel/`（recovery 为 `objs_kernel_recovery`）；
-> U-Boot 工作树与 `rkbin` 副本在 `output/boards/<board>/work/uboot/`。构建通过
+> 内核源码工作树在 `output/boards/<board>/build/work/kernel_src/`，内核 out 目录在
+> `output/boards/<board>/build/work/objs_kernel/`（recovery 为 `objs_kernel_recovery`）；
+> U-Boot 工作树与 `rkbin` 副本在 `output/boards/<board>/build/work/uboot/`。构建通过
 > `project/scripts/sync-patched-source.sh` 从 vendor 基线创建板级工作树并应用 patch，
 > 不再修改 `sysdrv/source` 树。Buildroot 源码树解压到
-> `output/boards/<board>/buildroot/buildroot-2025.02.21/`。
+> `output/boards/<board>/build/buildroot/buildroot-2025.02.21/`。
 
 ## 4. `sysdrv/drv_ko/`
 
@@ -128,7 +128,8 @@ boardtools -> 按 RK_ENABLE_* / 启动介质选择性构建 tools/board
   `drivers/Makefile` 追加条目来编译（后续计划改为 out-of-tree/staging 方式），这是
   `docs/backlog.md` 中尚未完成的源码树副作用项。
 - `kernel_drv_ko` 作为模块汇总输出位于
-  `output/boards/<board>/work/sysdrv/kernel_drv_ko/`，并复制到 `out/sysdrv_out/`。
+  `output/boards/<board>/build/work/sysdrv/kernel_drv_ko/`，打包时直接复制到
+  `stage/oem/usr/ko/`，不再经过 `out/sysdrv_out` 镜像目录。
 
 ## 5. `sysdrv/tools/board/` —— 板端工具与资源
 

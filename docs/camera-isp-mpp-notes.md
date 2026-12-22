@@ -503,7 +503,7 @@ SAD/滤波等请用 CPU NEON、RGA 或 ISP 替代。
 - 本仓库内核 DTS 摄像头链路：
   `project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106-luckfox-pico-pro-max-ipc.dtsi`
 - Luckfox 官方 GStreamer/CSI 示例与 `rk_mpi_vi`/`rk_mpi_vpss`/`rk_mpi_venc`
-  头文件：`output/out/media_out/include/`
+  头文件：`output/boards/<board-id>/build/work/media/include/`
 
 ### SC3336 资料
 

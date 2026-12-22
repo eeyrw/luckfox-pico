@@ -152,7 +152,7 @@ export BOARD_PASSWORD=luckfox
 
 脚本行为：
 
-- Rootfs 同步：`rootfs_<libc>_<chip>/ -> board:/`
+- Rootfs 同步：`output/boards/<board-id>/stage/rootfs/ -> board:/`
   - 使用 `rsync -aH --no-times --checksum --delete --numeric-ids --itemize-changes`
   - 只传输内容真正变化的文件（`--checksum`），默认删除宿主 staging 中已不存在的旧文件
   - 排除挂载点/易变运行目录：
@@ -160,7 +160,7 @@ export BOARD_PASSWORD=luckfox
     `/root/.ssh`、`/var/run`、`/var/log`、`/var/lock`、`/var/tmp`、`/var/lib/misc`、
     `/var/lib/seedrng`、`/var/db/dhcpcd`、`/var/empty`、`/etc/random-seed`、`/etc/luckfox.cfg`、
     `/etc/ssh/ssh_host_*`、`/etc/mtab`
-- OEM 同步：`out/oem/ -> board:/oem/`
+- OEM 同步：`output/boards/<board-id>/stage/oem/ -> board:/oem/`
   - 当前板 `RK_BUILD_APP_TO_OEM_PARTITION=y`，`/oem` 是独立 UBIFS，存放驱动模块、rkipc、
     媒体库/样例、IQ 文件等；默认也会同步 `/oem`，并保留板端 `/oem/.*`（如 `.config`、history）。
 - `--root-only`：只同步 `/`，不同步 `/oem`。
@@ -182,15 +182,18 @@ rsync -aH --no-times --checksum --delete --numeric-ids --itemize-changes \
   --exclude=/etc/mtab --exclude='/var/run' --exclude='/var/log' --exclude='/var/lock' \
   --exclude='/var/tmp' --exclude='/var/lib/misc' --exclude='/var/lib/seedrng' \
   --exclude='/var/db/dhcpcd' --exclude='/var/empty' --exclude='/etc/random-seed' \
-  -e ssh output/out/rootfs_uclibc_rv1106/ root@172.32.0.93:/
+  -e ssh output/boards/SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC/stage/rootfs/ \
+  root@172.32.0.93:/
 
 # OEM
 rsync -aH --no-times --checksum --delete --numeric-ids --itemize-changes \
-  --exclude='/.*' -e ssh output/out/oem/ root@172.32.0.93:/oem/
+  --exclude='/.*' -e ssh \
+  output/boards/SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC/stage/oem/ \
+  root@172.32.0.93:/oem/
 ```
 
-> 上面的 rootfs 路径以当前输出为准：直接使用 `output/out/rootfs_uclibc_rv1106/` 即可
-> （`output/out` 是当前板级输出的兼容符号链接）。
+> 上面的 rootfs/oem 路径为当前板级 `stage/` 最终组装区；`update-rootfs.sh` 默认自动解析
+> `output/boards/<board-id>/stage/{rootfs,oem}`（`output/current` 指向当前板）。
 
 ### 3.3 需要整包更新 rootfs 时
 
@@ -218,7 +221,7 @@ recovery/离线环境，不要在正在运行的 rootfs 上直接对 `/dev/mtd6`
 reboot-mode 驱动写入 `0x5242C301`；下次启动时进入 Rockchip USB 下载模式。
 
 > 当前 Buildroot 的 BusyBox 1.37.0 已应用
-> `project/buildroot/patches/busybox/1.37.0/0101-halt-Support-rebooting-with-arg.patch`，
+> `project/patches/buildroot/busybox/1.37.0/0101-halt-Support-rebooting-with-arg.patch`，
 > 所以 `busybox reboot loader` 也可用（`reboot --help` 不会显示参数，但实测能进入下载模式）。
 > `rk-reboot` 仍保留，作为显式、可校验模式参数的独立工具，且不依赖 BusyBox 补丁。
 
@@ -337,7 +340,7 @@ Rockchip 的 **Thunder Boot（TB）快速启动方案** 在 Luckfox SDK 中的�
 # 2) 改 Buildroot rootfs / 脚本 / app / media / 驱动模块
 ./project/scripts/debug/update-rootfs.sh --build --reboot
 
-# 3) 只调 app 或 /oem 下内容（先保证 out/oem 已更新）
+# 3) 只调 app 或 /oem 下内容（先保证 stage/oem 已更新）
 ./project/scripts/debug/update-rootfs.sh --oem-only --dry-run
 ./project/scripts/debug/update-rootfs.sh --oem-only --reboot
 ```
