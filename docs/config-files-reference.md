@@ -6,6 +6,7 @@ fragment、patch、rootfs overlay 等文件的位置和使用方式。当前仍�
 
 相关文档：
 
+- [新增一块板：SDK 移植与配置指南](porting-new-board.md)
 - [设备树与 Overlay](device-tree-overlay.md)
 - [UVC app 试跑](uvc-app.md)
 - [摄像头链路 / ISP / MPP 调研](camera-isp-mpp-notes.md)
@@ -459,6 +460,9 @@ project/rootfs/overlays/
 ```
 
 ## 9. 新增一块板/一个组合的最小步骤
+
+完整的移植流程、各层文件增删改、patch 规则和 bring-up 验收清单见
+[porting-new-board.md](porting-new-board.md)；下面是最小校验步骤。
 
 1. 在 `project/boards/<soc>/<board>/` 放置 `board.mk` 和 `dts/` 文件（复杂共享 dtsi 放到
    `project/boards/<soc>/common/dts/`）；

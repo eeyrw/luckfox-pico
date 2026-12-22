@@ -17,6 +17,7 @@
 - [内核 defconfig 修改](kernel-defconfig.md)
 - [设备树与设备树 Overlay](device-tree-overlay.md)
 - [编译与烧写](build-and-flash.md)
+- [新增一块板：SDK 移植与配置指南](porting-new-board.md)
 - [工程整理 Backlog](backlog.md)
 
 ## 快速入口
