@@ -497,34 +497,36 @@ function __PREPARE_BOARD_CFG() {
 }
 
 
+function __board_hook_path() {
+	local hook=$1
+	[ -n "$hook" ] || return 1
+	printf '%s/%s\n' "$PROJECT_TOP_DIR/rootfs/scripts" "$hook"
+}
+
+
 function __RUN_POST_BUILD_SCRIPT() {
-	local tmp_path
-	tmp_path=$(realpath $BOARD_CONFIG)
-	tmp_path=$(dirname $tmp_path)
-	if [ -f "$tmp_path/$RK_POST_BUILD_SCRIPT" ]; then
-		$tmp_path/$RK_POST_BUILD_SCRIPT
+	local hook
+	hook=$(__board_hook_path "$RK_POST_BUILD_SCRIPT") || return 0
+	if [ -f "$hook" ]; then
+		"$hook"
 	fi
 }
 
 
 function __RUN_PRE_BUILD_OEM_SCRIPT() {
-	local tmp_path
-	tmp_path=$(realpath $BOARD_CONFIG)
-	tmp_path=$(dirname $tmp_path)
-
-	if [ -f "$tmp_path/$RK_PRE_BUILD_OEM_SCRIPT" ]; then
-		bash -x $tmp_path/$RK_PRE_BUILD_OEM_SCRIPT
+	local hook
+	hook=$(__board_hook_path "$RK_PRE_BUILD_OEM_SCRIPT") || return 0
+	if [ -f "$hook" ]; then
+		bash -x "$hook"
 	fi
-
 }
 
 
 function __RUN_POST_BUILD_USERDATA_SCRIPT() {
-	local tmp_path
-	tmp_path=$(realpath $BOARD_CONFIG)
-	tmp_path=$(dirname $tmp_path)
-	if [ -f "$tmp_path/$RK_PRE_BUILD_USERDATA_SCRIPT" ]; then
-		bash -x $tmp_path/$RK_PRE_BUILD_USERDATA_SCRIPT
+	local hook
+	hook=$(__board_hook_path "$RK_PRE_BUILD_USERDATA_SCRIPT") || return 0
+	if [ -f "$hook" ]; then
+		bash -x "$hook"
 	fi
 }
 

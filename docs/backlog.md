@@ -278,10 +278,12 @@
 
 ### P2.8 清理兼容层、文档与全组合回归
 
-- [ ] **P2.8.1 移除迁移兼容层**
+- [~] **P2.8.1 移除迁移兼容层**
   - 删除旧 `project/cfg/BoardConfig_IPC/` 真实配置（保留必要目标映射或彻底切换）
   - 删除重复脚本、未引用的 vendor 树内 Luckfox 文件、旧输出迁移临时代码
   - 确认 `project/buildroot/`、`project/patches/`、`project/boards/` 为唯一事实来源
+  - 进展：已删除 15 个旧 BoardConfig 包装，`build.sh`/`lunch` 直接读取 `project/targets/`；15 个分散 profile 文件收敛为 `profiles/{storage,system,features}.mk` 三张表；pre/post 钩子脚本迁到 `project/rootfs/scripts/`；15 个 target 解析变量与迁移前逐项一致
+  - 待办：EMMC/SD 后台构建完成后清理旧 `project/cfg` 临时目录、重新跑 15 组合配置回归并补文档
 - [ ] **P2.8.2 文档更新**
   - 更新 `docs/build-flow.md`、`docs/project-layout.md`、`docs/sysdrv-layout.md`、
     `docs/device-tree-overlay.md`、`docs/backlog.md`

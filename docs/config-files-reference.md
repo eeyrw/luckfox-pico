@@ -21,18 +21,16 @@ project/
 │   ├── rv1106/<board>/{board.mk,dts/,linux/config/}
 │   ├── rv1103/common/{common.mk,dts/}
 │   └── rv1103/<board>/{board.mk,dts/}
-├── profiles/                       # 可复用配置片段
-│   ├── storage/{emmc,sd_card,spi_nand}.mk
-│   ├── rootfs/{buildroot,busybox}.mk
-│   ├── product/{sbc,fastboot}.mk
-│   └── features/{base_overlay,config_overlay,wifi,wifibt,rgb,webbee,86panel,ppp_sim7600g,nocsi}.mk
-├── targets/                        # 成品组合；文件名与旧 BoardConfig 同名
+├── profiles/                       # 可复用配置表
+│   ├── storage.mk                  # emmc / sd_card / spi_nand 分区与存储配置
+│   ├── system.mk                   # rootfs(buildroot/busybox) 与 product(sbc/fastboot)
+│   └── features.mk                 # wifi/rgb/overlay 等 feature 开关
+├── targets/                        # 成品组合，唯一 BoardConfig 入口
 │   └── BoardConfig-*.mk
-├── cfg/BoardConfig_IPC/
-│   ├── BoardConfig-*.mk            # 兼容包装，source ../targets/同名文件
-│   ├── overlay/overlay-*           # rootfs 静态 overlay 目录
-│   └── luckfox-*.sh                # pre/post 打包脚本
-├── buildroot/                      # BR2_EXTERNAL（BoardConfig/defconfigs/patch/overlay post-build）
+├── rootfs/
+│   ├── overlays/overlay-*          # rootfs 静态 overlay 目录
+│   └── scripts/luckfox-*.sh        # pre/post 打包钩子脚本
+├── buildroot/                      # BR2_EXTERNAL（defconfigs/board/post-build）
 ├── patches/                        # 项目 patch 仓库
 │   ├── buildroot/<pkg>/<version>/  # Buildroot 全局 patch
 │   └── packages/<pkg>/<version>/   # 板级工具包 patch
@@ -72,16 +70,12 @@ SoC common
   → 目标文件的显式覆盖（少量差异）
 ```
 
-- 每层文件是普通 bash 片段，`export RK_/LF_/CONFIG_` 变量；
-- 后面的层覆盖前面；
-- 列表类（如 `RK_POST_OVERLAY`）只在 feature 里用 `append_var` 追加；
-- 新 target `project/targets/BoardConfig-*.mk` 只负责组合和少量差异覆盖；
-- 旧 `project/cfg/BoardConfig_IPC/BoardConfig-*.mk` 是兼容包装：
-  ```bash
-  source ".../project/targets/BoardConfig-xxx.mk"
-  ```
-  所以现有 `./build.sh lunch`、`--board BoardConfig-*.mk`、输出目录 board-id 和管理
-  脚本继续兼容。
+- `project/targets/BoardConfig-*.mk` 是唯一的 BoardConfig 入口；旧
+  `project/cfg/BoardConfig_IPC/BoardConfig-*.mk` 包装层已删除；
+- board/common 是普通 bash 片段；storage/rootfs/product/features 由
+  `profiles/{storage,system,features}.mk` 中的表驱动函数加载；
+- 后面的层覆盖前面；列表类（如 `RK_POST_OVERLAY`）用 `append_var` 追加；
+- target 文件只负责组合和少量差异覆盖。
 
 ### 2.2 15 个目标组合
 
@@ -144,19 +138,14 @@ project/boards/rv1106/luckfox-pico-pro-max/
 └── linux/config/                 # 可选板级 fragment
 ```
 
-### 3.3 存储与分区：`project/profiles/storage/*.mk`
+### 3.3 存储与分区：`project/profiles/storage.mk`
 
-文件：
-
-- `emmc.mk`
-- `sd_card.mk`
-- `spi_nand.mk`
-
-每个 storage profile 负责：
+`load_storage_profile` 按 `emmc` / `sd_card` / `spi_nand` 分支返回三组事实：
 
 1. `RK_BOOT_MEDIUM`
 2. 默认 U-Boot fragment（EMMC/SD 用 `rk-emmc.config`，SPI NAND 用 `rk-sfc.config`）
-3. 分区表和文件系统表，通过 `set_partition_table` 定义：
+3. 分区表和文件系统表，通过 `set_partition_table` 定义（存储差异本质上就是这三项；
+   fastboot/TB 的 meta/boot/ramdisk 等特殊布局仍由 fastboot target 覆盖）：
 
 ```bash
 PARTITION_FS_ORDER="rootfs oem userdata"
@@ -181,44 +170,45 @@ set_partition_table \
 `RK_PARTITION_CMD_IN_ENV` / `RK_PARTITION_FS_TYPE_CFG` 当前仅作为打包脚本的过渡兼容输出，
 后续 P2.6 会直接消费结构化表。
 
-### 3.4 rootfs 形态：`project/profiles/rootfs/*.mk`
+### 3.4 rootfs 与产品形态：`project/profiles/system.mk`
 
-- `buildroot.mk`：`LF_TARGET_ROOTFS=buildroot`、默认 kernel/U-Boot defconfig、
+`load_rootfs_profile`：
+
+- `buildroot`：`LF_TARGET_ROOTFS=buildroot`、默认 kernel/U-Boot defconfig、
   `RK_ENABLE_ROCKCHIP_TEST=y`、`RK_PRE_BUILD_USERDATA_SCRIPT`、
   默认 `RK_BUILDROOT_DEFCONFIG=luckfox_pico_defconfig`
-- `busybox.mk`：`LF_TARGET_ROOTFS=busybox`（仅旧 fastboot/recovery 路径使用）
+- `busybox`：`LF_TARGET_ROOTFS=busybox`（仅旧 fastboot/recovery 路径使用）
+
+`load_product_profile`：
+
+- `sbc`：`RK_BUILD_APP_TO_OEM_PARTITION=y`、`RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-oem-pre.sh`
+- `fastboot`（历史 fastboot/TB 产品）：
+  - `RK_ENABLE_FASTBOOT=y`、`RK_ENABLE_RNDIS=y`、`RK_TINY_META=n`
+  - `RK_META_SIZE=393216`、`RK_UBOOT_RKBIN_MCU_CFG=rv1106_evb-SC3338-ADC`
+  - `RK_KERNEL_DEFCONFIG=luckfox_rv1106_linux_tb_defconfig`
+  - `RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT=...`、`RK_POST_OVERLAY=overlay-luckfox-fastboot`
 
 Buildroot defconfig 覆盖（如 EMMC 板使用 `luckfox_pico_w_defconfig`）放在 target 的
 少量覆盖里。
 
-### 3.5 产品形态：`project/profiles/product/*.mk`
+### 3.5 可组合 feature：`project/profiles/features.mk`
 
-- `sbc.mk`：
-  - `RK_BUILD_APP_TO_OEM_PARTITION=y`
-  - `RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-oem-pre.sh`
-- `fastboot.mk`（历史 fastboot/TB 产品形态）：
-  - `RK_ENABLE_FASTBOOT=y`、`RK_ENABLE_RNDIS=y`、`RK_TINY_META=n`
-  - `RK_META_SIZE=393216`、`RK_UBOOT_RKBIN_MCU_CFG=rv1106_evb-SC3338-ADC`
-  - `RK_KERNEL_DEFCONFIG=luckfox_rv1106_linux_tb_defconfig`
-  - `RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT=...`
-  - `RK_POST_OVERLAY=overlay-luckfox-fastboot`
-
-### 3.6 可组合 feature：`project/profiles/features/*.mk`
+`load_profile_feature` 表：
 
 | feature | 作用 |
 | --- | --- |
-| `config_overlay.mk` | 追加 `overlay-luckfox-config` |
-| `base_overlay.mk` | 追加 `overlay-luckfox-buildroot-init overlay-luckfox-buildroot-shadow` |
-| `wifi.mk` | `RK_ENABLE_WIFI=y` |
-| `wifibt.mk` | 追加 `overlay-luckfox-wifibt-firmware` |
-| `rgb.mk` | 追加 `overlay-luckfox-buildroot-rgb`，并追加 U-Boot fragment `rv1106-luckfox-rgb-reset.config` |
-| `webbee.mk` | 追加 `overlay-luckfox-buildroot-webbee` |
-| `86panel.mk` | 追加 `overlay-luckfox-buildroot-86panel` |
-| `ppp_sim7600g.mk` | 追加 `overlay-luckfox-ppp overlay-luckfox-buildroot-sim7600g` |
-| `nocsi.mk` | 设置 `RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-nocsi-oem-pre.sh` |
+| `config_overlay` | 追加 `overlay-luckfox-config` |
+| `base_overlay` | 追加 `overlay-luckfox-buildroot-init overlay-luckfox-buildroot-shadow` |
+| `wifi` | `RK_ENABLE_WIFI=y` |
+| `wifibt` | 追加 `overlay-luckfox-wifibt-firmware` |
+| `rgb` | 追加 `overlay-luckfox-buildroot-rgb` 和 U-Boot fragment `rv1106-luckfox-rgb-reset.config` |
+| `webbee` | 追加 `overlay-luckfox-buildroot-webbee` |
+| `86panel` | 追加 `overlay-luckfox-buildroot-86panel` |
+| `ppp_sim7600g` | 追加 `overlay-luckfox-ppp overlay-luckfox-buildroot-sim7600g` |
+| `nocsi` | 设置 `RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-nocsi-oem-pre.sh` |
 
-新增 feature：在 `project/profiles/features/` 下新建 `.mk`，在目标组合的 features
-列表末尾加入名称即可；需要追加 overlay 使用 `append_var RK_POST_OVERLAY "..."`。
+新增 feature：在 `features.mk` 的 case 中加一个分支，并在目标组合的 features
+列表末尾加入名称；需要追加 overlay 使用 `append_var RK_POST_OVERLAY "..."`。
 
 ### 3.7 成品目标：`project/targets/BoardConfig-*.mk`
 
@@ -426,15 +416,15 @@ project/rootfs/overlays/
 
 ### 7.3 pre/post 打包脚本与分区挂载脚本
 
-仍在 `project/cfg/BoardConfig_IPC/`：
+位于 `project/rootfs/scripts/`：
 
 - `luckfox-buildroot-oem-pre.sh`、`luckfox-buildroot-nocsi-oem-pre.sh`
 - `luckfox-rv1106-tb-emmc-post.sh`、`luckfox-rv1106-tb-spi_nand-post.sh`
 - `luckfox-userdata-pre.sh`
 
 由 `RK_PRE_BUILD_OEM_SCRIPT`、`RK_POST_BUILD_SCRIPT`、
-`RK_PRE_BUILD_USERDATA_SCRIPT` 指定；均为项目脚本，执行时路径基于 BoardConfig 目录。
-后续迁移到 STAGING 流程时会收拢到 `project/rootfs/scripts/` 或 board/product 目录。
+`RK_PRE_BUILD_USERDATA_SCRIPT` 指定；均为项目脚本，构建打包时从
+`project/rootfs/scripts/<script>` 执行。
 
 ### 7.4 运行时设备树 overlay（与构建期 rootfs overlay 区分）
 
@@ -474,18 +464,20 @@ project/rootfs/overlays/
    `project/boards/<soc>/common/dts/`）；
 2. 在 `project/targets/` 新建 `BoardConfig-<组合>.mk`，调用
    `load_board_config_model <board> <storage> <rootfs> <product> [features]`；
-3. 若有硬件/存储/功能复用差异，优先修改/新增 `project/profiles/` 下对应片段；
+3. 硬件/存储/rootfs/product/feature 复用差异优先修改
+   `project/profiles/{storage,system,features}.mk` 中对应表项；
 4. 若只有该组合需要，在 target 末尾写少量 `export` 或 `set_partition_table` 覆盖；
 5. 运行 `./build.sh --board <target>.mk config` 检查 `resolved.mk/manifest.txt`，再构建
    `kernel`、`uboot`、`firmware`。
 
 ## 10. 当前迁移状态与注意点
 
-- 板级配置、DTS、U-Boot/内核 fragment、板级工具 patch 已外置；
+- 板级配置、DTS、U-Boot/内核 fragment、Buildroot external、patch、rootfs overlay、
+  pre/post 脚本均已迁到项目目录；旧 BoardConfig 包装层和旧 `project/cfg/BoardConfig_IPC/`
+  配置文件已删除；
+- 配置文件已收敛为 board/common + `profiles/{storage,system,features}.mk` + 15 个
+  `project/targets/BoardConfig-*.mk`；
 - 分区表已用 `set_partition_table` 单表维护，旧的两个变量仍由它派生供当前打包脚本使用；
-- Buildroot external、部分 media patch、kernel/U-Boot 项目修改、rootfs overlay 目录
-  尚未完成最终迁移；
-- fastboot 板型仍保留为历史组合，其 U-Boot MCU 打包需要 `scons`/MCU 工具链；
-- 旧的 fastboot BoardConfig 应用特化已清理，但旧板型是否退役归档仍待确认；
-- 板子当前未连接，硬件启动/烧录回归需待板子恢复后补测；host 侧 kernel/U-Boot/config/
-  firmware/app 构建已按上述路径验证过。
+- fastboot/Thunder Boot 与 legacy busybox 仍保留为历史组合，其特殊布局/打包由
+  fastboot target 覆盖，MCU 打包需要 `scons`/MCU 工具链；
+- 旧的 fastboot BoardConfig 应用特化已清理，但旧板型是否退役归档仍待确认。

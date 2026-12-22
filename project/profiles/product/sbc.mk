@@ -1,2 +1,0 @@
-export RK_BUILD_APP_TO_OEM_PARTITION=y
-export RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-oem-pre.sh

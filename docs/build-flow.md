@@ -53,8 +53,9 @@
 配置来源优先级/流程：
 
 1. `--board <path|filename>` 指定的 BoardConfig；否则使用 `.BoardConfig.mk` 符号链接指向的 BoardConfig。
-2. `build.sh` `source` 该 BoardConfig，得到 `RK_*` / `LF_*` 环境变量；公共默认值位于
-   `project/cfg/BoardConfig_IPC/board-common.sh` 和 `board-buildroot-common.sh`。
+2. `build.sh` `source` 该 target 文件，由 `config_model.sh` 依次加载 SoC common、
+   `board.mk`、`profiles/storage.mk`、`profiles/system.mk`、`profiles/features.mk`，
+   得到 `RK_*` / `LF_*` 环境变量。
 3. `build.sh` 计算派生变量：
    - `RK_JOBS`：`CPU 核数 / 2 + 1`
    - `RK_LIBC_TYPE`：由工具链名称推导（当前为 `uclibc`）

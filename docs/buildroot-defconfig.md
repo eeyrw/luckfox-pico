@@ -9,7 +9,7 @@ SDK 使用 Buildroot 的 `BR2_EXTERNAL` 机制，**不要把配置和补丁写�
 BoardConfig 中选择 defconfig 名称：
 
 ```text
-project/cfg/BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
+project/targets/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
 ```
 
 关键配置：
@@ -57,7 +57,7 @@ project/buildroot/configs/luckfox_pico_w_defconfig
 project/buildroot/configs/luckfox_pico_defconfig
 ```
 
-注意：`sysdrv/source/buildroot/buildroot-2025.02.21/.config` 只是临时构建配置，不要把它当作长期配置保存。
+注意：`output/boards/<board-id>/build/buildroot/buildroot-2025.02.21/.config` 只是临时构建配置，不要把它当作长期配置保存。
 
 ## 3. 直接编辑 defconfig
 
@@ -113,17 +113,18 @@ SDK 的预编译媒体库和应用库依赖 uClibc ABI，不能直接改成 glib
 | BusyBox 配置 | `project/buildroot/board/luckfox/busybox.config` |
 | 静态 rootfs 公共 overlay | `project/buildroot/board/luckfox/rootfs-overlay/` |
 | Buildroot image post-build 脚本 | `project/buildroot/board/luckfox/post-build.sh` |
-| 软件包补丁 | `project/buildroot/patches/<package>/<version>/*.patch` |
+| 软件包补丁 | `project/patches/buildroot/<package>/<version>/*.patch` |
 | Boot/rootfs 板级 overlay | BoardConfig 中的 `RK_POST_OVERLAY`，目录在 `project/rootfs/overlays/` |
 
 补丁目录示例：
 
 ```text
-project/buildroot/patches/
+project/patches/buildroot/
 ├── bluez5_utils/5.79/0001-support-wordexp-on-uclibc.patch
 ├── busybox/1.37.0/0100-busybox-support-chinese-display-in-terminal.patch
 ├── busybox/1.37.0/0101-halt-Support-rebooting-with-arg.patch
-└── mpv/0.35.1/0002-change-j1.patch
+├── mpv/0.35.1/0002-change-j1.patch
+└── procps-ng/4.0.5/0001-skip-xlocale-when-unavailable.patch
 ```
 
 这些补丁通过 defconfig 中的：
@@ -148,7 +149,7 @@ export RK_POST_OVERLAY="overlay-luckfox-config overlay-luckfox-buildroot-init ov
 project/rootfs/overlays/<overlay-name>/
 ```
 
-此外，`external/board/luckfox/rootfs-overlay/` 通过 Buildroot 的 `BR2_ROOTFS_OVERLAY` 在 rootfs 生成阶段复制到 `$TARGET_DIR`，用于存放与 Buildroot 默认文件不冲突的公共基础文件（如 `RkEnv.sh`、`S20urandom`、network 配置等）。
+此外，`project/buildroot/board/luckfox/rootfs-overlay/` 通过 Buildroot 的 `BR2_ROOTFS_OVERLAY` 在 rootfs 生成阶段复制到 `$TARGET_DIR`，用于存放与 Buildroot 默认文件不冲突的公共基础文件（如 `RkEnv.sh`、`S20urandom`、network 配置等）。
 
 板级 `RK_POST_OVERLAY` 则由
 

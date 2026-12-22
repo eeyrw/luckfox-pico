@@ -9,7 +9,12 @@
 project/
 ├── build.sh                    # 顶层构建入口（根目录 build.sh 指向它）
 ├── rkflash.sh                  # 烧写脚本（根目录 rkflash.sh 指向它）
-├── cfg/                        # 板级 BoardConfig、overlay、分区前后处理脚本
+├── targets/                    # 15 个 BoardConfig 成品组合（唯一 BoardConfig 入口）
+├── profiles/                   # storage/system/features 可复用配置表
+├── boards/                     # SoC/board 硬件事实、DTS、fragment、U-Boot 配置
+├── rootfs/                     # rootfs overlays 与 pre/post 构建钩子脚本
+├── patches/                    # linux/uboot/buildroot/media/packages 统一 patch 仓库
+├── buildroot/                  # BR2_EXTERNAL（defconfig、公共 overlay、post-build）
 ├── cfg-all-items-introduction.txt  # BoardConfig 变量说明（原始厂商文档）
 ├── mk/                         # 各子 Makefile 共享的配置加载与公共定义
 ├── scripts/                    # 构建脚本库、模板、打包工具与静态资源
@@ -95,40 +100,39 @@ project/
 | `debug/app.sh` | 单应用编译/部署/手动运行（不写开机启动脚本） |
 | `mk-tftp_sd_update.sh` | 生成 tftp / SD 卡升级描述文件（以及 SD 更新包） |
 | `compress_tool` | 镜像压缩辅助工具 |
+| `sync-patched-source.sh` | 从干净 vendor 基线创建板级源码工作树并应用 kernel/U-Boot patch |
 | `gen_patches_body.sh` | 生成补丁正文的辅助脚本 |
 | `RkLunch-recovery.sh` | recovery 环境的启动脚本 |
 | `rv1106-boot-tb.its`、`rv1126-boot-tb.its`、`boot4recovery.its` | FIT image 配置 |
 | `blank-misc.img`、`recovery-misc.img` | misc 分区辅助镜像 |
 | `build-depend-tools.txt` | 主机依赖检查清单，`./build.sh check` 会逐项检查 |
 
-`project/scripts/` 统一提供 SPI NAND fastboot 使用的打包脚本
-时 `build_tool` 会从该目录复制脚本到 PC 工具目录）。它与 `project/scripts/` 有大量重复，
-另带 `rv1106-boot-tb-no-ramdisk.its` / `rv1106-boot-tb-ramdisk.its`。
+`project/scripts/` 统一提供 SPI NAND fastboot 使用的打包脚本，
+包括 `rv1106-boot-tb.its`、`rv1106-boot-tb-no-ramdisk.its`、`rv1106-boot-tb-ramdisk.its`。
 
-## 6. `project/cfg/`
+## 6. 板级配置目录
 
 ```text
-project/cfg/BoardConfig_IPC/
-├── BoardConfig-<BOOT_MEDIUM>-<ROOTFS>-<PRODUCT>-<SCENE>.mk
-├── board-common.sh             # 所有 IPC 板共享默认值（rv1106/arm/uclibc/wipe_all-misc）
-├── board-buildroot-common.sh   # Buildroot 板共享默认值（Buildroot rootfs、kernel/uboot defconfig 等）
-├── luckfox-*-oem-pre.sh        # OEM 分区打包前裁剪脚本
-├── luckfox-*-post.sh           # 板级后处理脚本（可能改写 init/profile）
-├── luckfox-userdata-pre.sh     # userdata 分区打包前裁剪脚本
-└── overlay/                    # 按 RK_POST_OVERLAY 叠加到 rootfs 的文件
+project/
+├── targets/                    # 唯一 BoardConfig 入口，共 15 个组合
+├── boards/<soc>/common/|board/ # machine facts、DTS、kernel/U-Boot fragments
+├── profiles/
+│   ├── storage.mk              # emmc / sd_card / spi_nand 分区与存储配置
+│   ├── system.mk               # buildroot/busybox rootfs 与 sbc/fastboot product
+│   └── features.mk             # wifi/rgb/overlay 等可组合 feature
+└── rootfs/
+    ├── overlays/               # RK_POST_OVERLAY 对应静态 overlay 目录
+    └── scripts/                # OEM/userdata pre 与 board post 钩子脚本
 ```
 
-- `BoardConfig-*.mk` 是 bash 脚本格式，通过 `source board-common.sh` /
-  `source board-buildroot-common.sh` 复用默认值，再 `export RK_*` / `LF_*` 指定板级差异。
-- 当前共 15 个板级配置，覆盖 RV1103/RV1106、EMMC/SPI NAND/SD 卡、Buildroot 与两个 legacy Busybox FASTBOOT 配置。
-- 这里的 `FASTBOOT` / `RK_ENABLE_FASTBOOT` 是 Rockchip **Thunder Boot（TB）** 快速启动方案，不是 Android USB fastboot 协议；详见 [debug-update.md](debug-update.md#fastboot-到底是什么)。
-- `RK_POST_OVERLAY` 中的名称对应 `project/rootfs/overlays/<name>/`，
-  例如 `overlay-luckfox-config`、`overlay-luckfox-buildroot-init`、
-  `overlay-luckfox-buildroot-shadow`、`overlay-luckfox-wifibt-firmware`。
-- `project/cfg-all-items-introduction.txt` 是 BoardConfig 常见变量说明（新版公共默认值
-  已移到 `board-*.sh`，但变量语义仍可参考该文件）。
-- 外部板级配置目录可通过修改 `TARGET_PRODUCT_DIR` 扩展；`build.sh` 选板时默认搜索
-  `project/cfg/BoardConfig_*/`。
+- `targets/BoardConfig-*.mk` 调用 `load_board_config_model <board> <storage> <rootfs> <product> [features]`，
+  再做少量目标专属覆盖；`build.sh`、`lunch`、`--board` 直接读取这里。
+- `profiles/` 已从“每项一个文件”收敛为 3 个表驱动 `.mk`；存储差异集中在
+  `storage.mk` 的介质 + 分区定义。
+- `FASTBOOT` / `RK_ENABLE_FASTBOOT` 是 Rockchip **Thunder Boot（TB）** 快速启动方案，
+  不是 Android USB fastboot 协议；特殊布局由 fastboot target 覆盖，详见
+  [debug-update.md](debug-update.md#fastboot-到底是什么)。
+- 旧 `project/cfg/BoardConfig_IPC/BoardConfig-*.mk` 包装层已删除。
 
 ## 7. `project/mk/`
 
@@ -158,9 +162,8 @@ project/cfg/BoardConfig_IPC/
 
 ## 9. `project/app/`
 
-用户态应用参考实现，包含 `rkipc`、`ipcweb`、`rk_smart_door`、`uvc_app_tiny`、
-`wifi_app`、`fastboot_client` 以及 `component/` 下的公共库/服务组件。
-详见 [applications.md](applications.md)。
+默认只保留 `uvc_app_tiny/` 作为独立实验应用；其余旧应用已移到 `project/app/archive/`，
+不参与板级构建。详见 [applications.md](applications.md)。
 
 ## 10. `project/rkflash.sh`
 

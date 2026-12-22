@@ -1,0 +1,38 @@
+# Reusable feature switches for the layered board configuration model.
+
+load_profile_feature() {
+	case "$1" in
+	86panel)
+		append_var RK_POST_OVERLAY "overlay-luckfox-buildroot-86panel"
+		;;
+	base_overlay)
+		append_var RK_POST_OVERLAY "overlay-luckfox-buildroot-init overlay-luckfox-buildroot-shadow"
+		;;
+	config_overlay)
+		append_var RK_POST_OVERLAY "overlay-luckfox-config"
+		;;
+	nocsi)
+		export RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-nocsi-oem-pre.sh
+		;;
+	ppp_sim7600g)
+		append_var RK_POST_OVERLAY "overlay-luckfox-ppp overlay-luckfox-buildroot-sim7600g"
+		;;
+	rgb)
+		append_var RK_POST_OVERLAY "overlay-luckfox-buildroot-rgb"
+		append_var RK_UBOOT_DEFCONFIG_FRAGMENT "rv1106-luckfox-rgb-reset.config"
+		;;
+	webbee)
+		append_var RK_POST_OVERLAY "overlay-luckfox-buildroot-webbee"
+		;;
+	wifibt)
+		append_var RK_POST_OVERLAY "overlay-luckfox-wifibt-firmware"
+		;;
+	wifi)
+		export RK_ENABLE_WIFI=y
+		;;
+	*)
+		echo "config_model: unknown feature '$1'" >&2
+		return 1
+		;;
+	esac
+}

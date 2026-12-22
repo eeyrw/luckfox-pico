@@ -1,1 +1,0 @@
-export LF_TARGET_ROOTFS=busybox

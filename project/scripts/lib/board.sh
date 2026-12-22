@@ -107,13 +107,13 @@ function choose_target_board() {
 		exit 1
 	fi
 
-	RK_BUILD_TARGET_BOARD="BoardConfig_IPC/BoardConfig-${BOOT_MEDIA[$BM_INDEX]}-Buildroot-${LF_HARDWARE[$HW_INDEX]}-IPC.mk"
+	RK_BUILD_TARGET_BOARD="BoardConfig-${BOOT_MEDIA[$BM_INDEX]}-Buildroot-${LF_HARDWARE[$HW_INDEX]}-IPC.mk"
 }
 
 
 function build_select_board() {
 	RK_TARGET_BOARD_ARRAY=($(
-		cd "${TARGET_PRODUCT_DIR}/" && ls BoardConfig_*/BoardConfig*.mk | sort
+		cd "${TARGET_PRODUCT_DIR}/" && ls BoardConfig-*.mk | sort
 	))
 	RK_TARGET_BOARD_ARRAY_LEN=${#RK_TARGET_BOARD_ARRAY[@]}
 	if [ "$RK_TARGET_BOARD_ARRAY_LEN" -eq 0 ]; then
@@ -181,7 +181,7 @@ Usage: build.sh [OPTIONS]
 
 Board / configuration:
   --board <config>   - Use the given BoardConfig for this invocation only
-                       (path or filename under project/cfg); does not modify
+                       (path or filename under project/targets); does not modify
                        .BoardConfig.mk
   lunch              - Select target board configuration
   info               - Show current board and build configuration

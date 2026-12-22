@@ -12,7 +12,7 @@ PROJECT_TEMPLATE_DIR=${PROJECT_TOP_DIR}/scripts/templates
 SDK_SYSDRV_DIR=${SDK_ROOT_DIR}/sysdrv
 SDK_MEDIA_DIR=${SDK_ROOT_DIR}/media
 BOARD_CONFIG=$SDK_ROOT_DIR/.BoardConfig.mk
-TARGET_PRODUCT_DIR=${PROJECT_TOP_DIR}/cfg
+TARGET_PRODUCT_DIR=${PROJECT_TOP_DIR}/targets
 GLOBAL_ROOT_FILESYSTEM_NAME=rootfs
 GLOBAL_OEM_NAME=oem
 GLOBAL_FS_TYPE_SUFFIX=_fs_type
@@ -63,8 +63,7 @@ if [ -n "$BOARD_CONFIG_ARG" ]; then
 	for _candidate in \
 		"$BOARD_CONFIG_ARG" \
 		"$SDK_ROOT_DIR/$BOARD_CONFIG_ARG" \
-		"$TARGET_PRODUCT_DIR/$BOARD_CONFIG_ARG" \
-		"$TARGET_PRODUCT_DIR/BoardConfig_IPC/$BOARD_CONFIG_ARG"; do
+		"$TARGET_PRODUCT_DIR/$BOARD_CONFIG_ARG"; do
 		if [ -f "$_candidate" ]; then
 			_resolved_board_config=$(realpath "$_candidate")
 			break

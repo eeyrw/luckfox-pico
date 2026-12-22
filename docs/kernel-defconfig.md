@@ -9,7 +9,7 @@ sysdrv/source/kernel
 当前 Pico Max 的 BoardConfig：
 
 ```text
-project/cfg/BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
+project/targets/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
 ```
 
 相关配置：
@@ -85,7 +85,7 @@ BoardConfig 支持内核配置 fragment：
 export RK_KERNEL_DEFCONFIG_FRAGMENT=my.config
 ```
 
-fragment 文件放在内核 config 搜索路径下（通常为内核源码根目录或 `arch/arm/configs/` 对应位置），构建时通过 `KERNEL_CFG_FRAGMENT` 传给内核配置命令。
+fragment 文件放在 `project/boards/<soc>/common|board>/linux/config/`（命名与 target 中引用的 fragment 名一致），构建时通过 `KERNEL_CFG_FRAGMENT` 传给内核配置命令。
 
 ## 4. 修改后影响哪些文件
 

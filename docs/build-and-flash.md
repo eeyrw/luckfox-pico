@@ -19,7 +19,7 @@
 选择结果保存在 SDK 根目录的符号链接：
 
 ```text
-.BoardConfig.mk -> project/cfg/BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
+.BoardConfig.mk -> project/targets/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
 ```
 
 查看当前配置：
