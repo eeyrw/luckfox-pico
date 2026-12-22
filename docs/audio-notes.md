@@ -1,7 +1,8 @@
-# 音频栈现状与 ALSA 说明
+# 音频栈、AI 降噪与 ALSA 说明
 
-本文记录当前 SDK 的音频构建路径和 ALSA 状态；平台后续重点关注音频。原则是
-**优先使用标准上游 ALSA/内核接口，不把 vendor 逻辑塞进 libasound**。
+本文记录当前 SDK 的音频构建路径、媒体侧 AI 降噪（AINR）现状与实测结果，以及 ALSA
+状态；平台后续重点关注音频。原则是**优先使用标准上游 ALSA/内核接口，不把 vendor
+逻辑塞进 libasound**。
 
 ## 1. 当前构建路径
 
@@ -103,7 +104,161 @@ Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`，这是当前 SDK 唯一的
 但默认硬件不会直接出声/拾音；后续若做音频平台验证，需要先确定外部接线
 （或使用 USB UAC），不要误以为 DTS 启用了声卡就代表板载有可用 MIC/SPK。
 
-## 3. 旧 1.1.5 ALSA patch 清理记录（均不再需要）
+## 3. media 音频 AI 降噪（AINR）现状与实测
+
+### 3.1 组件和边界
+
+`media/common_algorithm/common_algorithm/audio/rkaudio_algorithms/` 内置 Rockchip 的
+采集端音频前处理算法（AEC/BF/ANR/AINR/AGC/EQ/SED 等）：
+
+| 文件 | 作用 |
+| --- | --- |
+| `include/rkaudio_preprocess.h` | 采集端 AEC/BF/ANR/AINR 等统一下发和帧处理 API |
+| `uclibc/libaec_bf_process.so` | 默认安装的普通版库，**不支持 AINR**（库内含 `AINR is close, please cantact RK owner`） |
+| `uclibc/libaec_bf_process_ainr.so` | AI 降噪版本库（约 1.7MB），包含 RKNN/DNS/`RkAiNr*` 链路，安装时需重命名为 `libaec_bf_process.so` |
+| `uclibc/libaec_bf_process_wakeup*.so` | Wakeup/多麦 NN 变体，当前 RV1106 默认未启用 |
+| `librkaudio_common.so` | 音频算法公共 FFT/NEON 数学库 |
+| `include/rkaudio_sed.h`、`uclibc/librkaudio_detect.so` | 声音事件检测 SED（婴儿哭/蜂鸣/玻璃碎），**不是降噪** |
+| `conf/config_aivqe_ainr_nn.json` | AINR 的 VQE JSON 配置，AINR `status = enable`，模型路径指向 `rkaudio_model_ainr.rknn` |
+| `conf/rkaudio_model_ainr.rknn` | AINR RKNN 模型，约 2.5MB |
+| `conf/config_aivqe.json`、`config_aovqe.json`、`config_aoagc.json` | 普通 AEC/ANR/回声/AGC 配置，其中没有启用 AINR |
+
+另外：
+- `audio/rockaa/` 的 `librockaa.so`、`rockaa_capt`、`rockaa_play` 是 Rockchip 提供的
+  离线/在线测试封装；它解析 JSON 配置并动态加载 `libaec_bf_process.so`、`librknnmrt.so`。
+  `rockaa_capt` 不是独立算法，默认构建也没有安装（CMake 需 `ROCKAA_ENABLE`）。
+- `audio/rkap_anr/`（`libRKAP_ANR.so`）和 `audio/rkap_3a/`（`libRKAP_3A.so`）是传统非 AI
+  的 ANR/3A 库，当前 RV1106 默认未编入 media。
+- `librkaudio_effect_eqdrc.so`、`rockaa_play` 属于播放端音效/EQ/DRC，不是采集端 AI 降噪。
+
+**能力边界**：
+- AINR 用于抑制除人声外的环境噪声（风扇、空调、键盘、环境底噪、路噪、人群噪声等），
+  适合语音通话、语音识别前处理、UVC/UAC 采集链路；
+- 不负责消除扬声器回声（由 AEC/BF/FastAEC 负责），也不是婴儿哭声/蜂鸣/玻璃碎检测
+  （`librkaudio_detect.so`）；
+- 相比传统谱估计 ANR，AINR 对非平稳噪声更自然，但算力/NPU 占用更高，也存在吞字、
+  人声损伤或特定噪声泛化不足的风险。
+
+### 3.2 AINR 运行约束
+
+从库日志、头文件和 Rockchip 文档确认：
+
+- 采样率：16kHz；位深：16-bit；帧长：必须 16ms（256 samples），否则报
+  `Error: Only support 16ms in AINR`；
+- AINR 模块要求单通道输入；多麦场景通常先经 BF 波束形成输出单路，再将单路送入 AINR；
+- 需要同时加载：AINR 版 `libaec_bf_process.so`、`librkaudio_common.so`、
+  `librknnmrt.so`、`rk_dvbm.ko` + `rknpu.ko` 以及 `/dev/rknpu`；
+- 缺少 `/dev/rknpu` 时实测报：
+  ```text
+  E RKNN: failed to open /dev/rknpu node, need to insmod rknpu dirver!
+  E RKNN: failed to open device, fd: -2
+  ```
+  后续会初始化失败/段错误；
+- JSON 常见流程：AEC + BF + AES + AGC + AINR；`ainr.model_path` 必须是板端实际存在的
+  `/oem/usr/share/vqefiles/rkaudio_model_ainr.rknn` 路径。
+
+### 3.3 当前默认构建/固件中的实际状态
+
+AINR 目前处于“源码和预编译模型/库都在仓库里，但默认固件没有真正启用”的状态：
+
+1. `media/common_algorithm/Makefile` 的 RV1106 分支只设置
+   `-DRKAPPLUS_ENABLE=TRUE`、`-DRKAPPLUS_WAKEUP_ENABLE=FALSE`、`-DRKAPPLUS_AED_ENABLE=TRUE`，
+   **没有设置 `-DRKAPPLUS_AINR_ENABLE=TRUE`**；因此默认 media 安装的是普通版
+   `libaec_bf_process.so`，不是 AINR 版；`librockaa.so`/`rockaa_capt` 也未安装。
+2. media 的汇总输出 `build/work/media/share/vqefiles/` 里确实有全部 JSON/RKNN（包含
+   `config_aivqe_ainr_nn.json` 和 `rkaudio_model_ainr.rknn`），但
+   `project/rootfs/scripts/luckfox-buildroot-oem-pre.sh` 在 OEM 打包前会执行：
+   ```bash
+   lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/share/vqefiles/*
+   ```
+   导致烧到板上的 `/oem/usr/share/vqefiles/` 为空，AINR 模型/配置不在板端。
+3. 新固件默认不启动应用（不执行 `RkLunch.sh` 里的 `insmod_ko.sh`），因此开机后
+   `/oem/usr/ko/rknpu.ko` 不会自动加载，`/dev/rknpu` 不存在；需要手动执行
+   `cd /oem/usr/ko && insmod rk_dvbm.ko && insmod rknpu.ko`，或由应用启动脚本加载模块。
+4. `project/app/uvc_app_tiny/` 的 UAC 代码还在（`uvc_app/uac/uac.cmake` 等），但
+   `COMPILE_FOR_UVC_UAC` 默认未启用、CMake 构建项未打开，默认只构建视频 UVC。
+5. 硬件上 Pro Max 只能在 `P4`–`P9` 焊盘飞线接模拟音频，或使用 USB 声卡，见第 2 节。
+
+### 3.4 板端实测（2026-12-22）
+
+在 Pro Max 上用临时目录 `/tmp/ainr-test`（测完已清理）做了离线 AINR 验证：使用
+`rockaa_capt`（由 `audio/rockaa/utils/rockaa_capt.c` 交叉编译）、AINR 版
+`libaec_bf_process_ainr.so` 重命名为 `libaec_bf_process.so`、`librockaa.so`、
+`librkaudio_common.so`、`librknnmrt.so`、改好模型路径的
+`config_aivqe_ainr_nn.json` 和 5 秒 16kHz/16-bit 的 1mic+1ref WAV 文件：
+
+```bash
+cd /tmp/ainr-test
+LD_LIBRARY_PATH=/tmp/ainr-test ./rockaa_capt \
+  -I test_16k_1a1_5s.wav -O out_ainr.wav \
+  -c 2 -C 1 -b 16 -r 16000 -Z 1 \
+  -F config_aivqe_ainr_nn.json
+```
+
+参数：`-c 2` 总通道数、`-C 1` 远端回采通道数（1 mic + 1 ref）、`-I` 离线 WAV 输入、
+`-F` JSON 配置。
+
+实测结果（同一 5 秒文件、同一板子，1.6.0 与 RKNN2 2.3.0 runtime 各跑 3 次）：
+
+| runtime | 平均单帧耗时 | 单帧 CPU 负载 | NPU 累计耗时 | 数据搬运耗时 |
+| --- | --- | --- | --- | --- |
+| 项目自带 1.6.0 | 6.150 / 6.158 / 6.187 ms | 约 38.5% | 1.178 / 1.180 / 1.184 s | 约 0.424 s |
+| RKNN2 2.3.0 | 6.090 / 6.142 / 6.094 ms | 约 38.2% | 1.160 / 1.174 / 1.160 s | 约 0.425 s |
+
+- 模型成功加载：`model input num: 15, output num: 15`、`Created Ainr project.`；
+- 313 帧、5 秒音频，输出 WAV 约 160256 字节（正常生成）；
+- 2.3.0 runtime 平均单帧约快 0.8%~1.0%、NPU 累计耗时约快 1.4%，数据搬运基本不变；
+  差异很小，主要意义是版本/算子兼容性，不是显著的 AINR 性能提升；
+- 当前 AINR 模型对 1.6.0 与 2.3.0 两个 runtime 均兼容；实测完成后已清理临时目录并
+  卸载临时加载的 `rk_dvbm`/`rknpu` 模块。
+
+### 3.5 主机侧 RKNN2 工具（当前环境）
+
+RKNN2 SDK 位于 `/home/yuan/rknn2/`：
+
+- `rknn-toolkit2-v2.3.0-2024-11-08/`：RKNN-Toolkit2 2.3.0、`rknpu2` runtime、文档和示例；
+  - RV1106/uClibc runtime：
+    `rknpu2/runtime/Linux/librknn_api/armhf-uclibc/librknnmrt.so`（2.3.0）；
+  - Docker 镜像：`rknn-toolkit2:2.3.0-cp38`；
+  - Toolkit2 2.3.0 可以正常 `rknn.load_rknn()` 加载本仓库的
+    `rkaudio_model_ainr.rknn`；
+  - `init_runtime(target='rv1106')` 需要 ADB 连接板子，当前板子默认没有 ADB 通道，
+    所以板端验证仍建议走 C/C++ 的 `librknnmrt.so`；
+- `rknn_model_zoo-v2.3.0-2024-11-08/`：含 `yamnet`、`wav2vec2`、`whisper`、
+  `zipformer`、`mms_tts` 等音频相关示例，但没有现成的 AINR 降噪示例，不能替代 media 的
+  `libaec_bf_process` 前处理链路。
+
+当前仓库自带的是 media/iva 下的 `librknnmrt.so`（1.6.0），尚未替换为 RKNN2 2.3.0；
+如后续升级需同步验证 IVA/其他 NPU 模型。
+
+### 3.6 后续启用/验证步骤
+
+1. **离线先听效果**：按 3.4 节临时准备 `rockaa_capt` + AINR 库/模型/JSON + 16k WAV，
+   加载 `rk_dvbm.ko`/`rknpu.ko` 后跑离线/在线测试；建议先确认输入通道数和配置 JSON
+   的 JSON 字段（`aec`/`bf`/`anr`/`ainr`/`agc`）与麦克风阵列一致。
+2. **正式进入默认固件**：
+   - 在 `media/common_algorithm/Makefile` 的 RV1106 分支增加
+     `-DRKAPPLUS_AINR_ENABLE=TRUE`（同时保持 `RKAPPLUS_WAKEUP_ENABLE=FALSE`），让
+     CMake 安装 AINR 版库（重命名为 `libaec_bf_process.so`）；
+   - 修改 `project/rootfs/scripts/luckfox-buildroot-oem-pre.sh`（以及对应 nocsi/legacy
+     脚本），不要无差别清空 `vqefiles`；至少保留 `config_aivqe_ainr_nn.json` 与
+     `rkaudio_model_ainr.rknn`，或者按 target/feature 精细选择；
+   - 启动时加载 `rk_dvbm.ko`、`rknpu.ko`（可由应用启动脚本/`RkLunch.sh` 调用
+     `insmod_ko.sh` 或专门的音频初始化脚本）；否则 AINR 无法使用 NPU；
+   - 如需 `rockaa_capt` 方便板端调试，可在 CMake 增加 `-DROCKAA_ENABLE=TRUE` 并安装
+     `rockaa` 工具。
+3. **应用接入**：
+   - Rockit MPI：`RK_MPI_AI_SetVqeAttr(..., AIO_VQE_CONFIG_LOAD_FILE, ...)` 指定 JSON，
+     再 `RK_MPI_AI_EnableVqe(...)`；注意 16kHz/16-bit/16ms 帧和 input/ref 通道布局；
+   - 或直接调用 `rkaudio_preprocess_init(16000, 16, src_chan, ref_chan, &param)` /
+     `rkaudio_preprocess_short(...)`，并链接 AINR 版 `libaec_bf_process`、
+     `librkaudio_common`、`librknnmrt`；
+   - Pro Max 需先从 `P4`–`P9` 接麦克风或使用 USB 声卡；`uvc_app_tiny` 若要做 UAC，
+     需打开 `COMPILE_FOR_UVC_UAC` 并补齐音频采集/VQE 初始化链路。
+4. 如果确认只用传统低算力降噪而不使用 NPU，可评估在 RV1106 打开 `rkap_anr`（传统
+   ANR）或 `rkap_3a`（传统 AEC/ANR/AGC）；但它们目前默认未构建，且效果与 AINR 不同。
+
+## 4. 旧 1.1.5 ALSA patch 清理记录（均不再需要）
 
 原始 `project/patches/media/alsa-lib/1.1.5/` 共 7 个 vendor patch，已全部删除：
 
@@ -123,7 +278,7 @@ Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`，这是当前 SDK 唯一的
    `snd_pcm_area_silence()` 的尾部指针/24-bit 循环问题，该修复已包含在 ALSA 1.2.13 中，
    patch 已删除。
 
-## 4. 后续音频工作建议
+## 5. 后续音频工作建议
 
 - ALSA 仍以 Buildroot 2025.02.21 的 `alsa-lib 1.2.13` 为准；升级 Buildroot 时直接跟随
   其版本，不要再把 `alsa-lib` 复制回 `media/`。
