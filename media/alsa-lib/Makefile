@@ -10,7 +10,7 @@ SHELL:=/bin/bash
 CURRENT_DIR := $(shell pwd)
 
 PKG_TARBALL := alsa-lib-1.1.5.tar.bz2
-PATCH_DIR := alsa-lib-patches
+PATCH_DIR := ../../project/patches/media/alsa-lib/1.1.5
 PKG_NAME := alsa-lib-1.1.5
 PKG_BIN ?= out
 PKG_BIN_NEED_INSTALL_ROOT := $(RK_MEDIA_NEED_INSTALL_ROOT_DIR_NAME)

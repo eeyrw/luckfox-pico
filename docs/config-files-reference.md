@@ -360,9 +360,8 @@ project/patches/
 - Buildroot 全局 patch：`project/patches/buildroot/<pkg>/<ver>/*.patch`
   - BR2_EXTERNAL 根目录：`project/buildroot/`
   - defconfig 中 `BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_LUCKFOX_PATH)/../patches/buildroot"`
-- media 第三方包 patch（待后续统一）：
-  - `media/alsa-lib/alsa-lib-patches/`
-  - `media/libv4l/patches/`、`media/libv4l/patches_argp/`
+- media 第三方包 patch：`project/patches/media/{alsa-lib/1.1.5,libv4l/1.16.5,argp/1.3}/`
+  - 对应 Makefile 通过相对路径引用，不再放在 media 包源码目录旁
 - kernel/U-Boot 当前仍是 vendor 基线源码树，项目自有修改尚未全部提取为 patch
   （P2.5.3 计划处理）。
 

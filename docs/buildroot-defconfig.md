@@ -129,7 +129,7 @@ project/buildroot/patches/
 这些补丁通过 defconfig 中的：
 
 ```conf
-BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_LUCKFOX_PATH)/patches"
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_LUCKFOX_PATH)/../patches/buildroot"
 ```
 
 被 Buildroot 自动应用。
