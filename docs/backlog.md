@@ -139,12 +139,12 @@
     board/common/profile 目录
   - 外置 U-Boot 板级配置和 `rk-sfc.config`/`rk-emmc.config` 等项目使用的 fragment
   - 构建时在工作区合并生成最终 `.config`，不修改 vendor 树中的 configs
-- [~] **P2.1.4 验证 P2.1**
-  - 已完成 host 构建验证：15 个组合对应内核/U-Boot 外部 DTS 编译通过，Pro Max（Buildroot/FASTBOOT）kernel 与 U-Boot 构建通过；板子恢复后补烧录启动验证
-  - 外部编译得到的 Pro Max DTB 与旧 DTB 用 `dtc -I dtb -O dts` 做语义对比
+- [x] **P2.1.4 验证 P2.1**
+  - 已完成 host 构建验证：15 个组合对应内核/U-Boot 外部 DTS 编译通过，Pro Max（Buildroot/FASTBOOT）kernel 与 U-Boot 构建通过
+  - 外部编译得到的 Pro Max DTB 已通过 `mkimage -l` 哈希与构建产物对比（FIT fdt 条目 = 外部 DTS 生成的 dtb）
   - `./build.sh kernel`、直接 `make -C sysdrv kernel` 均可使用外部 DTS
-  - 板子可用时烧写验证启动、SFC/摄像头/U-Boot 环境参数不回归
-  - 更新 `docs/device-tree-overlay.md`、`docs/sysdrv-layout.md`
+  - 板端验证：通过 `rkflash.sh update` 烧写新整包后正常启动；`androidboot.fwver=uboot-12/22/2026` 确认新 U-Boot 生效，`uname` 为 `5.10.160 #4 Tue Dec 22 12:50:50`；板端 `/proc/device-tree/spi@ffac0000/` 含 `rockchip,sfc-no-dma` 且 `spi-max-frequency=0x02faf080`（50MHz），`/proc/cmdline` 分区表/UBI root 参数与 target 配置一致；USB CDC-NCM、eth0 静态地址、`/oem` 挂载及 UVC 启动/推流（640x480 MJPEG 30fps，2s 60 帧）均通过
+  - 已更新 `docs/device-tree-overlay.md`、`docs/sysdrv-layout.md`; U-Boot 工作树 `.config` 确认 `CONFIG_ROCKCHIP_SFC_IOMUX=y` 外置 fragment 生效
 
 ### P2.2 清理应用特化，板级构建只关注板子
 
@@ -208,7 +208,8 @@
 - [~] **P2.4.3 验证 P2.4**
   - 对比迁移前后各分区镜像的 offset/size、env 内容、bootargs 和 update.img 结构
   - 至少验证 `spi_nand`、`emmc`、`sd_card` 三种打包路径
-  - 已通过 15 个 target 的 config 生成和 Pro Max SPI_NAND firmware 验证；SD/EMMC 与非 Pro Max 板型的完整镜像回归待补
+  - 已通过 15 个 target 的 config 生成和 Pro Max SPI_NAND firmware 验证；Pro Max SPI_NAND 整包 `update.img` 已通过 Loader 模式实机烧写启动验证
+  - SD/EMMC 与非 Pro Max 板型的完整镜像 host 回归待补
 
 ### P2.5 patch 与第三方源码边界整理
 
