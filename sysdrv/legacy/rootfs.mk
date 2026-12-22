@@ -12,6 +12,8 @@ busybox_menuconfig:
 	@cp -f $(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/.config \
 			$(SYSDRV_DIR)/tools/board/busybox/$(BUSYBOX_CFG);
 
+BUSYBOX_ROOTFS_DEST := $(if $(strip $(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR)),$(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR),$(SYSDRV_DIR_OUT_ROOTFS))
+
 busybox: prepare
 	@echo -e "$(C_GREEN) ==sysdrv== build busybox   $(C_NORMAL)"
 		test -f $(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/_install/bin/busybox  || (\
@@ -24,19 +26,17 @@ busybox: prepare
 		CFLAGS="$(SYSDRV_CROSS_CFLAGS)" \
 		$(MAKE) CROSS_COMPILE=$(CROSS_COMPILE) -C $(BUSYBOX_DIR)/$(BUSYBOX_VER) install O=$(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR) || exit 1;\
 	);
-ifneq ($(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR),)
-	tar xf $(SYSDRV_DIR)/tools/board/rootfs_script.tar -C $(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR)
-	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR), \
-		$(SYSDRV_DIR)/tools/board/busybox/init \
-		$(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/_install)
-else
-	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(SYSDRV_DIR_OUT_ROOTFS), \
-		$(SYSDRV_DIR)/tools/board/busybox/init \
-		$(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/_install)
+	@mkdir -p $(BUSYBOX_ROOTFS_DEST)
+ifneq ($(strip $(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR)),)
+	tar xf $(SYSDRV_DIR)/tools/board/rootfs_script.tar -C $(BUSYBOX_ROOTFS_DEST)
 endif
+	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(BUSYBOX_ROOTFS_DEST), \
+		$(SYSDRV_DIR)/tools/board/busybox/init \
+		$(SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR)/_install)
+	@mkdir -p $(BUSYBOX_ROOTFS_DEST)/etc/init.d $(BUSYBOX_ROOTFS_DEST)/userdata
 	# luckfox
-	cp $(SYSDRV_DIR)/tools/board/android-tools/S99usb0config $(SYSDRV_DIR_OUT_ROOTFS)/etc/init.d
-	touch $(SYSDRV_DIR_OUT_ROOTFS)/userdata/.busybox
+	cp $(SYSDRV_DIR)/tools/board/android-tools/S99usb0config $(BUSYBOX_ROOTFS_DEST)/etc/init.d
+	touch $(BUSYBOX_ROOTFS_DEST)/userdata/.busybox
 
 busybox_clean:
 	$(AT)rm -rf $(BUSYBOX_DIR)/$(BUSYBOX_VER)

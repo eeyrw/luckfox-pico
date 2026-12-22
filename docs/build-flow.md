@@ -379,7 +379,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
   - `boot4recovery.its`
   - `RK_OTA_update.sh`
 - `output/image/recovery.img`
-- `output/boards/<board-id>/build/out/ramdisk/tiny_rootfs/` 下 recovery init 脚本/工具
+- `output/boards/<board-id>/stage/recovery_rootfs/` 下 recovery init 脚本/工具（构建中间 rootfs 在 `build/work/sysdrv/tiny_rootfs_recovery/`）
 - stage stamp：`output/boards/<board-id>/build/out/stamps/recovery.stamp`
 
 ### 3.6 Media

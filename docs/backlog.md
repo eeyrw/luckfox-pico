@@ -249,12 +249,14 @@
   - 已去掉 `rootfs.tar` 打包→解包往返：build_rootfs 直接从 sysdrv rootfs 目录复制到板级 rootfs 输出，`__PACKAGE_ROOTFS` 直接校验目录；后续 overlay/staging 合并仍待完成
   - 移除重复的 rootfs 拷贝、heredoc 生成逻辑，统一使用模板
   - 完成：rootfs tar 往返已去除，board rootfs/oem/userdata staging 已统一到 `stage/`，静态 overlay 目录迁到 `project/rootfs/overlays/` 并由统一 post-build 脚本应用
-- [ ] **P2.6.3 收敛 legacy rootfs/fastboot 分支**
+- [x] **P2.6.3 收敛 legacy rootfs/fastboot 分支**
   - buildroot 与 busybox 共用 staging/打包边界；busybox/fastboot 作为明确 product 分支隔离
   - recovery tiny rootfs 复用同一套基础 rootfs 组装接口
-- [ ] **P2.6.4 验证 P2.6**
+  - 完成：新增 `stage_rootfs_tree` 作为 Buildroot/legacy busybox/recovery 共用 staging 接口；`busybox` 目标统一用 `BUSYBOX_ROOTFS_DEST` 支持普通与 tiny rootfs；recovery tiny rootfs 先构建到 `build/work/sysdrv/tiny_rootfs_recovery`，再 stage 到 `stage/recovery_rootfs`；修复 fastboot recovery 仍引用 build/out 旧路径的问题
+- [~] **P2.6.4 验证 P2.6**
   - 对比迁移前后 `stage/rootfs`、`stage/oem`、`stage/userdata` 文件清单和内容
   - 推流、启动脚本、IQ/ko/媒体库路径不回归
+  - 已重新生成 ProMax stage 并通过 firmware 打包；`update-rootfs.sh --dry-run` 验证 stage 路径仅文件时间戳差异，待最终整包板端回归补完
 
 ### P2.7 精简编译与打包编排
 
@@ -267,7 +269,8 @@
     的 DAG，允许独立阶段并行
   - `firmware` 只做镜像打包，不再重新决定 app/media/rootfs 内容
   - kernel 已移除每次无条件 `mrproper`/`distclean`，改为在板级 O= 工作区增量构建；`kernel_clean` 仍提供完整清理
-  - 仍待清理重复的 clean/save/info 分支和旧脚本入口、合并 rootfs/tar 阶段
+  - 已清理过时的 `save uboot/kernel/buildroot` 分支（对应源码树已外置，配置修改统一走 kernelconfig/buildrootconfig），简化 `clean all`，合并 rootfs 准备/staging helper
+  - 仍待继续收敛 info/check 输出与阶段 DAG 显式调度
 - [ ] **P2.7.3 验证 P2.7**
   - 验证无改动二次构建只重跑必要阶段
   - 修改 DTS、kernel fragment、app 或分区表分别触发正确的重编/重打包

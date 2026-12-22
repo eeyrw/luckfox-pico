@@ -214,12 +214,13 @@ Build:
 Clean / save:
   clean [all|uboot|kernel|rootfs|driver|sysdrv|media|recovery]
                      - Clean selected component (default: all)
-  save [uboot|kernel|buildroot]
-                     - Save defconfigs, or all images and debug info
+  save               - Save release images and debug info
 
 Generated files:
-  output/image/      - Final firmware images (update.img, boot.img, rootfs.img, ...)
-  output/out/        - Intermediate build output and packaged rootfs/oem/userdata
+  output/boards/<id>/image/  - Final firmware images (update.img, boot.img, rootfs.img, ...)
+  output/boards/<id>/stage/  - Assembled rootfs/oem/userdata/recovery_rootfs
+  output/boards/<id>/build/  - Intermediate build trees/stamps/apps
+  output/{image,out,config}  - Compatibility symlinks to the current board
 EOF
 	finish_build
 	exit 0

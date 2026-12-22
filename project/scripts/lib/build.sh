@@ -2,6 +2,22 @@
 # Sourced by project/build.sh
 
 
+# Install a built rootfs tree into board-scoped staging. Shared by the main
+# Buildroot/legacy-busybox rootfs and the recovery tiny rootfs.
+function stage_rootfs_tree() {
+	local src=$1 dest=$2
+
+	if [ ! -d "$src" ]; then
+		msg_error "Rootfs source directory not found: $src"
+		exit 1
+	fi
+	rm -rf "$dest"
+	mkdir -p "$dest"
+	cp -a "$src"/. "$dest"/
+	msg_info "Rootfs staged to: $dest"
+}
+
+
 function build_tool() {
 	local script_dir="$PROJECT_TOP_DIR/scripts"
 	test -d "${SDK_SYSDRV_DIR}" && make pctools -C "${SDK_SYSDRV_DIR}"
@@ -186,15 +202,7 @@ function build_rootfs() {
 	local rootfs_out_dir="$RK_PROJECT_STAGE_DIR/rootfs"
 
 	mkdir -p "$RK_PROJECT_OUTPUT"
-	if [ ! -d "$rootfs_src" ]; then
-		msg_error "Not found rootfs directory: $rootfs_src"
-		exit 1
-	fi
-
-	rm -rf "$rootfs_out_dir"
-	mkdir -p "$rootfs_out_dir"
-	cp -a "$rootfs_src"/. "$rootfs_out_dir"/
-	msg_info "Rootfs staged to: $rootfs_out_dir"
+	stage_rootfs_tree "$rootfs_src" "$rootfs_out_dir"
 	msg_info "Add custom files before running firmware packaging if needed."
 	finish_build
 }
@@ -254,8 +262,9 @@ function build_recovery() {
 	local ota_script="$OTA_SCRIPT_PATH/RK_OTA_update.sh"
 	local erase_misc_script="$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS/usr/bin/RK_OTA_erase_misc.sh"
 	local ramdisk_file="rootfs.cpio"
+	local tiny_rootfs_build="$SYSDRV_OUT_DIR/tiny_rootfs_recovery"
 
-	mkdir -p "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS" "$RK_PROJECT_PATH_RAMDISK"
+	mkdir -p "$tiny_rootfs_build" "$RK_PROJECT_PATH_RAMDISK"
 
 	if [ -z "$RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT" ]; then
 		msg_error "Please define RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT on BoardConfig"
@@ -272,9 +281,10 @@ function build_recovery() {
 		"KERNEL_CFG_FRAGMENT=$RK_KERNEL_DEFCONFIG_FRAGMENT"
 
 	make -C "${SDK_SYSDRV_DIR}" \
-		OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR="$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS" \
+		OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR="$tiny_rootfs_build" \
 		SYSDRV_BUILD_RECOVERY=y \
 		busybox
+	stage_rootfs_tree "$tiny_rootfs_build" "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS"
 
 	# copy tools and recovery scripts
 	mkdir -p "$RK_PROJECT_PATH_PC_TOOLS"
@@ -329,10 +339,10 @@ function build_recovery() {
 			;;
 		esac
 		cp -fa "$PROJECT_TOP_DIR/scripts/$RK_CHIP-boot-tb.its" "$RK_PROJECT_PATH_RAMDISK/boot4recovery.its"
-		$RK_PROJECT_TOOLS_MKFS_EROFS "$RK_PROJECT_PATH_RAMDISK/tiny_rootfs" "$RK_PROJECT_PATH_RAMDISK/$ramdisk_file"
+		$RK_PROJECT_TOOLS_MKFS_EROFS "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS" "$RK_PROJECT_PATH_RAMDISK/$ramdisk_file"
 	else
 		(
-			cd "$RK_PROJECT_PATH_RAMDISK/tiny_rootfs"
+			cd "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS"
 			find . | cpio --quiet -o -H newc >"$RK_PROJECT_PATH_RAMDISK/$ramdisk_file"
 		)
 	fi
@@ -426,18 +436,10 @@ function build_clean() {
 	all)
 		make distclean -C ${SDK_SYSDRV_DIR}
 		make distclean -C ${SDK_MEDIA_DIR}
-		rm -rf ${RK_PROJECT_OUTPUT_IMAGE} ${RK_PROJECT_OUTPUT}
 		rm -rf ${SDK_ROOT_DIR}/output ${SDK_ROOT_DIR}/config
-		rm -rf ${SDK_ROOT_DIR}/sysdrv/source/kernel/out
 		rm -rf ${BOARD_CONFIG}
-		if [ "$LF_TARGET_ROOTFS" = "buildroot" ]; then
-			rm -rf "${BUILDROOT_DIR}"
-			rm -rf "${SDK_SYSDRV_DIR}/source/buildroot"
-		fi
-		if [ -d ${SDK_SYSDRV_DIR}/source/busybox ]; then
-			rm -rf ${SDK_SYSDRV_DIR}/source/busybox
-		fi
-		rm -rf "${SYSDRV_KERNEL_OBJS_BASE}"/objs_kernel*
+		rm -rf "${SDK_SYSDRV_DIR}/source/buildroot"
+		rm -rf "${SDK_SYSDRV_DIR}/source/busybox"
 		;;
 	*)
 		msg_warn "clean [$1] not support, ignore"
@@ -448,39 +450,9 @@ function build_clean() {
 }
 
 
-# SAVE ALL UBOOT CONFIG
-function _SAVE_UBOOT_CONFIG() {
-	cp ${UBOOT_PATH}/configs/*luckfox* ${SDK_SYSDRV_DIR}/tools/board/uboot/
-	cp ${UBOOT_PATH}/arch/arm/dts/*luckfox* ${SDK_SYSDRV_DIR}/tools/board/uboot/
-}
-
-
-# SAVE ALL KERNEL CONFIG
-function _SAVE_KERNEL_CONFIG() {
-	cp ${KERNEL_PATH}/arch/arm/configs/*luckfox* ${SDK_SYSDRV_DIR}/tools/board/kernel/
-	cp ${KERNEL_PATH}/arch/arm/boot/dts/*luckfox* ${SDK_SYSDRV_DIR}/tools/board/kernel/
-}
-
-
-# Buildroot defconfigs live in the br2-external tree and are updated in place
-# by `make savedefconfig`.
-function _SAVE_BUILDROOT_CONFIG() {
-	msg_info "Buildroot defconfigs are stored in: ${BUILDROOT_EXTERNAL_DIR}/configs"
-}
-
-
 function build_save() {
-	case $1 in
-	uboot)
-		_SAVE_UBOOT_CONFIG
-		;;
-	kernel)
-		_SAVE_KERNEL_CONFIG
-		;;
-	buildroot)
-		_SAVE_BUILDROOT_CONFIG
-		;;
-	*)
+	case ${1:-} in
+	"" | images)
 		IMAGE_PATH=$RK_PROJECT_OUTPUT_IMAGE
 		DATE=$(date +%Y%m%d.%H%M)
 		local BOARD_APP_NAME BOARD_HARDWARE POWER_SOLUTION
@@ -519,6 +491,10 @@ function build_save() {
 		build_info >>$STUB_PATH/build_info.txt
 		echo "save to $STUB_PATH"
 
+		;;
+	*)
+		msg_error "Unsupported save target '$1' (defconfigs use kernelconfig/buildrootconfig)"
+		exit 1
 		;;
 	esac
 
