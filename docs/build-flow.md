@@ -378,7 +378,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 **前置检查**
 
 - `build_firmware` 检查 stage stamp：`uboot`、`kernel`、`rootfs`、`media`
-- stamp 记录当前板 `board.mk` 的 MD5 + 对应阶段输入摘要；缺失、配置变化或输入变化直接失败，提示先执行对应构建命令
+- stamp 记录当前板 `inputs.mk` + `paths.mk` 的 MD5 + 对应阶段输入摘要；缺失、配置变化或输入变化直接失败，提示先执行对应构建命令
 
 #### 3.9.1 env.img
 
@@ -405,10 +405,13 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 - `output/boards/<board-id>/build/out/S20linkmount`
 - `RK_CAMERA_SENSOR_IQFILES`、`RK_CAMERA_SENSOR_CAC_BIN`
 - 板级脚本（位于 `project/rootfs/scripts/`）：
-  - `RK_PRE_BUILD_OEM_SCRIPT`（fastboot solution 使用 `solutions/fastboot/rootfs/scripts/pre-oem.sh` 裁剪
-    调试工具/VQE 模型，使 legacy busybox rootfs 适配 20M ramdisk）
+  - `RK_PRE_BUILD_OEM_SCRIPT`（fastboot solution 使用 `solutions/fastboot/hooks/pre-oem.sh`
+    裁剪调试工具/VQE 模型，使 legacy busybox rootfs 适配 20M ramdisk）
   - `RK_PRE_BUILD_USERDATA_SCRIPT`
-  - `RK_POST_BUILD_SCRIPT`
+  - `RK_POST_BUILD_SCRIPT`（fastboot 的 `solutions/fastboot/hooks/post-build.sh` 由约定自动发现）
+  - 钩子调用上下文：`HOOK_PHASE`、`HOOK_STAGE_ROOTFS`、`HOOK_STAGE_OEM`、
+    `HOOK_STAGE_USERDATA`、`HOOK_OUTPUT_IMAGE`、`HOOK_BOARD_ID`、`HOOK_BOOT_MEDIUM` 等，
+    旧 `RK_PROJECT_PACKAGE_*` 等变量在迁移期继续提供
 - `RK_BUILD_APP_TO_OEM_PARTITION`
 
 **输出/修改**
@@ -478,7 +481,11 @@ output/
 ├─ boards/
 │  └─ <board-id>/
 │     ├─ config/
-│     │  └─ board.mk              # 自动生成的板级 Make 配置
+│     │  ├─ inputs.mk             # 稳定配置输入（board/storage/features/solution）
+│     │  ├─ paths.mk              # 派生路径、staging 与内部状态
+│     │  ├─ board.mk              # 兼容聚合入口（include 上面两个文件）
+│     │  └─ resolved.mk           # 完整配置快照（检查/调试）
+│     │  └─ manifest.txt          # 组合/分区/fragment 摘要
 │     ├─ image/                   # 最终固件输出
 │     │  ├─ update.img            # 完整升级固件
 │     │  ├─ boot.img              # 内核 FIT 镜像
@@ -542,7 +549,7 @@ output/
   output/boards/<board-id>/build/out/stamps/<stage>.stamp
   # 兼容路径：output/out/stamps/<stage>.stamp
   ```
-- stamp 第一列为当前板 `output/boards/<board-id>/config/board.mk` 的 MD5，第二列为阶段输入摘要
+- stamp 第一列为当前板 `output/boards/<board-id>/config/{inputs,paths}.mk` 合并内容的 MD5，第二列为阶段输入摘要
   （`uboot` = U-Boot DTS/defconfig/fragment/patches，`kernel` = DTS/DTSI/kernel config fragment/linux patches，
   `rootfs` = Buildroot external + overlays + Buildroot patches，
   `media` = media Makefile/Makefile.param/cfg/package Makefiles）
@@ -551,6 +558,6 @@ output/
 - 板级输出目录统一在 `output/boards/<board-id>/`，旧格式目录不再迁移。
 - `build_firmware` 在打包前检查 `uboot`、`kernel`、`rootfs`、`media`：
   - stamp 缺失：直接失败
-  - `board.mk` MD5 变化（例如 DTS/fragment/分区表/BoardConfig 变化）：直接失败
+  - `inputs.mk`/`paths.mk` MD5 变化（例如 DTS/fragment/分区表/BoardConfig 变化）：直接失败
   - 阶段输入文件内容变化（例如直接修改 DTS、kernel fragment、overlay、patch）：直接失败
   - 必须重建对应阶段（`./build.sh uboot|kernel|rootfs|media`）后再执行 `./build.sh firmware`。

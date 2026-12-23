@@ -1,57 +1,17 @@
 #!/bin/bash
+. "$(dirname "$0")/hook-common.sh"
 
-function lf_rm() {
-    for file in "$@"; do
-        if [ -e "$file" ]; then
-            echo "Deleting: $file"
-            rm -rf "$file"  
-        #else
-            #echo "File not found: $file" 
-        fi
-    done
-}
-
-# remove unused files
-function remove_data()
-{
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/*.aiisp
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/*.data
-    
-    # kms
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/libkms*
-
-    # freetype
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/libfreetype*
-
-    # iconv
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/libiconv*
-
-    # rkAVS
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/librkAVS*
-    
-    # jpeg
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/libjpeg*
-
-    # png
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/lib/libpng*
-
-    # vqefiles
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/share/vqefiles/*
-
-    # ko
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/ko/phy-rockchip-csi2-dphy-hw.ko
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/ko/phy-rockchip-csi2-dphy.ko
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/ko/rga3.ko
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/ko/rknpu.ko
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/ko/rockit.ko
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/ko/sc3336.ko
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/ko/video_rkcif.ko
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/ko/video_rkisp.ko
-    lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/ko/mpp_vcodec.ko
-    
-}
-
-#=========================
-# run
-#=========================
-remove_data
+# Non-CSI build: also drop camera/ISP/RGA/NPU/MPP modules from OEM.
+lf_rm "$HOOK_STAGE_OEM"/usr/lib/*.aiisp
+lf_rm "$HOOK_STAGE_OEM"/usr/lib/*.data
+lf_rm "$HOOK_STAGE_OEM"/usr/lib/libkms*
+lf_rm "$HOOK_STAGE_OEM"/usr/lib/libfreetype*
+lf_rm "$HOOK_STAGE_OEM"/usr/lib/libiconv*
+lf_rm "$HOOK_STAGE_OEM"/usr/lib/librkAVS*
+lf_rm "$HOOK_STAGE_OEM"/usr/lib/libjpeg*
+lf_rm "$HOOK_STAGE_OEM"/usr/lib/libpng*
+lf_rm "$HOOK_STAGE_OEM"/usr/share/vqefiles/*
+for ko in phy-rockchip-csi2-dphy-hw phy-rockchip-csi2-dphy rga3 rknpu rockit \
+	sc3336 video_rkcif video_rkisp mpp_vcodec; do
+	lf_rm "$HOOK_STAGE_OEM/usr/ko/$ko.ko"
+done

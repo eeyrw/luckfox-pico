@@ -337,3 +337,54 @@
   - `busybox` rootfs 仍被两个 FASTBOOT 板级配置依赖，且 recovery tiny rootfs 复用其 `busybox` 目标，暂保留为 legacy 路径
   - 归档前置条件记录在 `docs/sysdrv-layout.md`（FATBOOT 板退役/迁移 Buildroot、recovery 独立 tiny rootfs 方案）
   - 待确认是否废弃 FASTBOOT busybox 板型后再执行真正归档
+
+## P3：构建配置与 shell/Make 接口收敛
+
+当前盘点：核心构建/工具/钩子 shell 约 28 个文件、5,000 余行；核心配置/Make
+约 35 个文件、2,000 行；直接配置输入约 31 个 `RK_*/LF_*` 变量，但 shell 与
+Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别名的全局变量。
+
+- [x] **P3.1 拆分自动生成的配置输出**
+  - 将 `output/boards/<board-id>/config/board.mk` 拆为：
+    - `inputs.mk`：板级/存储/rootfs/feature/solution 等稳定配置输入；
+    - `paths.mk`：输出路径、staging 路径、派生分区参数和运行期内部状态；
+    - `board.mk`：仅作为兼容聚合入口 include 上述两个文件，保证直接
+      `make -C sysdrv/media/app` 不破坏；
+    - `resolved.mk`：保留完整展开快照供人工检查/调试。
+  - stage stamp 配置指纹改为覆盖 `inputs.mk` 与 `paths.mk`，不依赖兼容聚合文件。
+  - 记录各变量归属，避免继续把运行期变量写入用户配置。
+  - 完成：16 个 target 配置重新生成验证，`resolved.mk` 变量集与拆分前逐项一致；
+    `board.mk` 变为聚合入口，直接 `make -C sysdrv info` 正常。
+
+- [x] **P3.2 solution hook 约定与显式上下文**
+  - solution 提供 `hooks/<phase>.sh` 约定（pre-oem、post-build、package 等），自动发现，
+    逐步替代 `RK_PRE_BUILD_OEM_SCRIPT` / `RK_POST_BUILD_SCRIPT` / `RK_POST_OVERLAY`；
+  - hook 通过明确上下文（stage 目录、output image、board id、boot medium 等）调用，
+    不依赖全部内部 `RK_PROJECT_*` 全局变量；
+  - 兼容旧的 hook 变量覆盖方式，迁移期不破坏外部 BoardConfig。
+  - 完成：三个旧 `__RUN_*` 包装合并为 `run_hook_script`，以 `env -i` 仅传入
+    `HOOK_*` 上下文和旧兼容变量；solution 支持 `hooks/<phase>[-<medium>].sh`
+    自动发现，`solution_set_hook` 取代两个重复 helper；fastboot 的 emmc/spi_nand
+    post-build 合并为一份 `hooks/post-build.sh`，公共/solution 钩子脚本改用
+    `HOOK_STAGE_*` 变量；旧 `RK_*_SCRIPT` 覆盖方式保留。
+
+- [ ] **P3.3 fastboot 行为从通用脚本迁入 solution hook**
+  - 把 `build.sh`/`rootfs.sh`/`package.sh` 中 `RK_ENABLE_FASTBOOT`、
+    `LF_ENABLE_SPI_NAND_FAST_BOOT`、recovery/ramdisk 等产品分支逐步迁入
+    `solutions/fastboot/hooks/`；
+  - 通用流程只保留统一阶段接口，fastboot solution 自行管理 meta、FIT、erofs/romfs、
+    MCU overlay、post-build 裁剪等特殊行为。
+
+- [ ] **P3.4 收敛 shell 全局变量并拆分大脚本**
+  - 消除构建函数运行期修改全局配置（如 recovery 覆盖 kernel fragment、分区推导
+    修改 `RK_META_SIZE` 等），改为函数局部参数/返回值；
+  - 按职责拆分 `build.sh`、`rootfs.sh`、`package.sh` 与 `common.sh`。
+
+- [~] **P3.5 变量别名收敛与 legacy 清理**
+  - 统一 `RK_CHIP`/`CHIP`、`RK_TOOLCHAIN_CROSS`/`SYSDRV_CROSS`、
+    `RK_KERNEL_DEFCONFIG`/`KERNEL_CFG` 等别名的生成边界，保留 vendor Make 适配层；
+  - 清理确认无用的 `RK_CFG_RAMBOOT`、`RK_CFG_RECOVERY`、`RK_LIBC_TPYE` 等 legacy
+    变量和重复路径派生。
+  - 已清理：移除 `RK_LIBC_TPYE`/`RK_ROOTFS_FS_TPYE` 拼写兼容分支和 build_all
+    中从未设置的 `RK_SPL_DEFCONFIG`/`RK_CFG_RECOVERY`/`RK_CFG_RAMBOOT` 输出；
+    仍保留 `RK_*` -> sysdrv Make 别名的兼容生成。

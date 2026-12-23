@@ -28,7 +28,7 @@ sysdrv/
 ### 1.1 配置加载顺序
 
 `sysdrv/Makefile` 首先通过 `project/mk/board_config.mk` 加载
-`output/config/board.mk`（由 `project/build.sh` 生成），随后：
+`output/config/board.mk`（由 `project/build.sh` 生成，内部 include `inputs.mk`/`paths.mk`），随后：
 
 1. `sysdrv/mk/config.mk` 将 `RK_*` 变量映射为 `SYSDRV_*`，并加载
    `sysdrv/tools/board` 等所需的平台配置。
@@ -42,7 +42,7 @@ sysdrv/
 | --- | --- |
 | `RK_CHIP` / `CHIP` | 芯片，从 board.mk 读取；缺失会报错 |
 | `RK_TOOLCHAIN_CROSS` / `SYSDRV_CROSS` | 交叉工具链前缀 |
-| `RK_LIBC_TYPE` / `SYSDRV_LIB_TYPE` | `uclibc` / `glibc`（保留旧拼写 `RK_LIBC_TPYE` 兼容） |
+| `RK_LIBC_TYPE` / `SYSDRV_LIB_TYPE` | `uclibc` / `glibc` |
 | `RK_BOOT_MEDIUM` / `BOOT_MEDIUM` | `emmc` / `spi_nor` / `spi_nand` / `slc_nand` |
 | `RK_KERNEL_DEFCONFIG` / `KERNEL_CFG` | 内核 defconfig |
 | `RK_KERNEL_DTS` / `KERNEL_DTS` | 设备树 |
@@ -167,7 +167,7 @@ sysdrv/
 ## 7. `sysdrv/cfg/` 与 legacy 路径
 
 - `cfg/cfg.mk`：原厂按芯片/启动介质/工具链的默认配置（evb/emmc 默认 defconfig、分区等）。
-  当前由 BoardConfig -> `board.mk` 提供最终配置，`cfg.mk` 仅作为缺失变量的兜底层。
+  当前由 BoardConfig -> `inputs.mk`/`paths.mk` -> 兼容聚合 `board.mk` 提供最终配置，`cfg.mk` 仅作为缺失变量的兜底层。
 - `cfg/package.mk`：板上工具开关的集中映射。
 - `legacy/rootfs.mk`：仅保留旧 `busybox` rootfs 构建路径；Buildroot 模式下不包含，
   以免 legacy rootfs/toolchain runtime 混入 Buildroot 结果。旧 `custom` rootfs 路径
@@ -212,4 +212,4 @@ make -C sysdrv distclean
 `make -C sysdrv` 不带目标时只打印 `help`；旧 `all`/`env` 组合目标已移除。
 
 注意：直接 `make -C sysdrv` 不会经过 `project/build.sh` 的配置选择与 `__PREPARE_BOARD_CFG`，
-因此需要先通过 `./build.sh lunch`（或 `./build.sh <cmd>`）生成 `board.mk` 和目标板输出布局。
+因此需要先通过 `./build.sh lunch`（或 `./build.sh <cmd>`）生成 config 文件和目标板输出布局。

@@ -35,7 +35,8 @@ project/
 3. 计算板级输出路径（`RK_OUTPUT_ROOT` 等），维护 `output/{out,image,config,current}`
    兼容符号链接；
 4. 调用 `project/scripts/lib/*.sh` 执行构建/打包；
-5. 生成 `output/boards/<board-id>/config/board.mk` 供子 Makefile 加载。
+5. 生成 `output/boards/<board-id>/config/{inputs,paths}.mk`，并写兼容聚合入口
+   `board.mk` 供子 Makefile 加载。
 
 ```bash
 ./build.sh lunch
@@ -50,7 +51,7 @@ project/
 
 | 文件 | 主要内容 |
 | --- | --- |
-| `common.sh` | 配置清理、日志、stage stamp、输出路径、`board.mk` 生成 |
+| `common.sh` | 配置清理、日志、stage stamp、输出路径、`inputs.mk`/`paths.mk`/`board.mk` 生成 |
 | `board.sh` | `lunch`、`usage`、`info`、依赖检查、`kernelconfig`/`buildrootconfig` |
 | `build.sh` | `tool`、`uboot`、`kernel`、`driver`、`rootfs`、`media`、`env`、`meta`、`recovery`、`mcu`、`all`、`clean`、`save` |
 | `rootfs.sh` | 分区解析、rootfs/oem/userdata 组装、启动/挂载脚本生成、打包钩子调用 |
@@ -59,7 +60,7 @@ project/
 关键约定：
 
 - 输出按 target 隔离在 `output/boards/<board-id>/{config,build,stage,image}`；
-- `info`/`check` 等只读命令不写 `board.mk`、`.env.txt`、启动脚本或输出目录；
+- `info`/`check` 等只读命令不写生成的 config 文件、`.env.txt`、启动脚本或输出目录；
 - 各阶段成功后写 stage stamp，`firmware` 打包前校验，详见
   [build-flow.md](build-flow.md#6-stage-stamp-机制)。
 
@@ -85,8 +86,8 @@ project/
 
 ## 5. `project/mk/`
 
-- `board_config.mk`：各子 Makefile 统一加载 `output/config/board.mk`；缺失且未设置
-  `RK_CHIP` 时直接报错，并把交叉工具链加入 `PATH`。
+- `board_config.mk`：各子 Makefile 统一加载 `output/config/board.mk`（内部 include
+  `inputs.mk`/`paths.mk`）；缺失且未设置 `RK_CHIP` 时直接报错，并把交叉工具链加入 `PATH`。
 - `common.mk`：统一颜色变量与 `RK_JOBS` 默认值。
 
 ## 6. `project/make_meta/`

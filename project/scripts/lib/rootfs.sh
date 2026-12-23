@@ -214,9 +214,14 @@ function parse_partition_env() {
 
 function parse_partition_file() {
 	local part_size part_offset part_name part_num storage_dev_prefix
+	local fastboot_ramdisk=n
 	local IFS=,
 	export SYS_BOOTARGS
 	export RK_PARTITION_ARGS
+
+	if [ "$RK_ENABLE_FASTBOOT" = "y" -a "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
+		fastboot_ramdisk=y
+	fi
 
 	parse_partition_env
 
@@ -293,21 +298,21 @@ EOF
 		if [[ ${part_name%_[a]} == "rootfs" || ${part_name%_[a]} == "system" ]]; then
 			case $RK_BOOT_MEDIUM in
 			emmc)
-				if [ "$RK_ENABLE_FASTBOOT" = "y" -a "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
+				if [ "$fastboot_ramdisk" = "y" ]; then
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/rd0"
 				else
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/mmcblk0p${part_num}"
 				fi
 				;;
 			sd_card)
-				if [ "$RK_ENABLE_FASTBOOT" = "y" -a "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
+				if [ "$fastboot_ramdisk" = "y" ]; then
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/rd0"
 				else
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/mmcblk1p${part_num}"
 				fi
 				;;
 			spi_nor)
-				if [ "$RK_ENABLE_FASTBOOT" = "y" -a "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
+				if [ "$fastboot_ramdisk" = "y" ]; then
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/rd0"
 				else
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/mtdblock${part_num}"
@@ -396,6 +401,8 @@ function is_growup_partition() {
 
 function __GET_TARGET_PARTITION_FS_TYPE() {
 	check_config RK_PARTITION_FS_TYPE_CFG || return 0
+	local fastboot_ramdisk=n
+	[ "$RK_ENABLE_FASTBOOT" = "y" -a "$RK_ENABLE_RAMDISK_PARTITION" = "y" ] && fastboot_ramdisk=y
 	msg_info "Partition Filesystem Type Configure: $RK_PARTITION_FS_TYPE_CFG"
 	__MAKE_MOUNT_SCRIPT "case "\$1" in start) linkdev;"
 
@@ -444,7 +451,7 @@ function __GET_TARGET_PARTITION_FS_TYPE() {
 			spi_nand | slc_nand)
 				case $part_fs_type in
 				erofs)
-					if [ "$RK_ENABLE_FASTBOOT" = "y" -a "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
+					if [ "$fastboot_ramdisk" = "y" ]; then
 						SYS_BOOTARGS="$SYS_BOOTARGS ubi.block=0,$GLOBAL_ROOT_FILESYSTEM_NAME root=/dev/rd0 rootfstype=$part_fs_type"
 					else
 						SYS_BOOTARGS="$SYS_BOOTARGS ubi.block=0,$GLOBAL_ROOT_FILESYSTEM_NAME root=/dev/ubiblock0_0 rootfstype=$part_fs_type"
@@ -530,29 +537,55 @@ function __board_hook_path() {
 }
 
 
-function __RUN_POST_BUILD_SCRIPT() {
-	local hook
-	hook=$(__board_hook_path "$RK_POST_BUILD_SCRIPT") || return 0
-	if [ -f "$hook" ]; then
-		"$hook"
-	fi
+# Prefer a solution's conventional hook when no explicit BoardConfig hook is
+# set: solutions/<name>/hooks/<phase>-<boot_medium>.sh, then hooks/<phase>.sh.
+function __solution_hook_path() {
+	local phase=$1 name path candidate
+	for name in ${RK_SOLUTION_NAMES:-}; do
+		for candidate in "hooks/$phase-${RK_BOOT_MEDIUM}.sh" "hooks/$phase.sh"; do
+			path="$PROJECT_TOP_DIR/solutions/$name/$candidate"
+			if [ -f "$path" ]; then
+				printf '%s\n' "$path"
+				return 0
+			fi
+		done
+	done
+	return 1
 }
 
 
-function __RUN_PRE_BUILD_OEM_SCRIPT() {
-	local hook
-	hook=$(__board_hook_path "$RK_PRE_BUILD_OEM_SCRIPT") || return 0
-	if [ -f "$hook" ]; then
-		bash -x "$hook"
+# Run a build/package hook with an explicit, minimal context instead of
+# inheriting the build shell's full RK_* variable surface. Legacy context
+# variables are still provided while external BoardConfig hooks are migrated.
+function run_hook_script() {
+	local phase=$1 hook=$2 path
+	if [ -n "$hook" ]; then
+		path=$(__board_hook_path "$hook") || return 0
+	else
+		path=$(__solution_hook_path "$phase") || return 0
 	fi
-}
+	[ -f "$path" ] || return 0
 
-
-function __RUN_POST_BUILD_USERDATA_SCRIPT() {
-	local hook
-	hook=$(__board_hook_path "$RK_PRE_BUILD_USERDATA_SCRIPT") || return 0
-	if [ -f "$hook" ]; then
-		bash -x "$hook"
-	fi
+	env -i \
+		PATH="$PATH" \
+		LC_ALL="${LC_ALL:-C}" \
+		HOOK_PHASE="$phase" \
+		HOOK_BOARD_ID="${RK_BOARD_ID:-}" \
+		HOOK_BOOT_MEDIUM="${RK_BOOT_MEDIUM:-}" \
+		HOOK_PROJECT_DIR="${PROJECT_TOP_DIR:-}" \
+		HOOK_OUTPUT_IMAGE="${RK_PROJECT_OUTPUT_IMAGE:-}" \
+		HOOK_STAGE_ROOTFS="${RK_PROJECT_PACKAGE_ROOTFS_DIR:-}" \
+		HOOK_STAGE_OEM="${RK_PROJECT_PACKAGE_OEM_DIR:-}" \
+		HOOK_STAGE_USERDATA="${RK_PROJECT_PACKAGE_USERDATA_DIR:-}" \
+		HOOK_BUILD_APP_TO_OEM_PARTITION="${RK_BUILD_APP_TO_OEM_PARTITION:-n}" \
+		RK_BOARD_ID="${RK_BOARD_ID:-}" \
+		RK_BOOT_MEDIUM="${RK_BOOT_MEDIUM:-}" \
+		RK_PROJECT_OUTPUT_IMAGE="${RK_PROJECT_OUTPUT_IMAGE:-}" \
+		RK_PROJECT_PACKAGE_ROOTFS_DIR="${RK_PROJECT_PACKAGE_ROOTFS_DIR:-}" \
+		RK_PROJECT_PACKAGE_OEM_DIR="${RK_PROJECT_PACKAGE_OEM_DIR:-}" \
+		RK_PROJECT_PACKAGE_USERDATA_DIR="${RK_PROJECT_PACKAGE_USERDATA_DIR:-}" \
+		RK_PROJECT_PATH_MEDIA="${RK_PROJECT_PATH_MEDIA:-}" \
+		RK_PROJECT_PATH_SYSDRV="${RK_PROJECT_PATH_SYSDRV:-}" \
+		bash "$path"
 }
 

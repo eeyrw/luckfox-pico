@@ -20,7 +20,7 @@ unset RK_ENABLE_WIFI_CHIP
 export RK_CAMERA_SENSOR_IQFILES=sc3338_FKO1_30IRC-F16.bin
 
 solution_add_rootfs_overlay "rootfs/overlay"
-solution_set_pre_build_oem_script "rootfs/scripts/pre-oem.sh"
+solution_set_hook pre-oem "hooks/pre-oem.sh"
 export RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT="$(solution_project_relpath "kernel/config/rv1106-tb.config") $(solution_project_relpath "kernel/config/rv1106-recovery.config")"
 
 case "$RK_BOOT_MEDIUM" in
@@ -30,7 +30,6 @@ emmc)
 	solution_add_kernel_fragment "kernel/config/luckfox_rv1106-tb.config"
 	solution_add_kernel_fragment "kernel/config/rv1106-smart-door.config"
 	solution_add_kernel_fragment "kernel/config/rv1106-rndis.config"
-	solution_set_post_build_script "rootfs/scripts/post-build-emmc.sh"
 	export RK_UBOOT_DEFCONFIG=luckfox_rv1106_uboot_emmc_tb_defconfig
 	solution_set_partition_table "boot userdata" \
 		env:32K:raw \
@@ -46,7 +45,6 @@ spi_nand | slc_nand)
 	solution_add_kernel_fragment "kernel/config/luckfox_rv1106-tb.config"
 	solution_add_kernel_fragment "kernel/config/rv1106-smart-door.config"
 	solution_add_kernel_fragment "kernel/config/rv1106-nand.config"
-	solution_set_post_build_script "rootfs/scripts/post-build-spi_nand.sh"
 	export RK_UBOOT_DEFCONFIG=luckfox_rv1106_spi_nand_tb_defconfig
 	solution_set_partition_table "boot userdata" \
 		env:256K:raw \

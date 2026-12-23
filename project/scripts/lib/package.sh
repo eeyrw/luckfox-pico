@@ -219,7 +219,7 @@ function build_firmware() {
 
 	__BUILD_ENABLE_COREDUMP_SCRIPT
 
-	__RUN_PRE_BUILD_OEM_SCRIPT
+	run_hook_script pre-oem "${RK_PRE_BUILD_OEM_SCRIPT:-}"
 
 	if [ "$RK_BUILD_APP_TO_OEM_PARTITION" = "y" ]; then
 		rm -rf $RK_PROJECT_PACKAGE_ROOTFS_DIR/oem/*
@@ -232,7 +232,7 @@ function build_firmware() {
 		rm -rf $RK_PROJECT_PACKAGE_OEM_DIR
 	fi
 
-	__RUN_POST_BUILD_SCRIPT
+	run_hook_script post-build "${RK_POST_BUILD_SCRIPT:-}"
 	# Buildroot applies RK_POST_OVERLAY through its post-build hook during
 	# rootfs generation. Legacy busybox rootfs still needs it here.
 	if [ "$LF_TARGET_ROOTFS" != "buildroot" ] && [ -n "$RK_POST_OVERLAY" ]; then
@@ -257,7 +257,7 @@ function build_firmware() {
 	mkdir -p $RK_PROJECT_PACKAGE_USERDATA_DIR
 	if [ "$RK_ENABLE_FASTBOOT" != "y" ]; then
 		__PACKAGE_USERDATA
-		__RUN_POST_BUILD_USERDATA_SCRIPT
+		run_hook_script pre-userdata "${RK_PRE_BUILD_USERDATA_SCRIPT:-}"
 	fi
 	build_mkimg userdata $RK_PROJECT_PACKAGE_USERDATA_DIR
 

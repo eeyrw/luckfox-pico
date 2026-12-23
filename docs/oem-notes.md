@@ -15,7 +15,7 @@
 | --- | --- |
 | `RK_BUILD_APP_TO_OEM_PARTITION` | `y`：生成独立 `oem.img` 分区并挂载 `/oem`；`n`/未设置：不生成 `oem.img`，把 `stage/oem/` 合并进 rootfs 的 `/oem` 子目录 |
 | `RK_PROJECT_PACKAGE_OEM_DIR` | OEM staging：`output/boards/<board-id>/stage/oem/` |
-| `RK_PRE_BUILD_OEM_SCRIPT` | 生成 OEM 镜像前的裁剪钩子；SBC 使用 `luckfox-buildroot-oem-pre.sh` 删除未使用的媒体库、VQE 等 |
+| `RK_PRE_BUILD_OEM_SCRIPT` | 生成 OEM 镜像前的裁剪钩子；SBC 使用 `luckfox-buildroot-oem-pre.sh` 删除未使用的媒体库、VQE 等（solution 也可用 `hooks/pre-oem.sh` 约定） |
 | `RK_PROJECT_PACKAGE_ROOTFS_DIR` | rootfs staging：`output/boards/<board-id>/stage/rootfs/` |
 | `project/scripts/lib/rootfs.sh` `__PACKAGE_RESOURCES` | 把 `kernel_drv_ko`、media `bin/lib/share/usr`、sensor IQ/CAC 等安装到 `stage/oem/` |
 | `project/scripts/lib/package.sh` | 根据 `RK_BUILD_APP_TO_OEM_PARTITION` 生成 `oem.img` 或把 `stage/oem/` 合并到 `rootfs/oem/` |

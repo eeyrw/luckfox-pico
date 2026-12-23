@@ -34,7 +34,7 @@ project/
 │       ├── solution.mk               # Thunder Boot 全栈配置
 │       ├── kernel/config/            # TB/recovery/smart-door/rndis/nand fragments
 │       ├── rootfs/overlay/           # busybox fastboot fstab/inittab/rz/sz
-│       ├── rootfs/scripts/           # pre-oem 与 emmc/spi_nand post-build 钩子
+│       ├── hooks/                    # pre-oem 与共用 post-build 钩子
 │       └── scripts/                  # *-boot-tb*.its FIT 模板
 ├── rootfs/overlays/                  # 公共 platform overlay
 ├── profiles/                         # storage/system/features 组合项
@@ -52,8 +52,7 @@ project/
 | `solution_add_rootfs_overlay <rel>` | 追加本方案 rootfs overlay（公共 overlay 之后） |
 | `solution_set_module_loader <rel>` | 指定安装到 `/oem/usr/ko/insmod_ko.sh` 的模块加载脚本 |
 | `solution_set_partition_table <fs-order> <entries...>` | 声明本方案的产品分区表，覆盖 storage profile 默认布局 |
-| `solution_set_pre_build_oem_script <rel>` | 指定本方案的 OEM 打包前钩子脚本 |
-| `solution_set_post_build_script <rel>` | 指定本方案的打包后钩子脚本 |
+| `solution_set_hook <phase> <rel>` | 指定本方案的 `pre-oem`/`post-build`/`pre-userdata` 钩子；未显式声明时核心按 `hooks/<phase>-<medium>.sh`、`hooks/<phase>.sh` 自动发现 |
 | `solution_add_app <rel>` | 记录本方案使用的应用源码目录 |
 
 路径参数相对 solution 目录；导出的 `RK_SOLUTION_*` 变量使用相对 `project/` 的路径，
@@ -163,8 +162,9 @@ solution_set_partition_table "rootfs oem userdata" \
    build/package 脚本读取，短期保留；长期应把 fastboot 专属构建/打包逻辑收进
    solution 的构建/打包钩子，而不是继续扩张通用脚本里的标志位。
 3. **钩子路径变量**（`RK_PRE_BUILD_OEM_SCRIPT`、`RK_POST_BUILD_SCRIPT`、
-   `RK_POST_OVERLAY`）：已由 solution helper 接管并改为项目相对路径，避免
-   BoardConfig 手写脚本名；后续可以进一步用约定文件名自动发现，减少变量数量。
+   `RK_POST_OVERLAY`）：已由 solution helper 接管并改为项目相对路径；solution
+   钩子支持 `hooks/<phase>.sh` 约定自动发现，核心以 `HOOK_*` 最小上下文调用，
+   旧变量仅作为兼容/需要覆盖 profile 默认钩子时的显式入口。
 4. **工具参数**（`RK_META_PARAM`、`RK_META_SIZE`、`RK_UBOOT_RKBIN_MCU_CFG`）：
    只服务 fastboot/meta 流程，随 fastboot solution 集中管理；未来可改为结构化
    solution 配置字段，由对应打包脚本读取。

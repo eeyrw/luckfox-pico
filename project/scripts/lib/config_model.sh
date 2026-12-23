@@ -130,28 +130,28 @@ solution_set_partition_table() {
 	set_partition_table "$@"
 }
 
-solution_set_pre_build_oem_script() {
-	local rel=$1 path project_rel
+# Declare a solution hook for a build/package phase. No suffix means a single
+# script; the legacy RK_PRE_BUILD_*/RK_POST_BUILD_* variables remain the
+# supported override surface for BoardConfigs and existing solutions.
+solution_set_hook() {
+	local phase=$1 rel=$2 path project_rel var
 	solution_require_context || return 1
+	case "$phase" in
+	pre-oem) var=RK_PRE_BUILD_OEM_SCRIPT ;;
+	post-build) var=RK_POST_BUILD_SCRIPT ;;
+	pre-userdata) var=RK_PRE_BUILD_USERDATA_SCRIPT ;;
+	*)
+		echo "config_model: unknown hook phase '$phase'" >&2
+		return 1
+		;;
+	esac
 	path="$SOLUTION_DIR/$rel"
 	[ -f "$path" ] || {
-		echo "config_model: solution $SOLUTION_NAME pre-OEM hook not found: $path" >&2
+		echo "config_model: solution $SOLUTION_NAME $phase hook not found: $path" >&2
 		return 1
 	}
 	project_rel=$(solution_project_relpath "$rel")
-	export RK_PRE_BUILD_OEM_SCRIPT="$project_rel"
-}
-
-solution_set_post_build_script() {
-	local rel=$1 path project_rel
-	solution_require_context || return 1
-	path="$SOLUTION_DIR/$rel"
-	[ -f "$path" ] || {
-		echo "config_model: solution $SOLUTION_NAME post-build hook not found: $path" >&2
-		return 1
-	}
-	project_rel=$(solution_project_relpath "$rel")
-	export RK_POST_BUILD_SCRIPT="$project_rel"
+	export "$var=$project_rel"
 }
 
 solution_add_app() {

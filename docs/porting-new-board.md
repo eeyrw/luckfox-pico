@@ -397,13 +397,7 @@ export RK_BUILDROOT_DEFCONFIG=my_board_defconfig
 
 ### 3.8 打包钩子脚本（必要时）
 
-如果需要在 firmware 打包前后裁剪/处理 rootfs/oem/userdata，脚本放在：
-
-```text
-project/rootfs/scripts/<hook>.sh
-```
-
-通过配置变量引用：
+板级/公共钩子脚本放在 `project/rootfs/scripts/<hook>.sh`，通过旧变量引用：
 
 ```bash
 export RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-oem-pre.sh
@@ -411,15 +405,28 @@ export RK_POST_BUILD_SCRIPT=my-board-post.sh
 export RK_PRE_BUILD_USERDATA_SCRIPT=luckfox-userdata-pre.sh
 ```
 
-可用环境变量（见 `project/scripts/lib/rootfs.sh` / `package.sh`）：
+solution 钩子放在 `project/solutions/<name>/hooks/`：
 
-- `RK_PROJECT_PACKAGE_ROOTFS_DIR`：最终 rootfs staging
-- `RK_PROJECT_PACKAGE_OEM_DIR`：oem staging
-- `RK_PROJECT_PACKAGE_USERDATA_DIR`：userdata staging
-- `RK_PROJECT_PATH_MEDIA`：`build/work/media`
-- `RK_PROJECT_PATH_SYSDRV`：`build/work/sysdrv`
+```text
+hooks/pre-oem.sh
+hooks/post-build.sh            # 或按介质 post-build-emmc.sh / post-build-spi_nand.sh
+hooks/pre-userdata.sh
+```
 
-脚本只需操作 staging，不要修改 vendor 源码或 SDK 配置目录。
+未设置对应 `RK_*_SCRIPT` 变量时，核心会按 `hooks/<phase>-<RK_BOOT_MEDIUM>.sh` 再
+`hooks/<phase>.sh` 顺序在各 solution 中自动发现；需要覆盖 profile 默认钩子时在
+`solution.mk` 中调用 `solution_set_hook <phase> <rel>`。钩子由
+`run_hook_script`（`project/scripts/lib/rootfs.sh`）以最小环境调用，上下文变量为：
+
+- `HOOK_PHASE`：`pre-oem` / `post-build` / `pre-userdata`
+- `HOOK_STAGE_ROOTFS` / `HOOK_STAGE_OEM` / `HOOK_STAGE_USERDATA`：各 staging 目录
+- `HOOK_OUTPUT_IMAGE`：最终镜像输出目录
+- `HOOK_BOARD_ID` / `HOOK_BOOT_MEDIUM` / `HOOK_BUILD_APP_TO_OEM_PARTITION`
+- 兼容旧钩子的 `RK_PROJECT_PACKAGE_*`、`RK_PROJECT_OUTPUT_IMAGE`、
+  `RK_PROJECT_PATH_MEDIA`、`RK_PROJECT_PATH_SYSDRV`、`RK_BOARD_ID`、`RK_BOOT_MEDIUM`
+
+新钩子应只使用 `HOOK_*` 变量操作 staging，不要修改 vendor 源码或 SDK 配置目录。
+公共删除 helper `lf_rm`/`lf_rm_link` 在 `project/rootfs/scripts/hook-common.sh`，可 source 复用。
 
 ### 3.9 创建 target 文件
 
@@ -698,7 +705,7 @@ ultra-emmc-fastboot
 - recovery tiny rootfs 由 `build_recovery` 使用 `stage/recovery_rootfs`，和普通 rootfs
   共用 staging helper；
 - legacy busybox fastboot rootfs 受 fastboot DTS 的 `ramdisk_r`（当前 20M）限制：
-  `solutions/fastboot/rootfs/scripts/pre-oem.sh` 会裁剪 gdb/gdbserver/adbd 和 VQE 模型，`firmware`
+  `solutions/fastboot/hooks/pre-oem.sh` 会裁剪 gdb/gdbserver/adbd 和 VQE 模型，`firmware`
   合并前会先清理旧 `rootfs/oem`，避免上次打包残留；
 - 验证 recovery 时可临时在 target 增加 `RK_ENABLE_RECOVERY=y` 执行
   `./build.sh --board ... recovery`，测完恢复 target/config；不要把它写进 SBC target。

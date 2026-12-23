@@ -38,11 +38,17 @@ load_solution uvc
 
 | 文件 | 内容 |
 | --- | --- |
-| `board.mk` | Makefile/直接 `make -C sysdrv` 读取的主配置 |
-| `resolved.mk` | 最终解析值（同 `board.mk`） |
+| `inputs.mk` | 稳定配置输入：BoardConfig/board/storage/rootfs/feature/solution 字段 |
+| `paths.mk` | 由 board-id 派生的输出/staging 路径、分区参数和内部运行状态 |
+| `board.mk` | 兼容聚合入口，include `inputs.mk` 与 `paths.mk`，供子 Makefile 使用 |
+| `resolved.mk` | 完整配置快照（包含 `inputs.mk` + `paths.mk` 的全部变量），供检查/调试 |
 | `linux.fragments` / `uboot.fragments` | 外部 fragment 解析后的实际路径 |
 | `rootfs.overlays` | `RK_POST_OVERLAY` 展开列表 |
 | `manifest.txt` | target/source、board 组合、DTS、分区表摘要 |
+
+`inputs.mk` 与 `paths.mk` 分离是为了避免把运行期内部路径继续混进用户配置输入；
+`board.mk` 只为直接 `make -C sysdrv/media/app` 保持兼容。stage stamp 的配置指纹
+覆盖 `inputs.mk` 与 `paths.mk`，不依赖聚合后的 `board.mk`。
 
 只读命令（`info`/`check` 等）不写这些文件；`--board <path|filename>` 只影响当前调用，
 不修改 `.BoardConfig.mk`。
@@ -162,9 +168,12 @@ staging。详见 [media/README.md](../media/README.md) 与 [audio-notes.md](audi
   `RK_POST_OVERLAY` 应用；方案 overlay 路径（如 `solutions/uvc/rootfs/overlay`）也
   通过 `RK_POST_OVERLAY` 应用，且 `build_rootfs` 在 sysdrv boardtools 完成后会对
   staged rootfs 再次应用，确保方案文件覆盖 vendor 同名文件；
-- fastboot 专用 overlay 与钩子脚本已归入 `project/solutions/fastboot/rootfs/`；
+- fastboot 专用 overlay 已归入 `project/solutions/fastboot/rootfs/overlay/`；
 - `scripts/luckfox-buildroot-oem-pre.sh`、`luckfox-buildroot-nocsi-oem-pre.sh`：
   SBC OEM 前裁剪；
 - `scripts/luckfox-userdata-pre.sh`：userdata 预处理；
-- fastboot 专用的 `pre-oem.sh`、`post-build-{emmc,spi_nand}.sh` 位于
-  `solutions/fastboot/rootfs/scripts/`，FIT 模板位于 `solutions/fastboot/scripts/`。
+- fastboot 专用的 `pre-oem.sh` 与共用 `post-build.sh` 位于
+  `solutions/fastboot/hooks/`，FIT 模板位于 `solutions/fastboot/scripts/`；
+- solution 钩子未显式声明时按 `hooks/<phase>-<boot_medium>.sh` 再
+  `hooks/<phase>.sh` 自动发现，调用时只传入 `HOOK_*` 显式上下文（stage 目录、输出
+  目录、board id、boot medium 等）及旧兼容变量。

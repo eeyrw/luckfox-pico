@@ -17,11 +17,7 @@ ifneq ($(RK_TOOLCHAIN_CROSS),)
 SYSDRV_CROSS:= $(RK_TOOLCHAIN_CROSS)
 endif
 
-ifneq ($(RK_LIBC_TPYE),)
-SYSDRV_LIB_TYPE := $(RK_LIBC_TPYE)
-else
 SYSDRV_LIB_TYPE ?= glibc
-endif
 
 ifneq ($(RK_BUILDROOT_DEFCONFIG),)
 BUILDROOT_DEFCONFIG := $(RK_BUILDROOT_DEFCONFIG)
@@ -34,9 +30,6 @@ endif
 SYSDRV_ROOTFS_FS_TYPE ?= $(fs_type)
 ifneq ($(RK_ROOTFS_FS_TYPE),)
 SYSDRV_ROOTFS_FS_TYPE := $(RK_ROOTFS_FS_TYPE)
-else ifneq ($(RK_ROOTFS_FS_TPYE),)
-# Backward compatibility for older external board configs.
-SYSDRV_ROOTFS_FS_TYPE := $(RK_ROOTFS_FS_TPYE)
 endif
 
 SYSDRV_ROOTFS_FS_COMP ?= $(fs_comp)
