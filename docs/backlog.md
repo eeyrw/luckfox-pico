@@ -375,10 +375,15 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
   - 通用流程只保留统一阶段接口，fastboot solution 自行管理 meta、FIT、erofs/romfs、
     MCU overlay、post-build 裁剪等特殊行为。
 
-- [ ] **P3.4 收敛 shell 全局变量并拆分大脚本**
+- [~] **P3.4 收敛 shell 全局变量并拆分大脚本**
   - 消除构建函数运行期修改全局配置（如 recovery 覆盖 kernel fragment、分区推导
     修改 `RK_META_SIZE` 等），改为函数局部参数/返回值；
   - 按职责拆分 `build.sh`、`rootfs.sh`、`package.sh` 与 `common.sh`。
+  - 已收敛：recovery 内核构建不再改写全局 `RK_KERNEL_DEFCONFIG_FRAGMENT`；
+    删除 7 个 `RK_PROJECT_TOOLS_MKFS_*` 常量变量，直接调用工具脚本；
+    staging/ramdisk/OTA/ENV 等纯 shell 内部路径和变量不再 export，`paths.mk`
+    从 60+ 项降到约 30 项；`RK_PROJECT_TOOLCHAIN_CROSS`/`RK_PROJECT_TOP_DIR`
+    改为直接使用 `RK_TOOLCHAIN_CROSS`/`PROJECT_TOP_DIR`。
 
 - [~] **P3.5 变量别名收敛与 legacy 清理**
   - 统一 `RK_CHIP`/`CHIP`、`RK_TOOLCHAIN_CROSS`/`SYSDRV_CROSS`、

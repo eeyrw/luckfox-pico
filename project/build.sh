@@ -111,33 +111,29 @@ export RK_PROJECT_BOARD_CONFIG=$(realpath "$BOARD_CONFIG")
 configure_board_output_paths
 
 export SDK_ROOT_DIR=$SDK_ROOT_DIR
+# Make-facing paths must stay exported: direct make invocations and generated
+# board.mk consume them. Shell-internal paths stay plain shell variables and
+# are passed to hooks explicitly by run_hook_script.
 export RK_PROJECT_OUTPUT=$RK_BUILD_DIR/out
-export RK_PROJECT_STAGE_DIR=$RK_OUTPUT_ROOT/stage
-export RK_PROJECT_TOP_DIR=$PROJECT_TOP_DIR
 export RK_PROJECT_PATH_MEDIA=$RK_WORK_DIR/media
-export RK_PROJECT_PATH_SYSDRV=$RK_WORK_DIR/sysdrv
-export RK_PROJECT_PATH_MCU=$RK_PROJECT_OUTPUT/mcu_out
-export RK_PROJECT_PATH_PC_TOOLS=$RK_PROJECT_PATH_SYSDRV/bin/pc
+RK_PROJECT_STAGE_DIR=$RK_OUTPUT_ROOT/stage
+RK_PROJECT_PATH_SYSDRV=$RK_WORK_DIR/sysdrv
+RK_PROJECT_PATH_MCU=$RK_PROJECT_OUTPUT/mcu_out
+RK_PROJECT_PATH_PC_TOOLS=$RK_PROJECT_PATH_SYSDRV/bin/pc
+export RK_PROJECT_PATH_PC_TOOLS
 export RK_PROJECT_OUTPUT_IMAGE=$RK_OUTPUT_ROOT/image
-export RK_PROJECT_PATH_RAMDISK=$RK_PROJECT_OUTPUT/ramdisk
-export RK_PROJECT_PATH_FASTBOOT=$RK_PROJECT_OUTPUT/fastboot
-export RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS=$RK_PROJECT_STAGE_DIR/recovery_rootfs
-export RK_PROJECT_WIFI_CONFIG=$RK_PROJECT_OUTPUT/wifi/wpa_supplicant.conf
+RK_PROJECT_PATH_RAMDISK=$RK_PROJECT_OUTPUT/ramdisk
+RK_PROJECT_PATH_FASTBOOT=$RK_PROJECT_OUTPUT/fastboot
+RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS=$RK_PROJECT_STAGE_DIR/recovery_rootfs
+RK_PROJECT_WIFI_CONFIG=$RK_PROJECT_OUTPUT/wifi/wpa_supplicant.conf
 WIFI_CONFIG_FILE=$RK_PROJECT_WIFI_CONFIG
 
 export PATH=$RK_PROJECT_PATH_PC_TOOLS:$PATH
 
-export RK_PROJECT_FILE_ROOTFS_SCRIPT=$RK_PROJECT_OUTPUT/S20linkmount
-export RK_PROJECT_FILE_RECOVERY_SCRIPT=$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS/etc/init.d/S15linkmount_recovery
-export RK_PROJECT_FILE_RECOVERY_LUNCH_SCRIPT=$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS/etc/init.d/S99lunch_recovery
-export RK_PROJECT_FILE_SYSDRV_MCU_BIN=$RK_PROJECT_PATH_MCU/rtthread.bin
-export RK_PROJECT_TOOLS_MKFS_SQUASHFS=mkfs_squashfs.sh
-export RK_PROJECT_TOOLS_MKFS_EXT4=mkfs_ext4.sh
-export RK_PROJECT_TOOLS_MKFS_UBIFS=mkfs_ubi.sh
-export RK_PROJECT_TOOLS_MKFS_JFFS2=mkfs_jffs2.sh
-export RK_PROJECT_TOOLS_MKFS_ROMFS=mkfs_romfs.sh
-export RK_PROJECT_TOOLS_MKFS_EROFS=mkfs_erofs.sh
-export RK_PROJECT_TOOLS_MKFS_INITRAMFS=mkfs_initramfs.sh
+RK_PROJECT_FILE_ROOTFS_SCRIPT=$RK_PROJECT_OUTPUT/S20linkmount
+RK_PROJECT_FILE_RECOVERY_SCRIPT=$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS/etc/init.d/S15linkmount_recovery
+RK_PROJECT_FILE_RECOVERY_LUNCH_SCRIPT=$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS/etc/init.d/S99lunch_recovery
+RK_PROJECT_FILE_SYSDRV_MCU_BIN=$RK_PROJECT_PATH_MCU/rtthread.bin
 
 RK_PROJECT_ROOTFS_TYPE=""
 OTA_SCRIPT_PATH=$RK_PROJECT_PATH_RAMDISK
@@ -147,8 +143,7 @@ ENV_OFFSET=""
 BUILDROOT_PATH=${BUILDROOT_DIR}/buildroot-${BUILDROOT_VERSION}
 BUILDROOT_CONFIG_FILE=${BUILDROOT_PATH}/.config
 __SHOW_ACTIVE_CONFIG
-export RK_PROJECT_TOOLCHAIN_CROSS=$RK_TOOLCHAIN_CROSS
-export PATH="${SDK_ROOT_DIR}/tools/linux/toolchain/${RK_PROJECT_TOOLCHAIN_CROSS}/bin":$PATH
+export PATH="${SDK_ROOT_DIR}/tools/linux/toolchain/${RK_TOOLCHAIN_CROSS}/bin":$PATH
 
 if echo "$@" | grep -wqE "help|-h"; then
 	case "${2:-}" in
@@ -163,17 +158,17 @@ if echo "$@" | grep -wqE "help|-h"; then
 	exit 0
 fi
 
-if ! ${RK_PROJECT_TOOLCHAIN_CROSS}-gcc --version &>/dev/null; then
-	msg_error "Not found toolchain ${RK_PROJECT_TOOLCHAIN_CROSS}-gcc for [$RK_CHIP] !!!"
-	msg_info "Please run these commands to install ${RK_PROJECT_TOOLCHAIN_CROSS}-gcc"
+if ! ${RK_TOOLCHAIN_CROSS}-gcc --version &>/dev/null; then
+	msg_error "Not found toolchain ${RK_TOOLCHAIN_CROSS}-gcc for [$RK_CHIP] !!!"
+	msg_info "Please run these commands to install ${RK_TOOLCHAIN_CROSS}-gcc"
 	echo ""
-	echo "    cd ${SDK_ROOT_DIR}/tools/linux/toolchain/${RK_PROJECT_TOOLCHAIN_CROSS}/"
+	echo "    cd ${SDK_ROOT_DIR}/tools/linux/toolchain/${RK_TOOLCHAIN_CROSS}/"
 	echo "    source env_install_toolchain.sh"
 	echo ""
 	exit 1
 fi
 
-case $RK_PROJECT_TOOLCHAIN_CROSS in
+case $RK_TOOLCHAIN_CROSS in
 *-uclibc*)
 	export RK_LIBC_TYPE=uclibc
 	;;
@@ -181,9 +176,9 @@ case $RK_PROJECT_TOOLCHAIN_CROSS in
 	export RK_LIBC_TYPE=glibc
 	;;
 esac
-export RK_PROJECT_PACKAGE_ROOTFS_DIR=$RK_PROJECT_STAGE_DIR/rootfs
-export RK_PROJECT_PACKAGE_OEM_DIR=$RK_PROJECT_STAGE_DIR/oem
-export RK_PROJECT_PACKAGE_USERDATA_DIR=$RK_PROJECT_STAGE_DIR/userdata
+RK_PROJECT_PACKAGE_ROOTFS_DIR=$RK_PROJECT_STAGE_DIR/rootfs
+RK_PROJECT_PACKAGE_OEM_DIR=$RK_PROJECT_STAGE_DIR/oem
+RK_PROJECT_PACKAGE_USERDATA_DIR=$RK_PROJECT_STAGE_DIR/userdata
 export RK_PROJECT_PATH_BOARD_BIN=$RK_PROJECT_STAGE_DIR/boot
 
 command_name=""

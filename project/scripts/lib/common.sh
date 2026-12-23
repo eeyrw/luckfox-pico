@@ -96,7 +96,7 @@ function hash_stage_paths() {
 
 
 function stage_dependency_fingerprint() {
-	local stage=$1 project=${RK_PROJECT_TOP_DIR:-${RK_SDK_PROJECT_DIR:-}}
+	local stage=$1 project=${PROJECT_TOP_DIR:-${RK_SDK_PROJECT_DIR:-}}
 	local solution_kernel_paths=() solution_rootfs_paths=() s
 	[ -n "$project" ] || project="$SDK_ROOT_DIR/project"
 

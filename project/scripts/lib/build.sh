@@ -94,9 +94,9 @@ function build_uboot() {
 function build_meta() {
 	msg_info "============Start building meta============"
 	if [ -n "$RK_META_SIZE" ]; then
-		if [ -d "${RK_PROJECT_TOP_DIR}/make_meta" ]; then
+		if [ -d "${PROJECT_TOP_DIR}/make_meta" ]; then
 			__meta_param="$RK_META_PARAM $RK_CAMERA_PARAM --meta_part_size=$RK_META_SIZE"
-			${RK_PROJECT_TOP_DIR}/make_meta/build_meta.sh $@ \
+			${PROJECT_TOP_DIR}/make_meta/build_meta.sh $@ \
 				--cam_iqfile ${RK_CAMERA_SENSOR_IQFILES} \
 				--meta_param $__meta_param \
 				--output $RK_PROJECT_OUTPUT_IMAGE \
@@ -344,7 +344,7 @@ function build_recovery() {
 			;;
 		esac
 		cp -fa "$PROJECT_TOP_DIR/solutions/fastboot/scripts/$RK_CHIP-boot-tb.its" "$RK_PROJECT_PATH_RAMDISK/boot4recovery.its"
-		$RK_PROJECT_TOOLS_MKFS_EROFS "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS" "$RK_PROJECT_PATH_RAMDISK/$ramdisk_file"
+		mkfs_erofs.sh "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS" "$RK_PROJECT_PATH_RAMDISK/$ramdisk_file"
 	else
 		(
 			cd "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS"

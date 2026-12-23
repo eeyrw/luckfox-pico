@@ -60,10 +60,10 @@ function build_mkimg() {
 
 	case $fs_type in
 	ext4)
-		$RK_PROJECT_TOOLS_MKFS_EXT4 $src $dst $part_size
+		mkfs_ext4.sh $src $dst $part_size
 		;;
 	jffs2)
-		$RK_PROJECT_TOOLS_MKFS_JFFS2 $src $dst $part_size
+		mkfs_jffs2.sh $src $dst $part_size
 		;;
 	erofs)
 		if [ $part_name == "boot" -o "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
@@ -76,7 +76,7 @@ function build_mkimg() {
 			fi
 			cp -fa $PROJECT_TOP_DIR/solutions/fastboot/scripts/$RK_CHIP-boot-tb.its $RK_PROJECT_PATH_FASTBOOT/boot-tb.its
 
-			$RK_PROJECT_TOOLS_MKFS_EROFS $src $RK_PROJECT_PATH_FASTBOOT/rootfs_erofs.img
+			mkfs_erofs.sh $src $RK_PROJECT_PATH_FASTBOOT/rootfs_erofs.img
 			cat $RK_PROJECT_PATH_FASTBOOT/rootfs_erofs.img | gzip -n -f -9 >$RK_PROJECT_PATH_FASTBOOT/rootfs_erofs.img.gz
 
 			if [ "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
@@ -113,21 +113,21 @@ function build_mkimg() {
 			fi
 		else
 			if [ "$RK_BOOT_MEDIUM" = "emmc" -o "$RK_BOOT_MEDIUM" = "spi_nor" -o "$RK_BOOT_MEDIUM" = "sd_card" ]; then
-				$RK_PROJECT_TOOLS_MKFS_EROFS $src $dst $RK_EROFS_COMP
+				mkfs_erofs.sh $src $dst $RK_EROFS_COMP
 			else
-				$RK_PROJECT_TOOLS_MKFS_UBIFS $src $(dirname $dst) $part_size $part_name $fs_type $RK_EROFS_COMP
+				mkfs_ubi.sh $src $(dirname $dst) $part_size $part_name $fs_type $RK_EROFS_COMP
 			fi
 		fi
 		;;
 	squashfs)
 		if [ "$RK_BOOT_MEDIUM" = "emmc" -o "$RK_BOOT_MEDIUM" = "spi_nor" -o "$RK_BOOT_MEDIUM" = "sd_card" ]; then
-			$RK_PROJECT_TOOLS_MKFS_SQUASHFS $src $dst $RK_SQUASHFS_COMP
+			mkfs_squashfs.sh $src $dst $RK_SQUASHFS_COMP
 		else
-			$RK_PROJECT_TOOLS_MKFS_UBIFS $src $(dirname $dst) $part_size $part_name $fs_type $RK_SQUASHFS_COMP
+			mkfs_ubi.sh $src $(dirname $dst) $part_size $part_name $fs_type $RK_SQUASHFS_COMP
 		fi
 		;;
 	ubifs)
-		$RK_PROJECT_TOOLS_MKFS_UBIFS $src $(dirname $dst) $part_size $part_name $fs_type $RK_UBIFS_COMP
+		mkfs_ubi.sh $src $(dirname $dst) $part_size $part_name $fs_type $RK_UBIFS_COMP
 		;;
 	romfs)
 		if [ $part_name == "boot" ]; then
@@ -136,7 +136,7 @@ function build_mkimg() {
 			cat $RK_PROJECT_PATH_FASTBOOT/Image | $RK_PROJECT_PATH_PC_TOOLS/compress_tool >$RK_PROJECT_PATH_FASTBOOT/Image.gz
 			cp -fa $PROJECT_TOP_DIR/solutions/fastboot/scripts/$RK_CHIP-boot-tb.its $RK_PROJECT_PATH_FASTBOOT/boot-tb.its
 
-			$RK_PROJECT_TOOLS_MKFS_ROMFS $src $RK_PROJECT_PATH_FASTBOOT/rootfs_romfs.img
+			mkfs_romfs.sh $src $RK_PROJECT_PATH_FASTBOOT/rootfs_romfs.img
 			cat $RK_PROJECT_PATH_FASTBOOT/rootfs_romfs.img | gzip -n -f -9 >$RK_PROJECT_PATH_FASTBOOT/rootfs_romfs.img.gz
 
 			$RK_PROJECT_PATH_PC_TOOLS/mk-fitimage.sh \
@@ -149,7 +149,7 @@ function build_mkimg() {
 				$RK_ARCH \
 				$fit_target_optional_param
 		else
-			$RK_PROJECT_TOOLS_MKFS_ROMFS $src $dst
+			mkfs_romfs.sh $src $dst
 		fi
 		;;
 	initramfs)
@@ -171,7 +171,7 @@ function build_mkimg() {
 				;;
 			esac
 
-			$RK_PROJECT_TOOLS_MKFS_INITRAMFS $src $RK_PROJECT_PATH_RAMDISK/initramfs.cpio
+			mkfs_initramfs.sh $src $RK_PROJECT_PATH_RAMDISK/initramfs.cpio
 			cat $RK_PROJECT_PATH_RAMDISK/initramfs.cpio | gzip -n -f -9 >$RK_PROJECT_PATH_RAMDISK/initramfs.cpio.gz
 
 			$RK_PROJECT_PATH_PC_TOOLS/mk-fitimage.sh \
@@ -184,7 +184,7 @@ function build_mkimg() {
 				$RK_ARCH \
 				$fit_target_optional_param
 		else
-			$RK_PROJECT_TOOLS_MKFS_INITRAMFS $src $dst
+			mkfs_initramfs.sh $src $dst
 		fi
 		;;
 	*)

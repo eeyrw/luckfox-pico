@@ -39,7 +39,7 @@ load_solution uvc
 | 文件 | 内容 |
 | --- | --- |
 | `inputs.mk` | 稳定配置输入：BoardConfig/board/storage/rootfs/feature/solution 字段 |
-| `paths.mk` | 由 board-id 派生的输出/staging 路径、分区参数和内部运行状态 |
+| `paths.mk` | 仅包含供 Makefile/子进程读取的派生路径（输出/buildroot/work/staging 等）、分区参数和内部状态；纯 shell 内部路径不再导出写入 |
 | `board.mk` | 兼容聚合入口，include `inputs.mk` 与 `paths.mk`，供子 Makefile 使用 |
 | `resolved.mk` | 完整配置快照（包含 `inputs.mk` + `paths.mk` 的全部变量），供检查/调试 |
 | `linux.fragments` / `uboot.fragments` | 外部 fragment 解析后的实际路径 |

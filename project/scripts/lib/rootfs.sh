@@ -24,14 +24,14 @@ function __RELEASE_FILESYSTEM_FILES() {
 	local _target_dir
 	_target_dir=$1
 	msg_info "start to strip $_target_dir"
-	if [ -d "$_target_dir" -a -n "${RK_PROJECT_TOOLCHAIN_CROSS}" ]; then
+	if [ -d "$_target_dir" -a -n "${RK_TOOLCHAIN_CROSS}" ]; then
 		find "$_target_dir" \( -name "lib*.la" -o -name "lib*.a" \) | xargs rm -rf {}
 		rm -rf $(find "$_target_dir" -name pkgconfig)
 		find "$_target_dir" -type f \( -perm /111 -o -name '*.so*' \) \
 			-not \( -name 'libpthread*.so*' -o -name 'ld-*.so*' -o -name '*.ko' \) -print0 |
-			xargs -0 ${RK_PROJECT_TOOLCHAIN_CROSS}-strip 2>/dev/null || true
+			xargs -0 ${RK_TOOLCHAIN_CROSS}-strip 2>/dev/null || true
 		find "$_target_dir" -type f -name '*.ko' -print0 |
-			xargs -0 ${RK_PROJECT_TOOLCHAIN_CROSS}-strip --strip-debug 2>/dev/null || true
+			xargs -0 ${RK_TOOLCHAIN_CROSS}-strip --strip-debug 2>/dev/null || true
 	else
 		msg_warn "not found target dir: $_target_dir, ignore"
 	fi
@@ -65,7 +65,7 @@ function __PACKAGE_RESOURCES() {
 		local _loader_src
 		case "$RK_SOLUTION_MODULE_LOADER" in
 		/*) _loader_src=$RK_SOLUTION_MODULE_LOADER ;;
-		*) _loader_src=$RK_PROJECT_TOP_DIR/$RK_SOLUTION_MODULE_LOADER ;;
+		*) _loader_src=$PROJECT_TOP_DIR/$RK_SOLUTION_MODULE_LOADER ;;
 		esac
 		if [ -f "$_loader_src" ]; then
 			cp -f "$_loader_src" "$_install_dir/ko/insmod_ko.sh"
