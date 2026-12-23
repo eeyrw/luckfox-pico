@@ -43,13 +43,13 @@ BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filena
 ├─ build_sysdrv
 │  ├─ build_uboot
 │  ├─ build_kernel
+│  ├─ build_modules（make drv：独立内核模块阶段）
 │  ├─ build_rootfs
 │  │  └─ make rootfs -C sysdrv
 │  │     ├─ rootfs_prepare
 │  │     ├─ pctools
-│  │     ├─ buildroot
+│  │     ├─ buildroot / busybox
 │  │     ├─ boardtools
-│  │     ├─ drv
 │  │     └─ 生成 rootfs 目录并复制到 stage/rootfs
 │  └─ build_recovery（仅 RK_ENABLE_RECOVERY=y）
 │
@@ -200,8 +200,11 @@ make -C sysdrv kernel
 **前置依赖**
 
 ```text
-rootfs_prepare  pctools  buildroot  boardtools  drv
+rootfs_prepare  pctools  buildroot/busybox  boardtools
 ```
+
+> rootfs 阶段不再编译内核模块；模块由独立的 `./build.sh modules`（或 `driver`）
+> 阶段构建，输出由 firmware 打包阶段复制到 `/oem/usr/ko`。
 
 #### 3.4.1 rootfs_prepare
 
@@ -247,7 +250,11 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 
 - 安装到 `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`（例如 `/rockchip_test`、`/lib/udev`、mtd 工具等）
 
-#### 3.4.4 drv（内核模块）
+#### 3.4.4 drv / modules（独立内核模块阶段）
+
+**入口**
+
+`./build.sh modules`（`driver` 为 kernel + modules 的兼容别名）
 
 **输入**
 
@@ -554,7 +561,7 @@ output/
   `rootfs` = Buildroot external + overlays + Buildroot patches，
   `media` = media Makefile/Makefile.param/cfg/package Makefiles）
 - `stage` 包括：
-  `uboot`、`kernel`、`rootfs`、`sysdrv`、`recovery`、`media`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
+  `uboot`、`kernel`、`driver`（modules）、`rootfs`、`sysdrv`、`recovery`、`media`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
 - 板级输出目录统一在 `output/boards/<board-id>/`，旧格式目录不再迁移。
 - `build_firmware` 在打包前检查 `uboot`、`kernel`、`rootfs`、`media`：
   - stamp 缺失：直接失败

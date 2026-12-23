@@ -103,9 +103,10 @@ Build:
   tool               - Build host-side packaging tools
   uboot              - Build U-Boot
   kernel             - Build Linux kernel
-  driver             - Build out-of-tree kernel drivers
+  driver             - Build kernel and out-of-tree kernel modules
+  modules            - Build out-of-tree kernel modules against current kernel build
   rootfs             - Build root filesystem
-  sysdrv             - Build U-Boot, kernel and rootfs
+  sysdrv             - Build U-Boot, kernel, modules and rootfs
   media              - Build Rockchip media libraries
   env                - Build U-Boot environment image
   meta               - Build metadata image
@@ -115,7 +116,7 @@ Build:
   unpackimg          - Unpack existing update.img
   factory            - Build factory/programmer images
   ota                - Package update_ota.tar
-  all                - Build sysdrv and media
+  all                - Build U-Boot/kernel/modules/rootfs, media and package firmware
   allsave            - Build everything and save release output
   (no option)        - Same as allsave
   DEBUG              - Prefix option to keep debug symbols

@@ -196,7 +196,7 @@ function finish_build() {
 	build_kernel) _stage=kernel ;;
 	build_rootfs) _stage=rootfs ;;
 	build_media) _stage=media ;;
-	build_driver) _stage=driver ;;
+	build_driver | build_modules) _stage=driver ;;
 	build_sysdrv) _stage=sysdrv ;;
 	build_recovery) _stage=recovery ;;
 	build_env) _stage=env ;;

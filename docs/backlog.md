@@ -399,6 +399,10 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
     staging/ramdisk/OTA/ENV 等纯 shell 内部路径和变量不再 export，`paths.mk`
     从 60+ 项降到约 30 项；`RK_PROJECT_TOOLCHAIN_CROSS`/`RK_PROJECT_TOP_DIR`
     改为直接使用 `RK_TOOLCHAIN_CROSS`/`PROJECT_TOP_DIR`。
+  - 已拆分：`rootfs.sh` 的 hook 执行拆到 `hooks.sh`、分区/bootargs 拆到
+    `partitions.sh`；`package.sh` 的 `build_mkimg` 拆到 `mkimg.sh`；`rootfs.sh`
+    从 640+ 行收敛到约 190 行；模块构建从 rootfs 的隐式依赖拆为独立
+    `modules`/`driver` 阶段（`rootfs` 不再触发 kernel/drv 编译）。
 
 - [~] **P3.5 变量别名收敛与 legacy 清理**
   - 统一 `RK_CHIP`/`CHIP`、`RK_TOOLCHAIN_CROSS`/`SYSDRV_CROSS`、

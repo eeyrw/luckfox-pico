@@ -108,10 +108,10 @@ else
 endif
 
 ifeq ($(TARGET_ROOTFS),buildroot)
-   ROOTFS_BUILD_ENV := rootfs_prepare pctools buildroot boardtools drv
+   ROOTFS_BUILD_ENV := rootfs_prepare pctools buildroot boardtools
 else ifeq ($(TARGET_ROOTFS),busybox)
    # Legacy busybox rootfs, kept for the two FASTBOOT BoardConfigs.
-   ROOTFS_BUILD_ENV := rootfs_prepare pctools busybox boardtools drv
+   ROOTFS_BUILD_ENV := rootfs_prepare pctools busybox boardtools
 else
    $(error Unsupported rootfs type '$(TARGET_ROOTFS)': supported values are 'buildroot' and legacy 'busybox'; the old 'custom' rootfs build path has been removed)
 endif

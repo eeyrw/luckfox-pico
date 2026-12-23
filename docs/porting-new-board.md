@@ -419,7 +419,7 @@ hooks/pre-userdata.sh
 未设置对应 `RK_*_SCRIPT` 变量时，核心会按 `hooks/<phase>-<RK_BOOT_MEDIUM>.sh` 再
 `hooks/<phase>.sh` 顺序在各 solution 中自动发现；需要覆盖 profile 默认钩子时在
 `solution.mk` 中调用 `solution_set_hook <phase> <rel>`。钩子由
-`run_hook_script` / `run_solution_hook`（`project/scripts/lib/rootfs.sh`）以最小环境
+`run_hook_script` / `run_solution_hook`（`project/scripts/lib/hooks.sh`）以最小环境
 调用，基础上下文变量为：
 
 - `HOOK_PHASE`：`pre-oem` / `post-build` / `pre-userdata` / `bootargs-extra` /
@@ -676,8 +676,7 @@ cd /home/yuan/luckfox-pico
   源码 delta 用 `project/patches/`。
 - 不要重新引入 `project/cfg/BoardConfig_IPC/BoardConfig-*.mk` 旧包装；target 直接放
   `project/targets/`。
-- 不要把板级分支写进 `sysdrv/mk/*.mk`、`project/scripts/lib/rootfs.sh` /
-  `package.sh`；配置差异用 profile/target 表达。
+- 不要把板级分支写进 `sysdrv/mk/*.mk`、`project/scripts/lib/{rootfs,mkimg,package}.sh`；配置差异用 profile/target 表达。
 - 不要在 `project/boards/<soc>/<board>/dts/` 里修改 vendor 公共 SoC/EVB dtsi；
   公共 dtsi 留在 vendor 树，板级包含/覆盖即可。
 - 应用不进入基础固件、不注册开机自启；用 `project/scripts/debug/app.sh` 构建部署。
@@ -737,4 +736,4 @@ ultra-emmc-fastboot
   `/proc/partitions`，核对 [3.5 分区表](#35-选择或新增存储分区配置)。
 - **新增存储介质要改什么**：先在 [3.5](#35-选择或新增存储分区配置) 给
   `profiles/storage.mk` 增加分支；若引入全新 `RK_BOOT_MEDIUM` token，还需补齐
-  `project/scripts/lib/rootfs.sh`、`package.sh` 中的启动参数/镜像/升级包分支并更新文档。
+  `project/scripts/lib/partitions.sh`、`mkimg.sh`、`package.sh` 中的启动参数/镜像/升级包分支并更新文档。

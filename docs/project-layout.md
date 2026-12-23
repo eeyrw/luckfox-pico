@@ -53,9 +53,12 @@ project/
 | --- | --- |
 | `common.sh` | 配置清理、日志、stage stamp、输出路径、`inputs.mk`/`paths.mk`/`board.mk` 生成 |
 | `board.sh` | `lunch`、`usage`、`info`、依赖检查、`kernelconfig`/`buildrootconfig` |
-| `build.sh` | `tool`、`uboot`、`kernel`、`driver`、`rootfs`、`media`、`env`、`meta`、`recovery`、`mcu`、`all`、`clean`、`save` |
-| `rootfs.sh` | 分区解析、rootfs/oem/userdata 组装、启动/挂载脚本生成、打包钩子调用 |
-| `package.sh` | 分区镜像、`update.img`、OTA、SD/tftp 更新包、factory 解包/打包 |
+| `hooks.sh` | solution/board hook 查找与最小上下文执行（`run_hook_script`/`run_solution_hook`） |
+| `partitions.sh` | 分区表解析、bootargs、`__PREPARE_BOARD_CFG` |
+| `rootfs.sh` | rootfs/oem/userdata 资源组装与 staging |
+| `mkimg.sh` | 分区镜像生成（`build_mkimg`）与 solution boot 镜像 hook 调用 |
+| `package.sh` | `update.img`、OTA、SD/tftp 更新包、factory 解包/打包 |
+| `build.sh` | 阶段编排：`tool`、`uboot`、`kernel`、`modules`/`driver`、`rootfs`、`media`、`env`、`meta`、`recovery`、`all`、`clean`、`save` |
 
 关键约定：
 

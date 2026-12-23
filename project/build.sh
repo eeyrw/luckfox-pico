@@ -76,7 +76,10 @@ export RK_BUILD_VERSION_TYPE=RELEASE
 
 
 source "${PROJECT_TOP_DIR}/scripts/lib/board.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/hooks.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/partitions.sh"
 source "${PROJECT_TOP_DIR}/scripts/lib/rootfs.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/mkimg.sh"
 source "${PROJECT_TOP_DIR}/scripts/lib/package.sh"
 source "${PROJECT_TOP_DIR}/scripts/lib/build.sh"
 
@@ -213,6 +216,7 @@ while [ $# -gt 0 ]; do
 	env) command_name=build_env ;;
 	meta) command_name=build_meta ;;
 	driver) command_name=build_driver ;;
+	modules) command_name=build_modules ;;
 	sysdrv) command_name=build_sysdrv ;;
 	uboot) command_name=build_uboot ;;
 	kernel) command_name=build_kernel ;;

@@ -57,7 +57,7 @@ CONFIG_CONFIGFS_FS=y
 ./build.sh firmware
 ```
 
-修改了内核模块配置时，还需同步内核模块/OEM：执行 `./build.sh driver` 或
+修改了内核模块配置时，还需同步内核模块/OEM：执行 `./build.sh modules`（或 `driver`）或
 `./build.sh sysdrv`（推荐按 [build-and-flash.md](build-and-flash.md) 的最短路径选择）。
 内核/DTB 更新必须 `./build.sh firmware` 才会进入 `boot.img`、`resource.img` 和 `update.img`。
 

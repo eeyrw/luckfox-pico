@@ -144,14 +144,20 @@ function build_media() {
 }
 
 
-function build_driver() {
-	echo "============Start building kernel's drivers============"
+# Kernel modules are a distinct stage between kernel and rootfs/packaging.
+function build_modules() {
+	echo "============Start building kernel modules============"
 
-	mkdir -p ${RK_PROJECT_OUTPUT_IMAGE}
-	build_kernel
-	make -C ${SDK_SYSDRV_DIR} drv
+	mkdir -p "${RK_PROJECT_OUTPUT_IMAGE}"
+	make -C "${SDK_SYSDRV_DIR}" drv
 
 	finish_build
+}
+
+
+function build_driver() {
+	build_kernel
+	build_modules
 }
 
 
@@ -161,6 +167,7 @@ function build_sysdrv() {
 	mkdir -p "${RK_PROJECT_OUTPUT_IMAGE}"
 	build_uboot
 	build_kernel
+	build_modules
 	build_rootfs
 	build_recovery
 	finish_build
