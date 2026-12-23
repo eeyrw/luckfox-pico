@@ -81,6 +81,11 @@ source "${PROJECT_TOP_DIR}/scripts/lib/partitions.sh"
 source "${PROJECT_TOP_DIR}/scripts/lib/rootfs.sh"
 source "${PROJECT_TOP_DIR}/scripts/lib/mkimg.sh"
 source "${PROJECT_TOP_DIR}/scripts/lib/package.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/stages/bootloader.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/stages/kernel.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/stages/rootfs.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/stages/payload.sh"
+source "${PROJECT_TOP_DIR}/scripts/lib/stages/release.sh"
 source "${PROJECT_TOP_DIR}/scripts/lib/build.sh"
 
 #=========================

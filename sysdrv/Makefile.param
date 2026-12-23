@@ -171,56 +171,6 @@ endef
 
 #
 ########## {{{
-# DO NOT RUN THIS TARGET
-# $(1)   PKG $(CURRENT_DIR)
-# $(2)   PKG $(PKG_NAME)
-#
-define MAROC_PKG_RELEASE_ASM
-@(pkg_src=$(strip $(1)/$(strip $(2))); \
-pkg_dir=$(strip $(2)); \
-pkg_dst=$(strip $(1)/release_$(strip $(2))_$(CHIP)_$(ARCH)_asm); \
-test ! -d $$pkg_src || test ! -d $$pkg_src/.git || (\
-	rm -rf $$pkg_dst; \
-	mkdir -p $$pkg_dst; \
-	echo "obj-y += $$pkg_dir.o" > $$pkg_dst/Makefile ; \
-	for item in `cd $$pkg_dir && find "./" -name "*\.s" -type f`; do \
-		mkdir -p $$pkg_dst/`dirname $$item` ; \
-		echo "$$pkg_dir-objs += $${item/%\.s/\.o}" >> $$pkg_dst/Makefile ; \
-		cp -f $$pkg_dir/$$item "$$pkg_dst/$${item/%\.s/\.S}"; \
-	done ;\
-	git --git-dir=$$pkg_src/.git log -1 > $$pkg_dst/release_version.txt; \
-	););
-endef
-######### }}}
-
-#
-########## {{{
-# DO NOT RUN THIS TARGET
-# $(1)   PKG $(CURRENT_DIR)
-# $(2)   PKG $(PKG_NAME)
-# $(3)   PKG OBJECTS DIR
-#
-define MAROC_PKG_RELEASE_ASM_NEW
-@(pkg_src=$(strip $(1)/$(strip $(2))); \
-pkg_name=$(strip $(2)); \
-pkg_dir=$(strip $(3)); \
-pkg_dst=$(strip $(1)/release_$(strip $(2))_$(CHIP)_$(ARCH)_asm); \
-test ! -d $$pkg_src || test ! -d $$pkg_src/.git || (\
-	rm -rf $$pkg_dst; \
-	mkdir -p $$pkg_dst; \
-	echo "obj-y += $$pkg_name.o" > $$pkg_dst/Makefile ; \
-	for item in `cd $$pkg_dir && find "./" -name "*\.s" -type f`; do \
-		mkdir -p $$pkg_dst/`dirname $$item` ; \
-		echo "$$pkg_name-objs += $${item/%\.s/\.o}" >> $$pkg_dst/Makefile ; \
-		cp -f $$pkg_dir/$$item "$$pkg_dst/$${item/%\.s/\.S}"; \
-	done ;\
-	git --git-dir=$$pkg_src/.git log -1 > $$pkg_dst/release_version.txt; \
-	););
-endef
-######### }}}
-
-#
-########## {{{
 # $(1)   PKG $(CURRENT_DIR)
 # $(2)   PKG $(PKG_NAME)
 # $(3)   PKG $(PKG_BIN)
