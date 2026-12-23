@@ -92,7 +92,9 @@ function stage_dependency_fingerprint() {
 	for s in ${RK_SOLUTION_NAMES:-}; do
 		solution_kernel_paths+=("$project/solutions/$s/kernel")
 		solution_rootfs_paths+=("$project/solutions/$s/rootfs" "$project/solutions/$s/modules")
-		[ -d "$project/solutions/$s/buildroot" ] && solution_rootfs_paths+=("$project/solutions/$s/buildroot")
+		for extra in buildroot scripts; do
+			[ -d "$project/solutions/$s/$extra" ] && solution_rootfs_paths+=("$project/solutions/$s/$extra")
+		done
 	done
 
 	case "$stage" in

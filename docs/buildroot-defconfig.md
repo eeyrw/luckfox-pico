@@ -51,11 +51,13 @@ BR2_PACKAGE_FOO=y
 BR2_TARGET_GENERIC_ROOT_PASSWD="luckfox"
 ```
 
-当前完整 defconfig 已启用 `BR2_PACKAGE_LIBGLIB2=y` 供 `fluidsynth_rt` 等应用使用
-（slim defconfig 仍保持精简）；基础 defconfig 不再包含 Python/Python 包，个别
-solution 需要 Python 时由该方案提供 Buildroot fragment（`solution_add_buildroot_fragment
-"buildroot/xxx.config"`，构建时在 defconfig 后合并并执行 `olddefconfig`）。如新增
-应用依赖通用库，优先按此处方式加入 Buildroot，不要把通用库 vendored 到应用或 `media/`。
+基础 `luckfox_pico_defconfig` 不再包含 Python/Python 包，也不内置
+`fluidsynth_rt` 专用的 `BR2_PACKAGE_LIBGLIB2`；solution 专属依赖由该方案提供
+Buildroot fragment，例如 `project/solutions/audio_rt/buildroot/libglib2.config`
+通过 `solution_add_buildroot_fragment "buildroot/libglib2.config"` 声明，构建时
+在 defconfig 后合并并执行 `olddefconfig`。基础 `luckfox_pico_w_defconfig`/slim
+配置保持原有产品族差异。如新增应用依赖通用库，优先按此处方式加入 Buildroot，
+不要把通用库 vendored 到应用或 `media/`。
 
 工具链保持 external uClibc，不要改成 glibc/musl 或修改工具链路径表达式，否则预编译
 媒体库/应用库的 ABI 不兼容：

@@ -516,7 +516,17 @@ function __PREPARE_BOARD_CFG() {
 function __board_hook_path() {
 	local hook=$1
 	[ -n "$hook" ] || return 1
-	printf '%s/%s\n' "$PROJECT_TOP_DIR/rootfs/scripts" "$hook"
+	case "$hook" in
+	/*)
+		printf '%s\n' "$hook"
+		;;
+	*/*)
+		printf '%s/%s\n' "$PROJECT_TOP_DIR" "$hook"
+		;;
+	*)
+		printf '%s/rootfs/scripts/%s\n' "$PROJECT_TOP_DIR" "$hook"
+		;;
+	esac
 }
 
 

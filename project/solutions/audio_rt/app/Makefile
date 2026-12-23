@@ -1,5 +1,5 @@
 ifeq ($(APP_PARAM),)
-APP_PARAM := ../Makefile.param
+APP_PARAM := ../../../app/Makefile.param
 include $(APP_PARAM)
 endif
 
@@ -16,6 +16,9 @@ PKG_BUILD ?= build
 # binary needs to be deployed; the general purpose libraries stay in rootfs.
 BR_OUTPUT := $(firstword $(wildcard $(BUILDROOT_DIR)/buildroot-*/output))
 BR_STAGING := $(firstword $(wildcard $(BR_OUTPUT)/staging))
+ifeq ($(wildcard $(BR_STAGING)/usr/lib/pkgconfig/glib-2.0.pc),)
+BR_STAGING := $(firstword $(wildcard $(BR_OUTPUT)/host/*/sysroot))
+endif
 BR_HOST_BIN := $(BR_OUTPUT)/host/bin
 BR_TOOLCHAIN_FILE ?= $(BR_OUTPUT)/host/share/buildroot/toolchainfile.cmake
 BR_PKG_CONFIG ?= $(BR_HOST_BIN)/pkg-config

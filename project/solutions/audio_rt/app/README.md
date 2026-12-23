@@ -7,7 +7,7 @@ NEON 优化、单线程 ALSA hw 直写、SCHED_FIFO、mlockall、母带 FX 与�
 
 - 工具链/rootfs：使用当前 Board 的 Buildroot 2025.02.21 sysroot 和
   `arm-rockchip830-linux-uclibcgnueabihf`（uClibc）；
-- GLib 依赖：由 Buildroot 的 `BR2_PACKAGE_LIBGLIB2=y` 提供（rootfs 已有
+- GLib 依赖：由 `audio_rt` solution 的 `buildroot/libglib2.config` 中 `BR2_PACKAGE_LIBGLIB2=y` 提供（rootfs 已有
   `libglib-2.0` / `libgthread-2.0`），不把 GLib vendored 进 app；
 - 默认值调整为当前 Pro Max：
   - SoundFont：`/usr/local/fluidsynth/soundfonts/GeneralUser-GS.sf2`
@@ -21,14 +21,14 @@ NEON 优化、单线程 ALSA hw 直写、SCHED_FIFO、mlockall、母带 FX 与�
 
 ## 构建
 
-先确保 Buildroot 已启用 `BR2_PACKAGE_LIBGLIB2=y` 并完成 rootfs 构建，然后：
+先确保 audio_rt solution 的 Buildroot fragment 已合并（`BR2_PACKAGE_LIBGLIB2=y`）并完成 rootfs 构建，然后：
 
 ```bash
 # 通过统一 app 入口构建
 ./project/scripts/debug/app.sh fluidsynth_rt build
 
 # 或直接 make
-make -C project/app/fluidsynth_rt RK_APP_OUTPUT=$PWD/output/out/apps/fluidsynth_rt
+make -C project/solutions/audio_rt/app RK_APP_OUTPUT=$PWD/output/out/apps/fluidsynth_rt
 ```
 
 产物：`output/out/apps/fluidsynth_rt/bin/fluidsynth_rt`，链接 `libasound`、

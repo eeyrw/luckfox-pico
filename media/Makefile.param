@@ -58,7 +58,7 @@ endif
 # vendor duplicate copies of those generic libraries here.
 RK_MEDIA_STAGING_DIR :=
 ifneq ($(strip $(BUILDROOT_DIR)),)
-RK_MEDIA_STAGING_DIR := $(firstword $(wildcard $(BUILDROOT_DIR)/buildroot-*/output/staging))
+RK_MEDIA_STAGING_DIR := $(firstword $(wildcard $(BUILDROOT_DIR)/buildroot-*/output/staging) $(wildcard $(BUILDROOT_DIR)/buildroot-*/output/host/*/sysroot))
 endif
 ifneq ($(strip $(RK_MEDIA_STAGING_DIR)),)
 RK_MEDIA_OPTS += -I$(RK_MEDIA_STAGING_DIR)/usr/include -L$(RK_MEDIA_STAGING_DIR)/usr/lib

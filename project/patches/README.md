@@ -40,7 +40,7 @@ media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot
   `CONFIG_LAST_SUPPORTED_WCHAR=0`，不再给 BusyBox 打中文显示 patch。
 - `buildroot/busybox/1.37.0/0101-halt-Support-rebooting-with-arg.patch`：
   `reboot loader` 改用独立的 `rk-reboot`（Linux RESTART2 syscall），不修改标准 BusyBox。
-  `project/app/uvc_app_tiny/uvc_app/RkLunch.sh` 也改为调用 `rk-reboot loader`。
+  `project/solutions/uvc/app/uvc_app/RkLunch.sh` 也改为调用 `rk-reboot loader`。
 
 ### Kernel（公共部分 `project/patches/linux/5.10.160/`）
 

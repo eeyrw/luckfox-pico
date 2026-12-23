@@ -20,16 +20,25 @@ project/
 │   │   ├── solution.mk
 │   │   ├── kernel/patches/           # UVC 专属 patch（0001）
 │   │   ├── modules/insmod_ko.sh      # 相机/ISP/MPP/NPU/RGA/rockit 加载顺序
-│   │   └── rootfs/overlay/           # S22/S50/S99、gadget 脚本、usbdevice stub
-│   └── audio_rt/
-│       ├── solution.mk
-│       ├── kernel/patches/           # RT 0002/0003
-│       ├── kernel/config/            # rv1106-preempt-rt.config
-│       ├── modules/insmod_ko.sh      # 音频方案模块加载
-│       └── rootfs/overlay/           # S22 kmod 启动脚本
+│   │   ├── rootfs/overlay/           # S22/S50/S99、gadget 脚本、usbdevice stub
+│   │   └── app/                      # rk_mpi_uvc 源码、模型和 OSD（原 project/app/uvc_app_tiny）
+│   ├── audio_rt/
+│   │   ├── solution.mk
+│   │   ├── kernel/patches/           # RT 0002/0003
+│   │   ├── kernel/config/            # rv1106-preempt-rt.config
+│   │   ├── buildroot/libglib2.config # fluidsynth_rt 的 GLib 依赖
+│   │   ├── modules/insmod_ko.sh      # 音频方案模块加载
+│   │   ├── rootfs/overlay/           # S22 kmod 启动脚本
+│   │   └── app/                      # fluidsynth_rt 源码（原 project/app/fluidsynth_rt）
+│   └── fastboot/
+│       ├── solution.mk               # Thunder Boot 全栈配置
+│       ├── kernel/config/            # TB/recovery/smart-door/rndis/nand fragments
+│       ├── rootfs/overlay/           # busybox fastboot fstab/inittab/rz/sz
+│       ├── rootfs/scripts/           # pre-oem 与 emmc/spi_nand post-build 钩子
+│       └── scripts/                  # *-boot-tb*.its FIT 模板
 ├── rootfs/overlays/                  # 公共 platform overlay
 ├── profiles/                         # storage/system/features 组合项
-└── app/                              # 应用源码；solution.mk 通过 solution_add_app 引用
+└── app/                              # 公共 Makefile.param、archive 与调研应用
 ```
 
 `project/solutions/<name>/solution.mk` 在 `load_solution <name>` 时被 source，可调用：
@@ -43,12 +52,14 @@ project/
 | `solution_add_rootfs_overlay <rel>` | 追加本方案 rootfs overlay（公共 overlay 之后） |
 | `solution_set_module_loader <rel>` | 指定安装到 `/oem/usr/ko/insmod_ko.sh` 的模块加载脚本 |
 | `solution_set_partition_table <fs-order> <entries...>` | 声明本方案的产品分区表，覆盖 storage profile 默认布局 |
+| `solution_set_pre_build_oem_script <rel>` | 指定本方案的 OEM 打包前钩子脚本 |
+| `solution_set_post_build_script <rel>` | 指定本方案的打包后钩子脚本 |
 | `solution_add_app <rel>` | 记录本方案使用的应用源码目录 |
 
 路径参数相对 solution 目录；导出的 `RK_SOLUTION_*` 变量使用相对 `project/` 的路径，
 并写入 `output/boards/<board-id>/config/board.mk` 与 `manifest.txt`。
 
-## 2. 当前两个方案
+## 2. 当前方案
 
 `uvc/solution.mk`：
 
@@ -56,7 +67,7 @@ project/
 solution_add_kernel_patch_dir "kernel/patches"
 solution_add_rootfs_overlay "rootfs/overlay"
 solution_set_module_loader "modules/insmod_ko.sh"
-solution_add_app "app/uvc_app_tiny"
+solution_add_app "app"
 solution_set_partition_table "rootfs oem userdata" \
     env:256K:raw idblock:256K@256K:raw uboot:512K:raw boot:4M:fit \
     oem:30M:ubifs:/oem userdata:10M:ubifs:/userdata rootfs:210M:ubifs:IGNORE
@@ -74,7 +85,8 @@ solution_add_kernel_patch_dir "kernel/patches"
 solution_add_kernel_fragment "kernel/config/rv1106-preempt-rt.config"
 solution_add_rootfs_overlay "rootfs/overlay"
 solution_set_module_loader "modules/insmod_ko.sh"
-solution_add_app "app/fluidsynth_rt"
+solution_add_app "app"
+solution_add_buildroot_fragment "buildroot/libglib2.config"
 solution_set_partition_table "rootfs oem userdata" \
     env:256K:raw idblock:256K@256K:raw uboot:512K:raw boot:4M:fit \
     oem:30M:ubifs:/oem userdata:10M:ubifs:/userdata rootfs:210M:ubifs:IGNORE
@@ -82,8 +94,18 @@ solution_set_partition_table "rootfs oem userdata" \
 
 - 使用独立目标
   `BoardConfig-pro-max-nand-audio-rt.mk`；
-- 与 UVC 方案共享公共 DWC3 patch，但保留自己的 RT patch、config、模块加载和输出
-  目录 `output/boards/pro-max-nand-audio-rt/`。
+- 与 UVC 方案共享公共 DWC3 patch，但保留自己的 RT patch、config、模块加载、
+  Buildroot fragment 和输出目录 `output/boards/pro-max-nand-audio-rt/`；
+- 不打包摄像头 IQ/CAC 资源。
+
+`fastboot/solution.mk`：
+
+- 两个 Thunder Boot / Fastboot 目标
+  `BoardConfig-ultra-emmc-fastboot.mk`、`BoardConfig-pro-max-nand-fastboot.mk`
+  都使用 `load_board_config_model ... busybox sbc` + `load_solution fastboot`；
+- solution 管快启 kernel/U-Boot defconfig 与 fragments、DTS 后缀选择、MCU/meta、
+  分区表、rootfs overlay、pre-OEM/post-build 钩子及 `*-boot-tb*.its` 模板；
+- `profiles/system.mk` 只保留通用 `sbc` product，不再承载 fastboot 特定配置。
 
 ## 3. 构建组合流程
 
@@ -111,14 +133,42 @@ solution_set_partition_table "rootfs oem userdata" \
 8. **输出隔离与重编检测**：每个固件方案使用独立 BoardConfig/board-id；stage
    fingerprint 纳入所选 solution 的 `kernel/`、`rootfs/`、`modules/`、`buildroot/`
    目录，board.mk 纳入 `RK_SOLUTION_*` 变量。
+9. **Solution 专属资源**：UVC 显式选择摄像头 IQ/CAC；audio_rt 清空 IQ/CAC，避免
+   音频固件打包无关摄像头资源。需要裁剪 media/示例工具时可在 solution 内提供
+   `pre-oem` 钩子。
 
 ## 4. 当前边界
 
 - 一个固件变体只能安装一个 solution 模块加载脚本；多个 solution 同时设置会在
   `solution_set_module_loader` 报错；
-- 应用源码当前仍放在 `project/app/*`，由 `solution_add_app` 引用并在 manifest 中
-  声明，尚未物理迁移进 `solutions/<name>/app/`；
+- UVC/AudioRT 应用源码已迁入 `solutions/<name>/app/` 并由 `solution_add_app "app"`
+  记录；`project/app/` 仅保留公共 `Makefile.param`、archive 和调研应用；
+- fastboot 产物模板/脚本仍在 `solutions/fastboot/` 下，build/package 通过固定路径
+  引用；通用 recovery 资源仍在 `project/scripts/`；
 - 方案可以覆盖公共 rootfs overlay 的文件，但应避免无必要地复制公共初始化脚本；
 - 修改公共 kernel patch、solution patch、fragment、DTS 或模块加载脚本后，按
   [build-and-flash.md](build-and-flash.md) 与 [debug-update.md](debug-update.md)
   重新构建对应 BoardConfig。
+
+
+## 5. 构建流程环境变量的边界思考
+
+当前 `solution.mk` 既可以调用 helper 也可以直接 `export RK_*`。这些变量本质上是
+历史脚本流程的传递通道，不代表 solution 的全部语义，需要区分：
+
+1. **构建输入/产物描述**（适合留在 solution 接口中）：kernel patch/config/DTS
+   fragment、Buildroot fragment、rootfs overlay、分区表、模块加载脚本、应用目录。
+2. **模式开关**（说明通用构建脚本里存在产品分支，如 `RK_ENABLE_FASTBOOT`、
+   `RK_ENABLE_RNDIS`、`RK_TINY_META`、`LF_ENABLE_SPI_NAND_FAST_BOOT`）：目前仍由
+   build/package 脚本读取，短期保留；长期应把 fastboot 专属构建/打包逻辑收进
+   solution 的构建/打包钩子，而不是继续扩张通用脚本里的标志位。
+3. **钩子路径变量**（`RK_PRE_BUILD_OEM_SCRIPT`、`RK_POST_BUILD_SCRIPT`、
+   `RK_POST_OVERLAY`）：已由 solution helper 接管并改为项目相对路径，避免
+   BoardConfig 手写脚本名；后续可以进一步用约定文件名自动发现，减少变量数量。
+4. **工具参数**（`RK_META_PARAM`、`RK_META_SIZE`、`RK_UBOOT_RKBIN_MCU_CFG`）：
+   只服务 fastboot/meta 流程，随 fastboot solution 集中管理；未来可改为结构化
+   solution 配置字段，由对应打包脚本读取。
+
+结论：solution 化解决的是“配置/资源归谁所有”，不等于所有历史 shell 变量都要继续
+暴增；下一步应收缩通用构建脚本的模式分支和路径变量，而不是把更多变量塞进
+BoardConfig。

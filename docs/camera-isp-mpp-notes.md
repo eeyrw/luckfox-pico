@@ -13,7 +13,7 @@ ISP 能力、MPP 图像处理能力、sensor 分辨率和增益/曝光控制方�
 - Sensor：SmartSens SC3336，`SC3336_CMK-OT2119-PC1_30IRC-F16`（3MP，1/2.8"）
 - 内核驱动：`sysdrv/source/kernel/drivers/media/i2c/sc3336.c`
 - IQ 文件：`/oem/usr/share/iqfiles/sc3336_CMK-OT2119-PC1_30IRC-F16.json`
-- 应用：`project/app/uvc_app_tiny`，编译产物在 `output/out/apps/uvc_app_tiny`
+- 应用：`project/solutions/uvc/app`，编译产物在 `output/out/apps/uvc_app_tiny`
 - USB gadget：`S50usbdevice` 管理，UVC 单个 `uvc.gs6` + CDC-NCM `ncm.gs0`
 - UVC 暴露格式：
   - MJPEG：640x480 / 1280x720 / 1920x1080，30fps
@@ -337,7 +337,7 @@ rk_aiq_user_api2_ae_setExpSwAttr(ctx, expSwAttr);
 
 ### 5.5 手动/固定曝光接口
 
-`project/app/uvc_app_tiny/uvc_app/isp/isp.c` 已有 API：
+`project/solutions/uvc/app/uvc_app/isp/isp.c` 已有 API：
 
 ```c
 rk_isp_set_exposure_mode(0, "auto" | "manual");

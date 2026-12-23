@@ -130,6 +130,30 @@ solution_set_partition_table() {
 	set_partition_table "$@"
 }
 
+solution_set_pre_build_oem_script() {
+	local rel=$1 path project_rel
+	solution_require_context || return 1
+	path="$SOLUTION_DIR/$rel"
+	[ -f "$path" ] || {
+		echo "config_model: solution $SOLUTION_NAME pre-OEM hook not found: $path" >&2
+		return 1
+	}
+	project_rel=$(solution_project_relpath "$rel")
+	export RK_PRE_BUILD_OEM_SCRIPT="$project_rel"
+}
+
+solution_set_post_build_script() {
+	local rel=$1 path project_rel
+	solution_require_context || return 1
+	path="$SOLUTION_DIR/$rel"
+	[ -f "$path" ] || {
+		echo "config_model: solution $SOLUTION_NAME post-build hook not found: $path" >&2
+		return 1
+	}
+	project_rel=$(solution_project_relpath "$rel")
+	export RK_POST_BUILD_SCRIPT="$project_rel"
+}
+
 solution_add_app() {
 	local rel=$1 path value
 	solution_require_context || return 1

@@ -217,14 +217,6 @@ ifeq ($(SYSDRV_ROOTFS_FS_TYPE),initramfs)
 SYSDRV_ROOTFS_BUILD_TARGET := rootfs_initramfs
 endif
 
-ifeq ($(ENABLE_RNDIS),y)
-ifeq ($(CHIP),rv1106)
-override KERNEL_CFG_FRAGMENT += rv1106-rndis.config
-else
-$(error TODO rndis for $(CHIP) ...)
-endif
-endif
-
 ifeq ($(RK_ENABLE_FASTBOOT), y)
 	ifneq ($(SYSDRV_BUILD_RECOVERY), y)
 		ifeq ($(CHIP),rv1106)

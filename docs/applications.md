@@ -1,22 +1,25 @@
-# `project/app/` 用户态应用说明
+# 应用方案与用户态源码说明
 
 当前板级构建只关注板子本身：默认固件不包含应用，也不注册默认启动 daemon。
-`project/app/` 只保留按需单独实验的源码包；改变 kernel patch/DTS/模块加载/USB 枚举的
-完整方案由 `project/solutions/<name>/` 描述，并通过 BoardConfig 的
-`load_solution <name>` 组合，详见 [application-profiles.md](application-profiles.md)。
+改变 kernel patch/DTS/模块加载/USB 枚举/打包资源的完整方案由
+`project/solutions/<name>/` 描述，并通过 BoardConfig 的 `load_solution <name>`
+组合，详见 [application-profiles.md](application-profiles.md)。
 
 ```text
-project/app/
-├── Makefile.param        # 应用包公共工具链/媒体库路径配置
-├── uvc_app_tiny/         # 当前使用的 UVC 摄像头应用（独立构建/部署）
-├── fluidsynth_rt/        # RV1106 实时 FluidSynth 合成器（独立构建/部署）
-├── rk_smart_door/        # 从 archive 移出的 Smart Door demo（调研/移植中）
-└── archive/              # 不再用于当前 SBC 板级流程的旧应用，仅作参考
-    ├── component/
-    ├── fastboot_client/
-    ├── ipcweb/
-    ├── rkipc/
-    └── wifi_app/
+project/
+├── solutions/
+│   ├── uvc/app/          # 原 project/app/uvc_app_tiny（UVC 应用）
+│   ├── audio_rt/app/     # 原 project/app/fluidsynth_rt（RT 合成器）
+│   └── fastboot/         # Fastboot/Thunder Boot 方案资源
+└── app/
+    ├── Makefile.param    # 应用包公共工具链/媒体库路径配置
+    ├── rk_smart_door/    # 从 archive 移出的 Smart Door demo（调研/移植中）
+    └── archive/          # 不再用于当前 SBC 板级流程的旧应用，仅作参考
+        ├── component/
+        ├── fastboot_client/
+        ├── ipcweb/
+        ├── rkipc/
+        └── wifi_app/
 ```
 
 > `app.sh` 直接支持 `uvc_tiny` 和 `fluidsynth_rt`，也可以通过显式
@@ -49,7 +52,7 @@ export BOARD_PASSWORD=luckfox
 也可以直接调用应用包：
 
 ```bash
-make -C project/app/uvc_app_tiny RK_APP_TYPE=UVC_TINY \
+make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
   RK_APP_OUTPUT=$PWD/output/out/apps/uvc_app_tiny
 ```
 
@@ -60,7 +63,7 @@ make -C project/app/uvc_app_tiny RK_APP_TYPE=UVC_TINY \
 
 ## 2. 当前应用包
 
-### `uvc_app_tiny/`
+### `uvc/app/`（原 `uvc_app_tiny/`）
 
 - `RK_APP_TYPE=UVC_TINY`，RV1106 下构建 `rk_mpi_uvc`；
 - 输入 `uvc_mpi_cfg.conf`、`rkuvc.ini`，应用运行时通过 UVC + CDC-NCM + ADB 复合设备输出；
@@ -70,7 +73,7 @@ make -C project/app/uvc_app_tiny RK_APP_TYPE=UVC_TINY \
 - 启动链中的内核模块加载和 USB gadget 由板级 overlay 脚本负责，应用不再携带
   `RkLunch.sh`/`usb_config.sh`。
 
-### `fluidsynth_rt/`
+### `audio_rt/app/`（原 `fluidsynth_rt/`）
 
 - `RK_APP_TYPE=FLUIDSYNTH_RT`，从 RPi2 工程移植的 Cortex-A7/NEON 优化版
   FluidSynth 2.4.8 实时合成器（静态 `libfluidsynth`，动态链接 Buildroot 的

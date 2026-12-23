@@ -17,5 +17,5 @@
     跳过 amp ramp 并允许 NEON 向量化；
   - `src/rvoice/fluid_iir_filter_impl.cpp`：无 sweep 时的稳态快路径 + Transposed
     Direct Form II 滤波结构。
-- 依赖：GLib 2/GThread（由 Buildroot `BR2_PACKAGE_LIBGLIB2=y` 提供）；
+- 依赖：GLib 2/GThread（由 `audio_rt` solution 的 `buildroot/libglib2.config` 中 `BR2_PACKAGE_LIBGLIB2=y` 提供）；
   构建时还需要 `cmake`/`ninja`/pkg-config。

@@ -295,7 +295,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 - 项目脚本：
   - `project/scripts/RkLunch-recovery.sh`
   - `project/scripts/boot4recovery.its`
-  - `project/scripts/<chip>-boot-tb.its`（fastboot 路径）
+  - `project/solutions/fastboot/scripts/<chip>-boot-tb.its`（fastboot 路径）
 - `output/boards/<board-id>/build/work/sysdrv/bin/pc/mk-fitimage.sh`、`mkimage`
 
 **输出**
@@ -405,7 +405,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 - `output/boards/<board-id>/build/out/S20linkmount`
 - `RK_CAMERA_SENSOR_IQFILES`、`RK_CAMERA_SENSOR_CAC_BIN`
 - 板级脚本（位于 `project/rootfs/scripts/`）：
-  - `RK_PRE_BUILD_OEM_SCRIPT`（fastboot 使用 `luckfox-rv1106-tb-pre-oem.sh` 裁剪
+  - `RK_PRE_BUILD_OEM_SCRIPT`（fastboot solution 使用 `solutions/fastboot/rootfs/scripts/pre-oem.sh` 裁剪
     调试工具/VQE 模型，使 legacy busybox rootfs 适配 20M ramdisk）
   - `RK_PRE_BUILD_USERDATA_SCRIPT`
   - `RK_POST_BUILD_SCRIPT`

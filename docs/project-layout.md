@@ -14,7 +14,7 @@ project/
 ├── rkflash.sh                  # 烧写脚本（根目录 rkflash.sh 指向它）
 ├── targets/                    # 16 个 BoardConfig 成品组合（唯一入口）
 ├── profiles/                   # storage/system/features 可复用配置表
-├── solutions/                  # 全栈应用方案（kernel patch/config、DTS、构建配置、模块、overlay、app 引用）
+├── solutions/                  # 全栈应用方案（kernel patch/config、DTS、构建配置、模块、overlay、钩子、应用源码）
 ├── boards/                     # SoC/board 硬件事实、DTS、fragment、U-Boot 配置
 ├── rootfs/                     # 公共 rootfs overlays 与 pre/post 打包钩子
 ├── patches/                    # 公共 linux/uboot/buildroot/packages patch 仓库
@@ -23,7 +23,7 @@ project/
 ├── mk/                         # 子 Makefile 共享的配置加载与公共定义
 ├── scripts/                    # 构建库、模板、打包工具与静态资源
 ├── make_meta/                  # meta 分区工具与 sensor IQ/初始化数据
-└── app/                        # 用户态应用与归档（详见 applications.md）
+└── app/                        # 公共 Makefile.param、archive 与调研应用（正式方案应用在 solutions/<name>/app）
 ```
 
 > 构建产物统一在根目录 `output/boards/<board-id>/`，不写入 `project/`。
@@ -79,7 +79,7 @@ project/
 | `sync-patched-source.sh` | 从干净 vendor 基线创建板级源码工作树并按 common + solution 顺序应用 kernel/U-Boot patch |
 | `merge-buildroot-fragments.sh` | 将 solution 的 Buildroot config fragment 合并到 defconfig 生成的 `.config` |
 | `build-dtb.sh` | 外部板级 DTS 组合 solution DTS 增量 -> 板级工作区 dtb |
-| `RkLunch-recovery.sh`、`*-boot-tb*.its`、`boot4recovery.its` | recovery/fastboot 启动资源 |
+| `RkLunch-recovery.sh`、`boot4recovery.its` | 通用 recovery 启动资源；fastboot `*-boot-tb*.its` 位于 `solutions/fastboot/scripts/` |
 | `blank-misc.img`、`recovery-misc.img` | misc 分区辅助镜像 |
 | `build-depend-tools.txt` | 宿主机依赖清单（`./build.sh check`） |
 

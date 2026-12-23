@@ -13,7 +13,8 @@ usage() {
 Usage: app.sh <app> [action ...] [options]
 
 Apps:
-  uvc_tiny / uvc_app_tiny   RK_APP_TYPE=UVC_TINY
+  uvc_tiny / uvc_app_tiny   RK_APP_TYPE=UVC_TINY (project/solutions/uvc/app)
+  fluidsynth_rt             RK_APP_TYPE=FLUIDSYNTH_RT (project/solutions/audio_rt/app)
   <other project/app dir>   set RK_APP_TYPE=<value> explicitly
                             (legacy apps archived under project/app/archive/)
 
@@ -44,26 +45,30 @@ USAGE
 
 resolve_app() {
 	local name="$1" chip=""
+	APP_DIR=""
 	case "$name" in
 	uvc_tiny | uvc_app_tiny)
 		APP_PKG="uvc_app_tiny"
+		APP_DIR="$SDK_ROOT_DIR/project/solutions/uvc/app"
 		APP_RK_APP_TYPE=${RK_APP_TYPE:-UVC_TINY}
 		;;
 	fluidsynth_rt)
 		APP_PKG="fluidsynth_rt"
+		APP_DIR="$SDK_ROOT_DIR/project/solutions/audio_rt/app"
 		APP_RK_APP_TYPE=${RK_APP_TYPE:-FLUIDSYNTH_RT}
 		;;
 	*)
 		APP_PKG="$name"
-		if [ ! -f "$SDK_ROOT_DIR/project/app/$APP_PKG/Makefile" ]; then
-			die "Unknown app '$name' (no project/app/$name/Makefile; legacy apps are archived under project/app/archive/)"
+		APP_DIR="$SDK_ROOT_DIR/project/app/$APP_PKG"
+		if [ ! -f "$APP_DIR/Makefile" ]; then
+			die "Unknown app '$name' (no project/app/$name/Makefile or solution app mapping; legacy apps are archived under project/app/archive/)"
 		fi
 		[ -n "${RK_APP_TYPE:-}" ] || die "Set RK_APP_TYPE=<make token> for custom app '$name'"
 		APP_RK_APP_TYPE=$RK_APP_TYPE
 		;;
 	esac
-	[ -f "$SDK_ROOT_DIR/project/app/$APP_PKG/Makefile" ] ||
-		die "App package not found: project/app/$APP_PKG"
+	[ -f "$APP_DIR/Makefile" ] ||
+		die "App package not found: $APP_DIR"
 	APP_NAME="$APP_PKG"
 	APP_OUT="$SDK_ROOT_DIR/output/out/apps/$APP_NAME"
 }
@@ -80,7 +85,7 @@ do_build() {
 	ensure_board_mk
 	info "Building $APP_PKG (RK_APP_TYPE=$APP_RK_APP_TYPE) -> $APP_OUT"
 	rm -rf "$APP_OUT"
-	make -C "$SDK_ROOT_DIR/project/app/$APP_PKG" \
+	make -C "$APP_DIR" \
 		RK_APP_TYPE="$APP_RK_APP_TYPE" \
 		RK_APP_OUTPUT="$APP_OUT"
 	info "Built files:"

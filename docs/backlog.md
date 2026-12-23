@@ -326,7 +326,7 @@
       `S99lunch_recovery`，测完已恢复 target 与 `config/board.mk`（MD5 与已有 stamp 一致）。
     - 回归中修复：`sysdrv/mk/config.mk` 外置驱动目录在板级 `KERNEL_DIR` 下改为绝对路径；
       `mk-fitimage.sh` 兼容无 thunder-boot 节点的 legacy fastboot DTB `ramdisk_c/ramdisk_r`；
-      新增 `luckfox-rv1106-tb-pre-oem.sh` 裁剪 legacy busybox rootfs 的 gdb/adbd/VQE；
+      新增 `solutions/fastboot/rootfs/scripts/pre-oem.sh` 裁剪 legacy busybox rootfs 的 gdb/adbd/VQE；
       `firmware` 合并前清理旧 `rootfs/oem` 避免残留。
     - 已知遗留：P0.9 fastboot 驱动模块编译仍通过板级 kernel 工作树修改
       `drivers/Makefile`/建立符号链接（与 vendor 源 hardlink 共享 inode，构建后已恢复

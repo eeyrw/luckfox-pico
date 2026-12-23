@@ -13,10 +13,10 @@
 | SoC 公共 | `project/boards/<soc>/common/common.mk` | `RK_ARCH`、`RK_CHIP`、工具链、`RK_MISC` 等 |
 | 板级硬件 | `project/boards/<soc>/<board>/board.mk` | DTS 文件名、CMA、sensor IQ/CAC、Wi-Fi 芯片等硬件事实 |
 | 存储 profile | `project/profiles/storage.mk` | `emmc`/`sd_card`/`spi_nand` 的启动介质、U-Boot fragment、默认分区表 |
-| rootfs/profile | `project/profiles/system.mk` | `buildroot`/`busybox` rootfs 与 `sbc`/`fastboot` product |
+| rootfs/profile | `project/profiles/system.mk` | `buildroot`/`busybox` rootfs 与 `sbc` product |
 | feature | `project/profiles/features.mk` | wifi/wifibt/bt/gt911/w_defconfig/rgb/overlay/ppp/nocsi 等可复用能力 |
 | 成品组合 | `project/targets/BoardConfig-*.mk` | 唯一入口：只组合 board/storage/rootfs/features/solution，不内联特定配置 |
-| 应用方案 | `project/solutions/<name>/` | 全栈方案：kernel patch/config、DTS 增量、Buildroot fragment、rootfs overlay、模块加载脚本、应用引用 |
+| 应用方案 | `project/solutions/<name>/` | 全栈方案：kernel patch/config、DTS 增量、Buildroot fragment、rootfs overlay、钩子脚本、模块加载脚本、FIT 模板、应用源码 |
 | rootfs 文件 | `project/rootfs/overlays/overlay-*/` | 公共静态 rootfs overlay（`RK_POST_OVERLAY`） |
 | 打包钩子 | `project/rootfs/scripts/*.sh` | OEM/userdata pre、board post 钩子 |
 | Buildroot | `project/buildroot/` | `BR2_EXTERNAL`：defconfig、`board/luckfox/`、公共 overlay |
@@ -58,7 +58,7 @@ load_solution uvc
 | `pi-emmc` | rv1106/luckfox-pico-pi | emmc | buildroot | sbc | config_overlay base_overlay bt ppp_sim7600g wifi w_defconfig |
 | `ultra-emmc` | rv1106/luckfox-pico-ultra | emmc | buildroot | sbc | config_overlay base_overlay rgb wifi bt w_defconfig |
 | `zero-emmc` | rv1106/luckfox-pico-zero | emmc | buildroot | sbc | config_overlay base_overlay wifi bt w_defconfig |
-| `ultra-emmc-fastboot` | rv1106/luckfox-pico-ultra | emmc | busybox | fastboot | fastboot profile |
+| `ultra-emmc-fastboot` | rv1106/luckfox-pico-ultra | emmc | busybox | sbc | load_solution fastboot |
 | `pico-sd` | rv1103/luckfox-pico | sd_card | buildroot | sbc | config_overlay base_overlay |
 | `mini-sd` | rv1103/luckfox-pico-mini | sd_card_256k | buildroot | sbc | config_overlay base_overlay |
 | `plus-sd` | rv1103/luckfox-pico-plus | sd_card_256k | buildroot | sbc | config_overlay base_overlay |
@@ -69,7 +69,7 @@ load_solution uvc
 | `webbee-nand` | rv1103/luckfox-pico-webbee | spi_nand | buildroot | sbc | base_overlay webbee wifibt wifi nocsi |
 | `pro-max-nand-uvc` | rv1106/luckfox-pico-pro-max | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: uvc） |
 | `pro-max-nand-audio-rt` | rv1106/luckfox-pico-pro-max | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: audio_rt） |
-| `pro-max-nand-fastboot` | rv1106/luckfox-pico-pro-max | spi_nand | busybox | fastboot | fastboot profile |
+| `pro-max-nand-fastboot` | rv1106/luckfox-pico-pro-max | spi_nand | busybox | sbc | load_solution fastboot |
 
 去前缀后缀后的完整名称即 `output/boards/<board-id>/` 的 `<board-id>`。当前默认目标：
 
@@ -101,8 +101,9 @@ product/profile 要点：
 - `buildroot`：`LF_TARGET_ROOTFS=buildroot`，默认 `luckfox_pico_defconfig`；
 - `busybox`：legacy，仅两个 FASTBOOT target 和 recovery tiny rootfs 使用；
 - `sbc`：非 SD 卡方案 `RK_BUILD_APP_TO_OEM_PARTITION=y`，SD 卡自动禁用 OEM 分区；
-- `fastboot`：完整封装 fastboot 共用的 DTS 变体、sensor IQ、kernel fragment、meta、
-  U-Boot defconfig、post-build 脚本和按 `emmc`/`spi_nand` 选择的分区表；
+- fastboot 产品模式不再属于 product profile，而是 `project/solutions/fastboot/`：
+  包含 TB/recovery kernel fragments、DTS 变体、sensor IQ、meta、U-Boot defconfig、
+  post-build/pre-oem 钩子、rootfs overlay、FIT 模板和按 `emmc`/`spi_nand` 选择的分区表；
 - 分区使用 `set_partition_table` 单表定义，具体语法和示例见
   [porting-new-board.md#35-选择或新增存储分区配置](porting-new-board.md#35-选择或新增存储分区配置)；
 - `profiles/storage.mk` 中 `sd_card_256k` 对应 Mini/Plus/WebBee/ProMax 的 256K U-Boot
@@ -117,6 +118,7 @@ product/profile 要点：
 | 板级 kernel DTS/DTSI | `project/boards/<soc>/<board>/dts/` |
 | SoC 共享 board dtsi | `project/boards/<soc>/common/dts/` |
 | 板级/共享 kernel fragment | `project/boards/<soc>/<board>/linux/config/`、`.../common/linux/config/` |
+| solution kernel/Buildroot fragment | `project/solutions/<name>/kernel/config/`、`.../buildroot/` |
 | U-Boot 外部 defconfig | `project/boards/<soc>/common|board>/uboot/defconfigs/` |
 | U-Boot fragment | `project/boards/<soc>/common|board>/uboot/config/` |
 | U-Boot 外部 DTS | `project/boards/<soc>/common|board>/uboot/dts/` |
@@ -160,8 +162,9 @@ staging。详见 [media/README.md](../media/README.md) 与 [audio-notes.md](audi
   `RK_POST_OVERLAY` 应用；方案 overlay 路径（如 `solutions/uvc/rootfs/overlay`）也
   通过 `RK_POST_OVERLAY` 应用，且 `build_rootfs` 在 sysdrv boardtools 完成后会对
   staged rootfs 再次应用，确保方案文件覆盖 vendor 同名文件；
+- fastboot 专用 overlay 与钩子脚本已归入 `project/solutions/fastboot/rootfs/`；
 - `scripts/luckfox-buildroot-oem-pre.sh`、`luckfox-buildroot-nocsi-oem-pre.sh`：
   SBC OEM 前裁剪；
-- `scripts/luckfox-rv1106-tb-pre-oem.sh`：FASTBOOT 20M ramdisk 适配裁剪；
-- `scripts/luckfox-rv1106-tb-{emmc,spi_nand}-post.sh`：FASTBOOT post 脚本；
-- `scripts/luckfox-userdata-pre.sh`：userdata 预处理。
+- `scripts/luckfox-userdata-pre.sh`：userdata 预处理；
+- fastboot 专用的 `pre-oem.sh`、`post-build-{emmc,spi_nand}.sh` 位于
+  `solutions/fastboot/rootfs/scripts/`，FIT 模板位于 `solutions/fastboot/scripts/`。

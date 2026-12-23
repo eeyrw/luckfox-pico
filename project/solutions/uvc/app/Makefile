@@ -1,6 +1,6 @@
 
 ifeq ($(APP_PARAM), )
-    APP_PARAM:=../Makefile.param
+    APP_PARAM:=../../../app/Makefile.param
     include $(APP_PARAM)
 endif
 

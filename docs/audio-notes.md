@@ -33,7 +33,7 @@ Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`，这是当前 SDK 唯一的
   开关；`project/patches/media` 目录不存在，media 侧 **0 个 ALSA patch**。
 - 已删除旧的 `alsa-lib 1.1.5` 源码包、三个旧预编译库 tarball 及 7 个 vendor patch；
   libasound 中不再有 `ALSA_LIB_ADD_GAIN` 等私有行为。
-- 应用侧 `project/app/uvc_app_tiny/` 含 UAC 相关模块和 `uvc_mpi_cfg.conf`；视频
+- 应用侧 `project/solutions/uvc/app/` 含 UAC 相关模块和 `uvc_mpi_cfg.conf`；视频
   ISP/MPP 说明见 [camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)。
 
 ## 2. 当前 Pro Max 板级音频、硬件通道与设备树现状（2026-12-22 实测）
@@ -309,7 +309,7 @@ AINR 目前处于“源码和预编译模型/库都在仓库里，但默认固�
 3. 新固件默认不启动应用（不执行 `RkLunch.sh` 里的 `insmod_ko.sh`），因此开机后
    `/oem/usr/ko/rknpu.ko` 不会自动加载，`/dev/rknpu` 不存在；需要手动执行
    `cd /oem/usr/ko && insmod rk_dvbm.ko && insmod rknpu.ko`，或由应用启动脚本加载模块。
-4. `project/app/uvc_app_tiny/` 的 UAC 代码还在（`uvc_app/uac/uac.cmake` 等），但
+4. `project/solutions/uvc/app/` 的 UAC 代码还在（`uvc_app/uac/uac.cmake` 等），但
    `COMPILE_FOR_UVC_UAC` 默认未启用、CMake 构建项未打开，默认只构建视频 UVC。
 5. 硬件上 Pro Max 只能在 `P4`–`P9` 焊盘飞线接模拟音频，或使用 USB 声卡，见第 2 节。
 

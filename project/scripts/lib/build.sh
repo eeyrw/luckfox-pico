@@ -344,7 +344,7 @@ function build_recovery() {
 			exit 1
 			;;
 		esac
-		cp -fa "$PROJECT_TOP_DIR/scripts/$RK_CHIP-boot-tb.its" "$RK_PROJECT_PATH_RAMDISK/boot4recovery.its"
+		cp -fa "$PROJECT_TOP_DIR/solutions/fastboot/scripts/$RK_CHIP-boot-tb.its" "$RK_PROJECT_PATH_RAMDISK/boot4recovery.its"
 		$RK_PROJECT_TOOLS_MKFS_EROFS "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS" "$RK_PROJECT_PATH_RAMDISK/$ramdisk_file"
 	else
 		(

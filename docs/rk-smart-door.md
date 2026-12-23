@@ -158,7 +158,7 @@ project/app/rk_smart_door/
   - `smart_door_pipe_ai_aenc` / `smart_door_pipe_adec_ao`（音频 AI/AO，需要
     ACodec/麦克风/扬声器或外部音频设备）；
   - `smart_door_pipe_uv` 实际在 `common/uvc` 中，通过 `uvc_start()` 启动；
-- `common/uvc` 是**较老的 UVC 实现**，与当前 `project/app/uvc_app_tiny/uvc_app/uvc`
+- `common/uvc` 是**较老的 UVC 实现**，与当前 `project/solutions/uvc/app/uvc_app/uvc`
   不是同一份代码：
   - smart_door 版没有 `uvc_app_tiny` 后来的 OSD/PU、事件线程 select 优化、
     STREAMOFF/ISP reset 修复、UVC request 入队跟踪配套逻辑等；
@@ -224,7 +224,7 @@ project/app/rk_smart_door/
    - 默认自动启动 `uvc_start()`，并保留 `/tmp/smart_door.ini` 控制/退出；
    - 修复退出时的线程回收与 `RK_MPI_SYS_Exit()`。
 2. **UVC 栈选择**：
-   - 优先尝试复用/移植 `project/app/uvc_app_tiny/uvc_app/uvc` 的较新
+   - 优先尝试复用/移植 `project/solutions/uvc/app/uvc_app/uvc` 的较新
      UVC 栈与配置（与 SC3336、当前内核已配套验证），保留 smart_door
      主流程/命令界面；
    - 若先用 `common/uvc` 老栈，需把 `uvc_mpi_cfg.conf` 调整到当前有效的
@@ -293,5 +293,5 @@ project/app/rk_smart_door/
 - `project/app/rk_smart_door/smart_door/common/rockit/*`
 - `project/app/rk_smart_door/smart_door/common/uvc/*`
 - `project/app/rk_smart_door/smart_door/common/rkaiq_3A/rkaiq_3A_server.c`
-- `project/app/uvc_app_tiny/uvc_app/`（当前板已验证的 UVC 实现）
+- `project/solutions/uvc/app/uvc_app/`（当前板已验证的 UVC 实现）
 - `docs/uvc-app.md`、`docs/preempt-rt.md`、`docs/applications.md`

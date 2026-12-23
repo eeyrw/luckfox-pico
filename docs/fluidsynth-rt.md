@@ -6,7 +6,7 @@ Luckfox Pico Pro Max（RV1106G3 / Cortex-A7 单核 / Buildroot / uClibc）的过
 
 ## 1. 结论
 
-- 合成器已移植为项目应用包 `project/app/fluidsynth_rt/`，源码包含 RPi2 的
+- 合成器已移植为项目应用包 `project/solutions/audio_rt/app/`，源码包含 RPi2 的
   FluidSynth 2.4.8 vendored 源码及其 Cortex-A7/NEON/float DSP 优化；
 - 交叉编译通过，产物 `output/out/apps/fluidsynth_rt/bin/fluidsynth_rt`
   ~1.2 MB，静态链接 `libfluidsynth`，动态链接 `libasound`、`libglib-2.0`、
@@ -31,10 +31,11 @@ Luckfox Pico Pro Max（RV1106G3 / Cortex-A7 单核 / Buildroot / uClibc）的过
 
 ### 2.1 GLib2（Buildroot 提供）
 
-FluidSynth 2.x 硬依赖 GLib/gthread。原来的 `luckfox_pico_defconfig` 和
-`luckfox_pico_w_defconfig` 未启用 `libglib2`，已加入：
+FluidSynth 2.x 硬依赖 GLib/gthread。基础 `luckfox_pico_defconfig` 不再内置
+`libglib2`；`audio_rt` solution 通过自己的 Buildroot fragment 提供：
 
 ```conf
+# project/solutions/audio_rt/buildroot/libglib2.config
 BR2_PACKAGE_LIBGLIB2=y
 ```
 
@@ -51,7 +52,7 @@ BR2_PACKAGE_LIBGLIB2=y
 
 它们依赖的 `libintl`、`libiconv`、`libpcre2-8`、`libffi`、`libmount`、`libz`
 在当前 rootfs 已存在。`luckfox_pico_slim_defconfig` 保持精简，未自动加入；若用
-slim 构建，需要自行补 `BR2_PACKAGE_LIBGLIB2=y`。
+slim 构建，需要自行补 `BR2_PACKAGE_LIBGLIB2=y`；标准做法由 audio_rt solution 的 Buildroot fragment 提供。
 
 > 当前板端已把上述运行库同步到 rootfs（没有全量重烧）；后续正式构建由
 > Buildroot defconfig 自动产生。`app.sh fluidsynth_rt` 只部署应用二进制，GLib
@@ -60,7 +61,7 @@ slim 构建，需要自行补 `BR2_PACKAGE_LIBGLIB2=y`。
 ### 2.2 应用包与编译选项
 
 ```text
-project/app/fluidsynth_rt/
+project/solutions/audio_rt/app/
 ├── Makefile
 ├── README.md / README.rpi2.md
 ├── .gitignore
@@ -100,7 +101,7 @@ ld-uClibc.so.1
 或直接：
 
 ```bash
-make -C project/app/fluidsynth_rt \
+make -C project/solutions/audio_rt/app \
   RK_APP_OUTPUT=$PWD/output/out/apps/fluidsynth_rt
 ```
 

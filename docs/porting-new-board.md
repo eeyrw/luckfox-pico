@@ -26,7 +26,7 @@
 | 已有板子，增加/裁剪功能（WiFi、RGB、PPP、定制 rootfs 文件） | 小~中 | `project/profiles/features.mk`、`project/rootfs/` |
 | 新增 Linux 驱动/U-Boot 修改 | 中 | `project/patches/linux|uboot/<version>/` |
 | 新 SoC/新 vendor 基线、新工具链、新 rkbin | 大 | `sysdrv/source` 基线、`project/boards/<soc>/common/`、Buildroot external toolchain |
-| Fastboot/Thunder Boot 产品 | 较大且特殊 | `project/profiles/system.mk` 的 `fastboot`、`profiles/storage`、fastboot target、MCU 工具链 |
+| Fastboot/Thunder Boot 产品 | 较大且特殊 | `project/solutions/fastboot/`、`profiles/storage`、fastboot target、MCU 工具链 |
 
 本文以“在现有 RV1106 上增加一块新的 SPI NAND SBC 板 `my-board`”为主线，同时给出
 新 SoC、新存储介质和新功能的扩展方法。
@@ -56,7 +56,7 @@ project/
 │           └── uboot/                  # 板级 U-Boot 覆盖（可选）
 ├── profiles/
 │   ├── storage.mk                      # emmc / sd_card / spi_nand 存储表
-│   ├── system.mk                       # rootfs(buildroot/busybox) 与 product(sbc/fastboot)
+│   ├── system.mk                       # rootfs(buildroot/busybox) 与 product(sbc)
 │   └── features.mk                     # wifi / rgb / overlay / nocsi 等可组合 feature
 ├── targets/
 │   └── BoardConfig-*.mk                # 成品组合，唯一 BoardConfig 入口
@@ -308,7 +308,7 @@ name:size[@offset]:fs[:mount]
 在 `project/profiles/system.mk` 中已有：
 
 - rootfs：`buildroot`、`busybox`（legacy）
-- product：`sbc`、`fastboot`（legacy Thunder Boot）
+- product：`sbc`（Thunder Boot 由 `solutions/fastboot/` 提供）
 
 普通 SBC 使用：
 
@@ -323,7 +323,7 @@ buildroot + sbc
 - OEM 分区与 `/oem` 目录的实际内容、占用和保留决定见
   [oem-notes.md](oem-notes.md)。
 
-如果新 product 与 SBC/fastboot 差异很大，在 `system.mk` 的
+如果新 product 与 SBC 差异很大，在 `system.mk` 的
 `load_product_profile` 增加 case；不要按板名硬编码到 `board.mk`。
 
 ### 3.7 创建/选择 rootfs overlay 与功能 feature
@@ -689,15 +689,16 @@ ultra-emmc-fastboot
 它们的 `RK_ENABLE_FASTBOOT=y` 指 Rockchip Thunder Boot（不是 Android USB fastboot）：
 
 - rootfs profile 用 `busybox`（legacy 路径，仍加载 `sysdrv/legacy/rootfs.mk`）；
-- product profile 用 `fastboot`，设置 `RK_META_SIZE`、`RK_UBOOT_RKBIN_MCU_CFG`、
-  `RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT`、`RK_POST_OVERLAY=overlay-luckfox-fastboot`；
-- 分区布局通常在 fastboot target 中用 `set_partition_table` 覆盖为
-  `meta/boot(erofs)/userdata` 等特殊布局；
+- product profile 使用 `sbc`，由 `load_solution fastboot` 提供 `RK_META_SIZE`、
+  `RK_UBOOT_RKBIN_MCU_CFG`、`RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT`、fastboot
+  overlay/脚本/fragments 等；
+- 分区布局由 `solutions/fastboot/solution.mk` 的
+  `solution_set_partition_table` 覆盖为 `meta/boot(erofs)/userdata` 等特殊布局；
 - U-Boot 侧还需要 MCU 固件/`rkbin` overlay 和 MCU 工具链（可能依赖 `scons`）；
 - recovery tiny rootfs 由 `build_recovery` 使用 `stage/recovery_rootfs`，和普通 rootfs
   共用 staging helper；
 - legacy busybox fastboot rootfs 受 fastboot DTS 的 `ramdisk_r`（当前 20M）限制：
-  `luckfox-rv1106-tb-pre-oem.sh` 会裁剪 gdb/gdbserver/adbd 和 VQE 模型，`firmware`
+  `solutions/fastboot/rootfs/scripts/pre-oem.sh` 会裁剪 gdb/gdbserver/adbd 和 VQE 模型，`firmware`
   合并前会先清理旧 `rootfs/oem`，避免上次打包残留；
 - 验证 recovery 时可临时在 target 增加 `RK_ENABLE_RECOVERY=y` 执行
   `./build.sh --board ... recovery`，测完恢复 target/config；不要把它写进 SBC target。
