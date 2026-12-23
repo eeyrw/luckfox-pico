@@ -27,13 +27,13 @@ $(MODULE_NAME)-objs := motor_24byj48.o
 obj-m := $(MODULE_NAME).o
 
 modules:
-	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -C $(KERNEL_DIR) M=$(shell pwd) $@ -j$(SYSDRV_JOBS)
+	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -C $(KERNEL_DIR) M=$(shell pwd) $@ $(RK_MAKE_JOBS_FLAG)
 	cp $(shell pwd)/motor.ko $(M_OUT_DIR)
 	@rm -rf *.o *~ .depend .*.cmd  *.mod.c .tmp_versions *.symvers modules.order *.mod
-	@make -C $(shell pwd)/src;
-	@make -C $(shell pwd)/sample;
+	@$(MAKE) -C $(shell pwd)/src;
+	@$(MAKE) -C $(shell pwd)/sample;
 
 clean:
 	@rm -rf *.o *~ .depend .*.cmd  *.mod.c .tmp_versions *.ko *.symvers modules.order *.mod
-	@make -C $(shell pwd)/sample clean
-	@make -C $(shell pwd)/src clean
+	@$(MAKE) -C $(shell pwd)/sample clean
+	@$(MAKE) -C $(shell pwd)/src clean

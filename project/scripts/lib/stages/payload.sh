@@ -5,7 +5,7 @@
 function build_media() {
 	echo "============Start building media============"
 
-	make -C ${SDK_MEDIA_DIR}
+	make -j"${RK_JOBS:-1}" -C "${SDK_MEDIA_DIR}"
 
 	finish_build
 }

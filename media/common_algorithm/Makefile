@@ -85,8 +85,8 @@ common_algorithm-build:
 			-DBUILD_TESTING=OFF \
 			-DBUILD_SHARED_LIBS=ON \
 			$(PKG_CONF_OPTS); \
-		make -j$(RK_JOBS) || exit -1; \
-		make install; \
+		$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+		$(MAKE) install; \
 		mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/share; \
 		test ! -d $(CURRENT_DIR)/$(PKG_BIN)/vqefiles || \
 		mv $(CURRENT_DIR)/$(PKG_BIN)/vqefiles $(CURRENT_DIR)/$(PKG_BIN)/share; \

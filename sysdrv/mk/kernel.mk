@@ -30,7 +30,7 @@ ifneq ($(strip $(KERNEL_CFG_FRAGMENT_PATHS)),)
 		CROSS_COMPILE=$(CROSS_COMPILE) olddefconfig || exit 1
 endif
 	$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) ARCH=$(ARCH) \
-		CROSS_COMPILE=$(CROSS_COMPILE) zImage Image.gz -j$(SYSDRV_JOBS) || exit 1
+		CROSS_COMPILE=$(CROSS_COMPILE) zImage Image.gz $(RK_MAKE_JOBS_FLAG) || exit 1
 	@test -f "$(KERNEL_DTS_SRC)" || { echo "Kernel DTS not found: $(KERNEL_DTS_SRC)" >&2; exit 1; }
 	@mkdir -p $(dir $(KERNEL_DTB))
 	RK_SOLUTION_DTS_FRAGMENTS="$(SOLUTION_DTS_FRAGMENTS)" \

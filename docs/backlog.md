@@ -109,7 +109,7 @@
   - `rootfs.sh` / `build.sh` 只保留必要的动态片段（如分区 linkdev 生成、Wi-Fi 配置内容、S20 头部）
 - [x] **抽出 `sysdrv/Makefile.param`、`project/app/Makefile.param`、`media/Makefile.param` 的公共宏到统一 `project/mk/common.mk`**
   - 统一终端颜色变量
-  - 统一 `RK_JOBS` 解析（优先 build.sh 导出值，否则按 CPU 数并兜底 6），子工程分别派生 `SYSDRV_JOBS` / `RK_MEDIA_JOBS` / `RK_APP_JOBS`
+  - 统一 `RK_JOBS` 解析（优先环境变量覆盖，默认 CPU 数-1，单核为 1），子工程分别派生 `SYSDRV_JOBS` / `RK_MEDIA_JOBS` / `RK_APP_JOBS`
 - [x] **将 `sysdrv/Makefile` 按 uboot/kernel/buildroot/busybox/rootfs/tools 拆成 include 文件**
   - 主 Makefile 仅保留入口和 include 列表
   - 拆分为 `sysdrv/mk/{config,targets,prepare,uboot,kernel,buildroot,tools,drv,rootfs,env,clean}.mk`
@@ -357,7 +357,7 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
     - `board.mk`：仅作为兼容聚合入口 include 上述两个文件，保证直接
       `make -C sysdrv/media/app` 不破坏；
     - `resolved.mk`：保留完整展开快照供人工检查/调试。
-  - stage stamp 配置指纹改为覆盖 `inputs.mk` 与 `paths.mk`，不依赖兼容聚合文件。
+  - stage stamp 配置指纹改为按阶段散列对应配置变量，不依赖兼容聚合文件或整份 `inputs.mk`/`paths.mk`。
   - 记录各变量归属，避免继续把运行期变量写入用户配置。
   - 完成：16 个 target 配置重新生成验证，`resolved.mk` 变量集与拆分前逐项一致；
     `board.mk` 变为聚合入口，直接 `make -C sysdrv info` 正常。

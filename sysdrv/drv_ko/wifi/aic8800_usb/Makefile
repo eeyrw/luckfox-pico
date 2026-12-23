@@ -54,7 +54,7 @@ endif
 all: modules
 modules:
 	#make -C $(KDIR) M=$(PWD) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) modules
-	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -C $(KERNEL_DIR) M=$(shell pwd) modules -j$(SYSDRV_JOBS) O=$(WIFI_BUILD_KERNEL_OBJ_DIR)
+	$(MAKE) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -C $(KERNEL_DIR) M=$(shell pwd) modules O=$(WIFI_BUILD_KERNEL_OBJ_DIR)
 	arm-rockchip830-linux-uclibcgnueabihf-strip --strip-debug $(shell pwd)/aic8800_fdrv/aic8800_fdrv.ko
 	arm-rockchip830-linux-uclibcgnueabihf-strip --strip-debug $(shell pwd)/aic_load_fw/aic_load_fw.ko
 	cp $(shell pwd)/aic8800_fdrv/aic8800_fdrv.ko $(M_OUT_DIR)

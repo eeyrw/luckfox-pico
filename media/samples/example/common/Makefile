@@ -10,8 +10,8 @@ $(COMM_OBJ): $(COMM_SRC)
 	@$(SAMPLE_CC) -c $(patsubst %.o,%.c,$@)  -o $@ $(SAMPLE_CFLAGS) $(LD_FLAGS)
 
 clean:
-	@make -C isp2.x clean
-	@make -C isp3.x clean
+	@$(MAKE) -C isp2.x clean
+	@$(MAKE) -C isp3.x clean
 	@rm  -f *.o
 	@rm -rf $(COMM_DIR)/lib
 

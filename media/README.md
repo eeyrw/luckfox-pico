@@ -74,15 +74,18 @@ defconfig 中按 target 选择需要的通用库：
 ## 4. 构建与输出
 
 ```bash
-# 推荐：走统一入口（自动加载当前板 board.mk / 板级隔离输出）
+# 推荐：走统一入口（自动加载当前板 board.mk / 板级隔离输出，并共享 GNU Make jobserver）
 ./build.sh media
-# 或直接调用
+# 或直接调用（独立 make 时按 RK_JOBS 兜底并行数；也可显式 -j）
 make -C media
 ```
 
 正常顺序是先完成 rootfs（会构建并安装 Buildroot package），再构建 media；
 legacy Busybox/FASTBOOT 没有 Buildroot staging 时仍可构建 Rockchip 媒体库，但示例会
 被跳过（示例链接的标准 libdrm 由 Buildroot staging 提供，且 legacy 固件不携带这些示例）。
+顶层 `media/Makefile` 在 GNU Make jobserver 下并行构建独立组件（依赖关系：
+`rockit -> mpp/rga/common_algorithm`、`isp -> rga`、`ive -> rockit`、
+`luckfox -> rockit/isp`），组件内部 cmake 构建用 `$(MAKE)` 继承 token，不再各自传 `-jN`。
 
 - 中间构建目录：`output/boards/<board-id>/build/work/media_pkg/<pkg>/`、
   `media_build/<pkg>/`

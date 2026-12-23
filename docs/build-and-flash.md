@@ -39,6 +39,20 @@ arm-rockchip830-linux-uclibcgnueabihf-gcc --version
 
 ## 3. 编译
 
+### 并行度
+
+默认 `RK_JOBS = CPU 数 - 1`（单核主机为 1），可通过环境变量覆盖：
+
+```bash
+RK_JOBS=12 ./build.sh all
+RK_JOBS=12 ./build.sh --board BoardConfig-pro-max-nand-uvc.mk media
+```
+
+`media` 与 `sysdrv/drv_ko` 由顶层 `make -j"$RK_JOBS"` 创建 GNU Make jobserver，递归
+`$(MAKE) -C <component>` 共享同一组 token；组件/子模块 Makefile 内不再各自写死 `-jN`，
+因此独立组件可以并行而不会超配 CPU。直接 `make -C media` / `make -C sysdrv drv`
+未带 `-j` 时，Makefile 会通过 `RK_MAKE_JOBS_FLAG` 兜底使用 `RK_JOBS`。
+
 ### 完整编译
 
 ```bash
@@ -64,7 +78,8 @@ arm-rockchip830-linux-uclibcgnueabihf-gcc --version
 说明：
 
 - `firmware` 只做镜像组装/打包；打包前校验 `uboot`、`kernel`、`rootfs`、`media`
-  stage stamp，缺失、配置或输入变化会直接失败，提示先重建对应阶段。
+  stage stamp。每个阶段按自己的配置变量和输入文件计算指纹，缺失或对应阶段变化会直接
+  失败并提示先重建对应阶段；只改 DTS 不会使 U-Boot/rootfs/media 失效。
 - `rootfs` 阶段不再隐式编译内核模块；模块由独立的 `modules`（或 `driver`）阶段构建，
   firmware 打包时从 `build/work/sysdrv/kernel_drv_ko` 复制到 OEM。
 - 修改 Buildroot overlay 后必须重建 rootfs；只执行 `firmware` 不会重新应用 overlay。

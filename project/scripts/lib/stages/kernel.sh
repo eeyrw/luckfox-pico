@@ -30,7 +30,7 @@ function build_modules() {
 	echo "============Start building kernel modules============"
 
 	mkdir -p "${RK_PROJECT_OUTPUT_IMAGE}"
-	make -C "${SDK_SYSDRV_DIR}" drv
+	make -j"${RK_JOBS:-1}" -C "${SDK_SYSDRV_DIR}" drv
 
 	finish_build
 }

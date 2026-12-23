@@ -154,12 +154,83 @@ function stage_dependency_fingerprint() {
 }
 
 
+# Per-stage configuration digest.  Each stage only hashes the resolved
+# configuration variables it actually consumes, so editing an unrelated layer
+# (for example ST7565 display config for an untouched media tree, or a DTS for
+# U-Boot/rootfs/media) does not invalidate every stage stamp.
+function stage_config_fingerprint() {
+	local stage=$1
+	local names=() name
+	case "$stage" in
+	uboot)
+		names=(
+			RK_ARCH RK_CHIP RK_TOOLCHAIN_CROSS RK_BOOT_MEDIUM
+			RK_UBOOT_DEFCONFIG RK_UBOOT_DEFCONFIG_FRAGMENT
+			RK_UBOOT_RKBIN_MCU_CFG RK_UBOOT_RKBIN_INI_OVERLAY
+			RK_NAND_PAGE_SIZE RK_NAND_BLOCK_SIZE RK_NAND_OOB_SIZE
+		)
+		;;
+	kernel)
+		names=(
+			RK_ARCH RK_CHIP RK_TOOLCHAIN_CROSS RK_BOOT_MEDIUM
+			RK_KERNEL_DTS RK_KERNEL_DEFCONFIG RK_KERNEL_DEFCONFIG_FRAGMENT
+			RK_SOLUTION_KERNEL_PATCH_DIRS
+			RK_SOLUTION_KERNEL_SOURCE_OVERLAYS
+			RK_SOLUTION_DTS_FRAGMENTS
+			RK_SOLUTION_KERNEL_OUTPUT_DIR
+		)
+		;;
+	rootfs)
+		names=(
+			RK_ARCH RK_CHIP RK_TOOLCHAIN_CROSS RK_BOOT_MEDIUM
+			LF_TARGET_ROOTFS RK_BUILDROOT_DEFCONFIG
+			RK_POST_OVERLAY RK_SOLUTION_BUILDROOT_FRAGMENTS
+			RK_PRE_BUILD_OEM_SCRIPT RK_PRE_BUILD_USERDATA_SCRIPT
+			RK_POST_BUILD_SCRIPT RK_SOLUTION_MODULE_LOADER
+			RK_ENABLE_RNDIS RK_ENABLE_ROCKCHIP_TEST RK_ENABLE_OTA
+			RK_ENABLE_EUDEV RK_ENABLE_ADBD RK_ENABLE_GDB RK_ENABLE_STRACE
+		)
+		;;
+	media)
+		names=(
+			RK_ARCH RK_CHIP RK_TOOLCHAIN_CROSS RK_BUILD_VERSION_TYPE
+			RK_ENABLE_SAMPLE RK_MEDIA_SAMPLE_STATIC_LINK
+		)
+		while IFS= read -r name; do
+			if [ -n "$name" ]; then
+				names+=("$name")
+			fi
+		done < <(compgen -e | LC_ALL=C grep '^CONFIG_' || true)
+		;;
+	driver)
+		names=(
+			RK_ARCH RK_CHIP RK_TOOLCHAIN_CROSS RK_BOOT_MEDIUM
+			RK_ENABLE_WIFI RK_ENABLE_WIFI_CHIP RK_ENABLE_MOTOR
+			RK_ENABLE_FASTBOOT RK_KERNEL_DEFCONFIG RK_KERNEL_DEFCONFIG_FRAGMENT
+			RK_SOLUTION_KERNEL_PATCH_DIRS
+			RK_SOLUTION_KERNEL_SOURCE_OVERLAYS
+			RK_SOLUTION_KERNEL_OUTPUT_DIR
+		)
+		;;
+	*)
+		board_config_fingerprint
+		return 0
+		;;
+	esac
+	{
+		for name in "${names[@]}"; do
+			printf '%s=%s\n' "$name" "${!name-}"
+		done
+	} | LC_ALL=C sort -u | md5sum | awk '{print $1}'
+}
+
+
 function write_stage_stamp() {
 	local stage="$1" stamp_dir cfg deps
 	[ -n "$RK_PROJECT_OUTPUT" ] || return 0
 	stamp_dir="$RK_PROJECT_OUTPUT/stamps"
 	mkdir -p "$stamp_dir"
-	cfg=$(board_config_fingerprint)
+	cfg=$(stage_config_fingerprint "$stage")
 	deps=$(stage_dependency_fingerprint "$stage")
 	printf '%s %s\n' "$cfg" "$deps" >"$stamp_dir/$stage.stamp"
 }
@@ -167,7 +238,6 @@ function write_stage_stamp() {
 
 function check_stage_stamps() {
 	local stage stamp_file recorded_cfg recorded_deps current expected_deps failed=0
-	current=$(board_config_fingerprint)
 	for stage in "$@"; do
 		stamp_file="$RK_PROJECT_OUTPUT/stamps/$stage.stamp"
 		if [ ! -f "$stamp_file" ]; then
@@ -176,9 +246,10 @@ function check_stage_stamps() {
 			continue
 		fi
 		read -r recorded_cfg recorded_deps <"$stamp_file" || true
+		current=$(stage_config_fingerprint "$stage")
 		expected_deps=$(stage_dependency_fingerprint "$stage")
 		if [ "$recorded_cfg" != "$current" ]; then
-			msg_error "'$stage' was built with a different board configuration; run ./build.sh $stage before packaging"
+			msg_error "'$stage' was built with a different stage configuration; run ./build.sh $stage before packaging"
 			failed=1
 		elif [ "$recorded_deps" != "$expected_deps" ]; then
 			msg_error "'$stage' inputs changed since the last build; run ./build.sh $stage before packaging"

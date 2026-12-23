@@ -48,7 +48,13 @@ export SYSDRV_JOBS
 
 SYSDRV_OPTS := -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64
 # Preserve board-local kernel worktree passed by parent make (patched source).
-KERNEL_DIR ?= $(CURRENT_DIR)/source/kernel
+# Use an immediate fallback so including this file from drv_ko/ does not defer
+# CURRENT_DIR expansion to the caller's directory.
+ifneq ($(origin KERNEL_DIR), undefined)
+KERNEL_DIR := $(KERNEL_DIR)
+else
+KERNEL_DIR := $(CURRENT_DIR)/source/kernel
+endif
 
 ifeq ($(SYSDRV_CROSS),arm-rockchip830-linux-uclibcgnueabihf)
 SYSDRV_LIB_TYPE := uclibc

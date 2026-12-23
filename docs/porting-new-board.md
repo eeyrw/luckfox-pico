@@ -301,7 +301,8 @@ name:size[@offset]:fs[:mount]
 - `RK_PARTITION_TABLE`（写入 `config/manifest.txt` 供 review）
 - 对应存储的 kernel cmdline（`root=... rootfstype=... ubi.mtd=...`）
 
-分区表变更会改变 `board.mk` 指纹，`firmware` 前必须重新打包相关阶段。
+分区表变更由 `build.sh firmware` 使用当前 `board.mk` 重新生成 env/分区镜像；
+不相关阶段无需重建，但需确认分区容量与镜像大小匹配。
 
 ### 3.6 选择 rootfs 与 product
 
@@ -605,9 +606,10 @@ cd /home/yuan/luckfox-pico
 按修改内容选择最短重建路径见
 [build-and-flash.md](build-and-flash.md#3-编译) 的“按修改内容重跑必要阶段”表。
 
-`firmware` 打包前检查 `uboot`/`kernel`/`rootfs`/`media` 的 stage stamp：配置 MD5 或
-阶段输入摘要（DTS、fragment、overlay、patch 等）不一致会直接失败，不会静默打包旧产物；
-无改动时只重新打包镜像。谨慎使用清理命令，`clean all` 会删除输出和生成文件。
+`firmware` 打包前检查 `uboot`/`kernel`/`rootfs`/`media` 的 stage stamp：对应阶段的
+配置指纹或输入摘要（DTS、fragment、overlay、patch 等）不一致会直接失败，不会静默打包
+旧产物；无改动时只重新打包镜像。各阶段配置指纹只包含该阶段消费的变量，改 DTS 不会
+使 U-Boot/rootfs/media 失效。谨慎使用清理命令，`clean all` 会删除输出和生成文件。
 
 ---
 

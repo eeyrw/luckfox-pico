@@ -65,8 +65,8 @@ rga-build: rga-release
 			$(PKG_CONF_OPTS) \
 			-DCMAKE_BUILD_TARGET=cmake_linux \
 			-DARCH="$(RK_MEDIA_ARCH_TYPE)" ;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 	popd; \
 	mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/include/rga; \
 	mv -f `find $(CURRENT_DIR)/$(PKG_BIN)/include -type f` $(CURRENT_DIR)/$(PKG_BIN)/include/rga; \

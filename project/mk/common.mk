@@ -13,9 +13,23 @@ C_NORMAL = \033[0m
 # Canonical job count: build.sh exports RK_JOBS, direct make derives it from
 # the host CPU count once here so every sub-project sees the same value.
 ifeq ($(RK_JOBS),)
-RK_JOBS := $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 6)
+RK_JOBS := $(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1); if [ "$$n" -gt 1 ]; then echo $$((n - 1)); else echo 1; fi)
 endif
 ifeq ($(RK_JOBS),0)
-RK_JOBS := 6
+RK_JOBS := $(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1); if [ "$$n" -gt 1 ]; then echo $$((n - 1)); else echo 1; fi)
 endif
 export RK_JOBS
+
+# Lightweight jobserver propagation helper for shell-level recursive make
+# recipes.  When this make already has a GNU Make jobserver (for example
+# under build.sh's top-level -j), recursive invocations must not add -jN
+# again.  Standalone direct make invocations without a jobserver retain the
+# historical parallel build by passing -j$(RK_JOBS) once.
+RK_MAKE_JOBSERVER := $(findstring --jobserver-auth=,$(MAKEFLAGS))\
+	$(findstring --jobserver-fds=,$(MAKEFLAGS))\
+	$(filter -j% --jobs%,$(MAKEFLAGS))
+ifeq ($(strip $(RK_MAKE_JOBSERVER)),)
+RK_MAKE_JOBS_FLAG := -j$(RK_JOBS)
+else
+RK_MAKE_JOBS_FLAG :=
+endif

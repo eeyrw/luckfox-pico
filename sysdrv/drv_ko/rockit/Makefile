@@ -37,8 +37,8 @@ rockit-build: rockit_ko_release
 	@test ! -d $(ROCKIT_CURRENT_DIR)/$(PKG_NAME_ROCKIT_KO) || (\
 		mkdir -p $(ROCKIT_CURRENT_DIR)/$(PKG_OUT); \
 		pushd $(ROCKIT_CURRENT_DIR)/$(PKG_NAME_ROCKIT_KO)/; \
-			make -j$(SYSDRV_JOBS) BUILD_IN_IPC_SDK=YES || exit $$?; \
-			make linux_release BUILD_IN_IPC_SDK=YES; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) BUILD_IN_IPC_SDK=YES || exit $$?; \
+			$(MAKE) linux_release BUILD_IN_IPC_SDK=YES; \
 		popd; \
 		cp $(ROCKIT_CURRENT_DIR)/$(PKG_NAME_ROCKIT_KO)/install/ko/*.ko $(ROCKIT_CURRENT_DIR)/$(PKG_OUT); \
 		test ! -f $(ROCKIT_CURRENT_DIR)/$(PKG_NAME_ROCKIT_KO)/install/ko/*_hpmcu_wrap_*.bin || \

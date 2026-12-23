@@ -75,8 +75,8 @@ mpp-build: mpp-release
 			-DCMAKE_SYSTEM_NAME=Linux \
 			$(PKG_CONF_OPTS) \
 			-DARCH="$(RK_MEDIA_ARCH_TYPE)" ;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 	popd; ) || exit -1;
 
 mpp-release:

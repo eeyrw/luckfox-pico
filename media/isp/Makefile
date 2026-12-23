@@ -128,7 +128,7 @@ endif
 	@echo "build $(PKG_NAME) done"
 
 rga-build:
-	@test ! -d $(RK_MEDIA_TOP_DIR)/rga || make -C $(RK_MEDIA_TOP_DIR)/rga
+	@test ! -d $(RK_MEDIA_TOP_DIR)/rga || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR)/rga
 
 camera_engine_rkaiq-build: camera_engine_rkaiq-release
 	@test ! -d $(CURRENT_DIR)/$(PKG_NAME_RKAIQ) || \
@@ -157,8 +157,8 @@ camera_engine_rkaiq-build: camera_engine_rkaiq-release
 			-DRKAIQ_HAVE_MULTIISP=TRUE \
 			$(PKG_CONF_OPTS) \
 			;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 			mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/host; \
 			mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/bin; \
 			cp -fr $(CURRENT_DIR)/$(PKG_BIN)/usr/bin/* $(CURRENT_DIR)/$(PKG_BIN)/bin; \
@@ -199,8 +199,8 @@ rkaiq_3a_server-build: camera_engine_rkaiq-build
 			-DARCH="$(RK_ISP_ARCH_TYPE)" \
 			$(PKG_CONF_OPTS) \
 			;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 			cp -fr $(CURRENT_DIR)/$(PKG_BIN)/usr/bin/* $(CURRENT_DIR)/$(PKG_BIN)/bin; \
 	popd; ) || exit -1;
 
@@ -221,8 +221,8 @@ rkaiq_tool_server-build: camera_engine_rkaiq-build
 			-DARCH="$(RK_ISP_ARCH_TYPE)" \
 			$(PKG_CONF_OPTS) \
 			;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 			cp -fr $(CURRENT_DIR)/$(PKG_BIN)/usr/bin/* $(CURRENT_DIR)/$(PKG_BIN)/bin; \
 	popd; ) || exit -1;
 
@@ -251,7 +251,7 @@ rkisp_demo-build: camera_engine_rkaiq-build
 			-DARCH="$(RK_ISP_ARCH_TYPE)" \
 			$(PKG_CONF_OPTS) \
 			;\
-			make -j$(RK_JOBS) || exit -1; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
 			(find $(CURRENT_DIR)/$(PKG_BUILD)/$(PKG_NAME_RKISP_DEMO) -type f -name rkisp_demo | \
 				xargs -n 1 -I{} cp {} $(CURRENT_DIR)/$(PKG_BIN)/bin -fv); \
 	popd; ) || exit -1;
@@ -280,8 +280,8 @@ rkaiq_smart_ir-build: camera_engine_rkaiq-build
 			-DBUILD_SHARED_LIBS=ON \
 			-DARCH="$(RK_ISP_ARCH_TYPE)" \
 			$(PKG_CONF_OPTS) ;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 	popd; ) || exit -1;
 
 rk_stream-build: camera_engine_rkaiq-build
@@ -309,8 +309,8 @@ rk_stream-build: camera_engine_rkaiq-build
 			-DARCH="$(RK_ISP_ARCH_TYPE)" \
 			-DAIQ_DIR="../../$(PKG_NAME_RKAIQ)" \
 			$(PKG_CONF_OPTS) ;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 	popd; ) || exit -1;
 
 rkaiq_isp_fec-build: camera_engine_rkaiq-build
@@ -338,8 +338,8 @@ rkaiq_isp_fec-build: camera_engine_rkaiq-build
 			-DARCH="$(RK_ISP_ARCH_TYPE)" \
 			-DRK_GDC_GEN_MESH_ONLINE=ON \
 			$(PKG_CONF_OPTS) ;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 	popd; );
 ifneq ($(RK_MEDIA_OUTPUT),)
 	$(call MAROC_COPY_PKG_TO_MEDIA_OUTPUT, $(RK_MEDIA_OUTPUT), $(PKG_BIN))

@@ -42,8 +42,8 @@ rkcrypto-build:
 			-DCMAKE_BUILD_TYPE=Release \
 			$(PKG_CONF_OPTS) \
 			-DARCH="$(RK_MEDIA_ARCH_TYPE)" ;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 	popd; \
 	mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/include/rkcrypto; \
 	mv -f `find $(CURRENT_DIR)/$(PKG_BIN)/include -type f` $(CURRENT_DIR)/$(PKG_BIN)/include/rkcrypto; \

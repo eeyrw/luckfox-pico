@@ -32,8 +32,9 @@ BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filena
 [porting-new-board.md](porting-new-board.md)。
 
 `build.sh` 根据解析结果派生 `RK_JOBS`、工具链 libc 类型、板级输出路径
-`RK_PROJECT_OUTPUT*` 以及分区 bootargs/镜像参数。`info`/`check` 等只读命令不写
-`board.mk`、`.env.txt` 或启动脚本。
+`RK_PROJECT_OUTPUT*` 以及分区 bootargs/镜像参数。`RK_JOBS` 默认取在线 CPU 数减一
+（单核为 1），可由环境变量覆盖（如 `RK_JOBS=12 ./build.sh all`）。`info`/`check`
+等只读命令不写 `board.mk`、`.env.txt` 或启动脚本。
 
 ## 2. 顶层构建图
 
@@ -43,7 +44,7 @@ BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filena
 ├─ build_sysdrv
 │  ├─ build_uboot
 │  ├─ build_kernel
-│  ├─ build_modules（make drv：独立内核模块阶段）
+│  ├─ build_modules（make -j$(RK_JOBS) -C sysdrv drv：独立内核模块阶段）
 │  ├─ build_rootfs
 │  │  └─ make rootfs -C sysdrv
 │  │     ├─ rootfs_prepare
@@ -54,7 +55,7 @@ BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filena
 │  └─ build_recovery（仅 RK_ENABLE_RECOVERY=y）
 │
 ├─ build_media
-│  └─ make -C media
+│  └─ make -j$(RK_JOBS) -C media（组件共享 GNU Make jobserver）
 │
 └─ build_firmware
    ├─ 检查 rootfs/media stage stamp
@@ -322,21 +323,28 @@ rootfs_prepare  pctools  buildroot/busybox  boardtools
 
 **入口**
 
-`./build.sh media` -> `make -C media`
+`./build.sh media` -> `make -j"$RK_JOBS" -C media`
 
 **输入**
 
 - `media/cfg/cfg.mk`（媒体包开关的 `?=` 默认来源，可被 BoardConfig 的 `CONFIG_*` 覆盖）
-- `RK_CHIP` / `RK_TOOLCHAIN_CROSS`（来自 `output/config/board.mk`）
+- `RK_ARCH` / `RK_CHIP` / `RK_TOOLCHAIN_CROSS` / `RK_BUILD_VERSION_TYPE`（来自 `output/config/board.mk`）
+- BoardConfig 导出的 `CONFIG_*`、可选 `RK_ENABLE_SAMPLE` / `RK_MEDIA_SAMPLE_STATIC_LINK`
 - 通用用户态库头文件/库：来自板级 Buildroot staging sysroot（`BUILDROOT_DIR` 下的
   `buildroot-*/output/staging/usr/{include,lib}`），`media/Makefile.param` 自动注入
   `RK_MEDIA_OPTS`；`alsa-lib`/`libdrm`/`libv4l` 等不在 `media/` 内重复存放
 - `media/<component>/` 源码/预编译基线：
   - `avs`、`common_algorithm`、`isp`、`iva`、`ive`、`luckfox`、`mpp`、`rga`、`rkpostisp`、`rockit`、`security`、`sysutils`、`samples`
-- `RK_JOBS`（通过 `SYSDRV`/媒体 Makefile 使用）
+- `RK_JOBS`（通过 `SYSDRV`/媒体 Makefile 使用；顶层 `make -j` 创建 GNU Make jobserver，
+  media 组件通过 `$(MAKE)` 递归继承，组件内不再自行传 `-jN`）
 - `CMAKE_POLICY_VERSION_MINIMUM=3.5`（CMake 4.x 兼容旧 CMakeLists）
 
 **输出**
+
+拓扑：`media_libs` 先清空汇总目录，再并行构建各独立组件；`rockit` 依赖
+`mpp/rga/common_algorithm`，`isp` 依赖 `rga`，`ive` 依赖 `rockit`，`luckfox` 依赖
+`rockit/isp`；全部完成后才构建 `samples` 并汇总。并行度由顶层 jobserver 统一控制，
+不会出现多个组件各自 `-jN` 超配 CPU。
 
 - 中间产物（板级隔离）：`<RK_WORK_DIR>/media_pkg/<pkg>/`、`<RK_WORK_DIR>/media_build/<pkg>/`（`PKG_BIN`/`PKG_BUILD`）
 - 汇总目录：`<RK_WORK_DIR>/media/`（`RK_MEDIA_OUTPUT`）
@@ -556,15 +564,31 @@ output/
   output/boards/<board-id>/build/out/stamps/<stage>.stamp
   # 兼容路径：output/out/stamps/<stage>.stamp
   ```
-- stamp 第一列为当前板 `output/boards/<board-id>/config/{inputs,paths}.mk` 合并内容的 MD5，第二列为阶段输入摘要
-  （`uboot` = U-Boot DTS/defconfig/fragment/patches，`kernel` = DTS/DTSI/kernel config fragment/linux patches，
-  `rootfs` = Buildroot external + overlays + Buildroot patches，
-  `media` = media Makefile/Makefile.param/cfg/package Makefiles）
+- stamp 第一列为**按阶段筛选的配置指纹**（`stage_config_fingerprint`），第二列为阶段输入文件摘要：
+  - 第一列只散列该阶段实际消费的变量，而不是整份 `inputs.mk`/`paths.mk`：
+    - `uboot`：`RK_ARCH`/`RK_CHIP`/`RK_TOOLCHAIN_CROSS`/`RK_BOOT_MEDIUM`、`RK_UBOOT_*`、`RK_NAND_*`；
+    - `kernel`：架构/芯片/工具链/启动介质、`RK_KERNEL_DTS`/`RK_KERNEL_DEFCONFIG*`、
+      `RK_SOLUTION_KERNEL_*`、`RK_SOLUTION_DTS_FRAGMENTS`；
+    - `rootfs`：架构/芯片/工具链/启动介质、`LF_TARGET_ROOTFS`、`RK_BUILDROOT_DEFCONFIG`、
+      `RK_POST_OVERLAY`、`RK_SOLUTION_BUILDROOT_FRAGMENTS`、hook 配置、
+      `RK_SOLUTION_MODULE_LOADER` 及 boardtools 相关 `RK_ENABLE_*`（RNDIS/rockchip_test/
+      OTA/EUDEV/ADBD/GDB/STRACE）；
+    - `media`：架构/芯片/工具链、`RK_BUILD_VERSION_TYPE`、`RK_ENABLE_SAMPLE`、
+      `RK_MEDIA_SAMPLE_STATIC_LINK` 以及 BoardConfig 导出的所有 `CONFIG_*`；
+    - `driver`：架构/芯片/工具链/启动介质、Wi-Fi/Motor/Fastboot 开关、内核 defconfig/fragment
+      与 solution kernel patch/overlay。
+    - 其他阶段（`firmware`/`env`/`meta`/`recovery` 等）保留整份配置快照指纹；
+      `RK_JOBS` 等派生路径/运行期状态不进入阶段配置指纹。
+  - 第二列为阶段输入文件内容摘要：`uboot` = U-Boot DTS/defconfig/fragment/patches，
+    `kernel` = DTS/DTSI/kernel config fragment/linux patches/solution kernel，
+    `rootfs` = Buildroot external/overlays/Buildroot patches/solution rootfs 目录，
+    `media` = media Makefile/Makefile.param/cfg/package Makefiles。
 - `stage` 包括：
   `uboot`、`kernel`、`driver`（modules）、`rootfs`、`sysdrv`、`recovery`、`media`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
 - 板级输出目录统一在 `output/boards/<board-id>/`，旧格式目录不再迁移。
 - `build_firmware` 在打包前检查 `uboot`、`kernel`、`rootfs`、`media`：
   - stamp 缺失：直接失败
-  - `inputs.mk`/`paths.mk` MD5 变化（例如 DTS/fragment/分区表/BoardConfig 变化）：直接失败
+  - 对应阶段配置变量变化（例如修改 DTS 只使 `kernel` 失效；修改 overlay 只使 `rootfs` 失效；
+    修改 U-Boot fragment 只使 `uboot` 失效；修改 media `CONFIG_*` 只使 `media` 失效）：直接失败
   - 阶段输入文件内容变化（例如直接修改 DTS、kernel fragment、overlay、patch）：直接失败
   - 必须重建对应阶段（`./build.sh uboot|kernel|rootfs|media`）后再执行 `./build.sh firmware`。

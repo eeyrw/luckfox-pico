@@ -43,7 +43,7 @@ all: $(PKG_TARGET)
 	@echo "build $(PKG_NAME) done"
 
 rockit-build:
-	@test ! -d $(RK_MEDIA_TOP_DIR)/rockit || make -C $(RK_MEDIA_TOP_DIR)/rockit
+	@test ! -d $(RK_MEDIA_TOP_DIR)/rockit || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR)/rockit
 
 ive-build:
 	@test ! -d $(CURRENT_DIR)/$(PKG_NAME) || \
@@ -69,8 +69,8 @@ ive-build:
 			-DBUILD_SHARED_LIBS=ON \
 			$(PKG_CONF_OPTS) \
 			-DARCH="$(RK_MEDIA_ARCH_TYPE)" ;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 	popd; \
 	);
 ifneq ($(RK_MEDIA_OUTPUT),)

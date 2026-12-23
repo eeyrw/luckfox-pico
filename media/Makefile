@@ -2,7 +2,6 @@
 MAKEFILE_DIR := $(shell dirname $(realpath $(lastword $(MAKEFILE_LIST))))
 export LC_ALL=C
 SHELL:=/bin/bash
-MAKE=make
 AT?=@
 
 ################################################################################
@@ -18,26 +17,41 @@ endif
 include $(MAKEFILE_DIR)/Makefile.param
 
 media_src := $(wildcard ./*/Makefile)
-media_src := $(dir $(media_src))
-media_src := $(filter-out ./samples/,$(media_src))
+media_src := $(patsubst ./%/Makefile,%,$(media_src))
+media_src := $(filter-out samples,$(media_src))
+
+# Explicit dependencies between media components.  All other components are
+# independent and may be built in parallel under a shared GNU Make jobserver.
+media_deps_rockit := mpp rga common_algorithm
+media_deps_isp := rga
+media_deps_ive := rockit
+media_deps_luckfox := rockit isp
 ################################################################################
 ##  build target
 ################################################################################
+.PHONY: all media_libs media_output_prepare clean distclean $(media_src)
+
 all: media_libs
-	make -C ./samples
+	$(MAKE) $(RK_MAKE_JOBS_FLAG) -C ./samples
 ifneq ($(strip $(RK_PROJECT_PATH_MEDIA)),$(strip $(RK_MEDIA_OUTPUT)))
 	$(call MAROC_COPY_PKG_TO_MEDIA_OUTPUT, $(RK_PROJECT_PATH_MEDIA), $(RK_MEDIA_OUTPUT))
 endif
 
-media_libs:
+media_libs: media_output_prepare $(media_src)
+
+media_output_prepare:
 	@rm -rf $(RK_MEDIA_OUTPUT)
-	$(foreach target,$(media_src),make -C $(target)||exit -1;)
+
+$(media_src): media_output_prepare
+	$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $@
+
+$(foreach target,$(media_src),$(eval $(target): $(media_deps_$(target))))
 
 distclean: clean
 
 clean:
-	$(foreach target,$(media_src),make distclean -C $(target)||exit -1;)
-	make -C ./samples distclean
+	@set -e; for target in $(media_src); do $(MAKE) -C $$target distclean; done
+	@$(MAKE) -C ./samples distclean
 	@rm -rf $(RK_MEDIA_OUTPUT)
 
 info:

@@ -38,8 +38,8 @@ kmpp-build: kmpp_release
 		rm -rf $(KMPP_CURRENT_DIR)/$(PKG_OUT); \
 		mkdir -p $(KMPP_CURRENT_DIR)/$(PKG_OUT); \
 		pushd $(KMPP_CURRENT_DIR)/$(PKG_NAME_KMPP)/; \
-			make -j$(SYSDRV_JOBS) || exit $$?; \
-			make linux_release; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit $$?; \
+			$(MAKE) linux_release; \
 		popd; \
 		cp $(KMPP_CURRENT_DIR)/$(PKG_NAME_KMPP)/prebuild/$(MPP_KO)/*.ko $(KMPP_CURRENT_DIR)/$(PKG_OUT); \
 	);

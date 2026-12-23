@@ -25,6 +25,8 @@ KERNEL_PATH=${SDK_SYSDRV_DIR}/source/kernel
 UBOOT_PATH=${SDK_SYSDRV_DIR}/source/uboot/u-boot
 
 source "${PROJECT_TOP_DIR}/scripts/lib/common.sh"
+# Capture an explicit caller override before unset_board_config clears RK_*.
+_RK_JOBS_OVERRIDE="${RK_JOBS:-}"
 unset_board_config
 source "${SDK_SYSDRV_DIR}/tools/pc/toolkits/partition_common.sh"
 
@@ -71,7 +73,21 @@ if [ -n "$BOARD_CONFIG_ARG" ]; then
 	BOARD_CONFIG="$_resolved_board_config"
 fi
 
-export RK_JOBS=$(($(getconf _NPROCESSORS_ONLN) / 2 + 1))
+if [ -n "$_RK_JOBS_OVERRIDE" ]; then
+	RK_JOBS="$_RK_JOBS_OVERRIDE"
+else
+	_online_cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+	if [[ "$_online_cpus" =~ ^[0-9]+$ ]] && [ "$_online_cpus" -gt 1 ]; then
+		RK_JOBS=$((_online_cpus - 1))
+	else
+		RK_JOBS=1
+	fi
+fi
+if ! [[ "$RK_JOBS" =~ ^[1-9][0-9]*$ ]]; then
+	msg_error "RK_JOBS must be a positive integer: $RK_JOBS"
+	exit 1
+fi
+export RK_JOBS
 export RK_BUILD_VERSION_TYPE=RELEASE
 
 

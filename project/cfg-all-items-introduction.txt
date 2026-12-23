@@ -84,7 +84,8 @@ Feature / 功能开关（profiles/features.mk 或 solution）：
     board.mk      兼容聚合入口（include inputs.mk + paths.mk）
     resolved.mk   完整快照（检查/调试）
     manifest.txt  target/board/solution/DTS/分区摘要
-  stage fingerprint 使用 inputs.mk + paths.mk，不写入 Wi-Fi 密码。
+  stage fingerprint 按阶段散列对应配置变量与阶段输入文件，不使用整份 inputs.mk/paths.mk；
+  RK_JOBS 默认 CPU 数-1 且可由环境变量覆盖，不进入阶段配置指纹，不写入 Wi-Fi 密码。
 
 四、已移除/不要继续引用的旧项
 

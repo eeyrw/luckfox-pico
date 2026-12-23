@@ -69,8 +69,8 @@ project/
 
 - 输出按 target 隔离在 `output/boards/<board-id>/{config,build,stage,image}`；
 - `info`/`check` 等只读命令不写生成的 config 文件、`.env.txt`、启动脚本或输出目录；
-- 各阶段成功后写 stage stamp，`firmware` 打包前校验，详见
-  [build-flow.md](build-flow.md#6-stage-stamp-机制)。
+- 各阶段成功后写 stage stamp（按阶段配置指纹 + 阶段输入文件摘要），`firmware` 打包前
+  逐阶段校验，详见 [build-flow.md](build-flow.md#6-stage-stamp-机制)。
 
 ## 4. `project/scripts/{templates,debug}` 与静态资源
 
@@ -96,7 +96,9 @@ project/
 
 - `board_config.mk`：各子 Makefile 统一加载 `output/config/board.mk`（内部 include
   `inputs.mk`/`paths.mk`）；缺失且未设置 `RK_CHIP` 时直接报错，并把交叉工具链加入 `PATH`。
-- `common.mk`：统一颜色变量与 `RK_JOBS` 默认值。
+- `common.mk`：统一颜色变量与 `RK_JOBS` 默认值（`CPU 数 - 1`，可由环境变量覆盖），
+  以及 `RK_MAKE_JOBS_FLAG`（已有 GNU Make jobserver 时为空，独立 `make` 时兜底
+  `-j$(RK_JOBS)`）。
 
 ## 6. `project/make_meta/`
 

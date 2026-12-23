@@ -74,8 +74,8 @@ OBJECTS       = $(basename $(SOURCES_C))
 
 $(warning "here add the debug info $(OBJECTS)")
 all:
-	@test -f $(RK_MEDIA_OUTPUT)/lib/librockit.so  || make -C $(RK_MEDIA_TOP_DIR) media_libs
-	@make simple_build
+	@test -f $(RK_MEDIA_OUTPUT)/lib/librockit.so || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR) media_libs
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) simple_build
 
 simple_build: $(OBJECTS)
 	@mkdir -p $(SIMPLE_OUT_DIR)/bin

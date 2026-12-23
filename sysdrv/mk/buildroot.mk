@@ -69,7 +69,7 @@ endif
 	# Primary/backup sites are defined deterministically in the BR2_EXTERNAL
 	# defconfig; do not mutate .config based on build-time network probing.
 	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) source -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
-	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) -j$(SYSDRV_JOBS) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
+	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) $(RK_MAKE_JOBS_FLAG) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
 
 ifeq ($(SYSDRV_BUILD_RAMDISK_FLAG),YES)
 	tar xf $(SYSDRV_DIR)/tools/board/rootfs_script.tar -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/target

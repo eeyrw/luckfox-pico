@@ -66,13 +66,13 @@ all: $(PKG_TARGET)
 sysutils-build:
 	@mkdir -p $(SYSUTILS_OUT_DIR)/bin
 	@cp -rfa $(CURRENT_DIR)/include $(SYSUTILS_OUT_DIR)/
-	@make -C $(CURRENT_DIR)/src;
-	@make -C $(CURRENT_DIR)/examples;
-	@make -C $(CURRENT_DIR)/examples install;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/src;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/examples;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/examples install;
 
 clean:
-	@make -C $(CURRENT_DIR)/examples clean
-	@make -C $(CURRENT_DIR)/src clean
+	@$(MAKE) -C $(CURRENT_DIR)/examples clean
+	@$(MAKE) -C $(CURRENT_DIR)/src clean
 	@rm -rf $(SYSUTILS_OUT_DIR)
 
 distclean: clean

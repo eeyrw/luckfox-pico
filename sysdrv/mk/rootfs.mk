@@ -7,7 +7,7 @@ rootfs: $(ROOTFS_BUILD_ENV)
 	@# so if defined RK_PARTITION_FS_TYPE_CFG, we ignore SYSDRV_ROOTFS_BUILD_TARGET
 	@test "$(ROOTFS_PART_SIZE)" = "FAIL" || \
 		test "$(RK_PARTITION_FS_TYPE_CFG)x" != "x" || \
-		make -C $(SYSDRV_DIR) $(SYSDRV_ROOTFS_BUILD_TARGET)
+		$(MAKE) -C $(SYSDRV_DIR) $(SYSDRV_ROOTFS_BUILD_TARGET)
 	@echo -e "$(C_GREEN) ==sysdrv== finish sysdrv build  $(C_NORMAL)"
 
 strip:

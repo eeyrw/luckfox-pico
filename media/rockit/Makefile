@@ -50,10 +50,10 @@ all: $(PKG_TARGET)
 	@echo "build $(PKG_NAME) done";
 
 rga-build:
-	@test ! -d $(RK_MEDIA_TOP_DIR)/rga || make -C $(RK_MEDIA_TOP_DIR)/rga
+	@test ! -d $(RK_MEDIA_TOP_DIR)/rga || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR)/rga
 
 common_algorithm-build :
-	@test ! -d $(RK_MEDIA_TOP_DIR)/common_algorithm || make -C $(RK_MEDIA_TOP_DIR)/common_algorithm
+	@test ! -d $(RK_MEDIA_TOP_DIR)/common_algorithm || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR)/common_algorithm
 
 rockit-build: rga-build common_algorithm-build mpp
 	@test ! -d $(CURRENT_DIR)/$(PKG_NAME) || \
@@ -79,14 +79,14 @@ rockit-build: rga-build common_algorithm-build mpp
 			-DCMAKE_SYSTEM_NAME=Linux \
 			$(PKG_CONF_OPTS) \
 			-DARCH="$(RK_MEDIA_ARCH_TYPE)" ;\
-			make -j$(RK_JOBS) || exit -1; \
-			make install; \
+			$(MAKE) $(RK_MAKE_JOBS_FLAG) || exit -1; \
+			$(MAKE) install; \
 	popd; ) || exit -1;
 	$(call MAROC_COPY_PKG_TO_MEDIA_OUTPUT, $(RK_MEDIA_OUTPUT), $(PKG_BIN))
 	@echo "build $(PKG_NAME) done";
 
 mpp:
-	@test ! -d $(RK_MEDIA_TOP_DIR)/mpp || make -C $(RK_MEDIA_TOP_DIR)/mpp
+	@test ! -d $(RK_MEDIA_TOP_DIR)/mpp || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR)/mpp
 
 clean:
 	@rm -fr $(PKG_BUILD) $(PKG_BIN)

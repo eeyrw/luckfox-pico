@@ -144,7 +144,8 @@ solution_set_partition_table "rootfs oem userdata" \
    必须使用同一方案/内核配置构建。
 8. **输出隔离与重编检测**：每个固件方案使用独立 BoardConfig/board-id；stage
    fingerprint 纳入所选 solution 的 `kernel/`、`rootfs/`、`modules/`、`buildroot/`
-   目录，board.mk 纳入 `RK_SOLUTION_*` 变量。
+   目录，stage 配置指纹按阶段纳入对应的 `RK_SOLUTION_*` 变量（如 kernel patch/overlay
+   只影响 kernel/driver，rootfs overlay/buildroot fragment 只影响 rootfs）。
 9. **Solution 专属资源**：UVC 显式选择摄像头 IQ/CAC；audio_rt 清空 IQ/CAC，避免
    音频固件打包无关摄像头资源。需要裁剪 media/示例工具时可在 solution 内提供
    `pre-oem` 钩子。

@@ -14,7 +14,6 @@ CONFIG_PLATFORM_ALLWINNER = n
 CONFIG_PLATFORM_AMLOGIC = n
 CONFIG_PLATFORM_UBUNTU = n
 
-MAKEFLAGS +=-j$(shell nproc)
 
 ifeq ($(CONFIG_PLATFORM_ROCKCHIP), y)
 ARCH ?= arm
@@ -58,7 +57,7 @@ CROSS_COMPILE =
 endif
 all: modules
 modules:
-	make -C $(KDIR) M=$(shell pwd) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) modules
+	$(MAKE) -C $(KDIR) M=$(shell pwd) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) modules
 	$(CROSS_COMPILE)strip --strip-debug $(shell pwd)/*/*.ko
 	cp $(shell pwd)/aic8800_fdrv/aic8800_fdrv.ko $(M_OUT_DIR)
 	cp $(shell pwd)/aic8800_btlpm/aic8800_btlpm.ko $(M_OUT_DIR)

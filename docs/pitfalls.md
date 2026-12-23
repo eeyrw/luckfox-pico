@@ -124,9 +124,16 @@ CMake 4.x 会把旧工程按 3.5 policy 配置，旧 CMake 忽略该变量；不
 递归 make 共享 jobserver；子 make 显式带 `-jN` 会重置 jobserver，出现
 `warning: -j8 forced in submake: resetting jobserver mode` 且实际并行度与顶层不一致。
 
-- `sysdrv/Makefile.param` 统一导出 `SYSDRV_JOBS`（优先 `RK_JOBS`）；
-- 驱动/WiFi Makefile 只在顶层传一次 `-j$(SYSDRV_JOBS)`，内层子 make 继承；
-- 删除 app 层 `MAKEFLAGS += -j...`；`project/make_meta/zlib/Makefile` 也改用实际并行数。
+- `build.sh` 默认 `RK_JOBS=CPU 数-1`（单核为 1），环境变量 `RK_JOBS=...` 可覆盖；
+  `common.mk` 提供 `RK_MAKE_JOBS_FLAG`：检测到已有 jobserver（含父 make 的 `-j`）时为空，
+  仅独立 `make` 时兜底 `-j$(RK_JOBS)`。
+- `build_media` / `build_modules` 分别用 `make -j"$RK_JOBS" -C media` 与
+  `make -j"$RK_JOBS" -C sysdrv drv` 启动顶层 jobserver；`media/Makefile` 与
+  `sysdrv/drv_ko/{Makefile,wifi/Makefile}` 以带依赖关系的目标并行调用
+  `$(MAKE) -C <component>`，递归子 make 不再传 `-jN`。
+- `sysdrv/Makefile.param`、WiFi/驱动子 Makefile 中删除 `MAKEFLAGS += -j...` 与显式
+  `-j$(SYSDRV_JOBS)`；需要递归时使用 `$(MAKE)` 保持 jobserver 传递。
+- `project/make_meta/zlib/Makefile` 等独立子构建仍使用实际并行数。
 
 ## 11. 内核镜像阶段缺少 `mkimage`
 

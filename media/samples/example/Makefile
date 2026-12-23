@@ -113,40 +113,40 @@ all: $(PKG_TARGET)
 	@echo "build $(PKG_NAME) done";
 
 COMM_LIB:
-	@make -C $(CURRENT_DIR)/common
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/common
 
 sample-build:
-	@test -f $(RK_MEDIA_OUTPUT)/lib/librockit.so  || make -C $(RK_MEDIA_TOP_DIR) media_libs
+	@test -f $(RK_MEDIA_OUTPUT)/lib/librockit.so || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR) media_libs
 	@mkdir -p $(SAMPLE_OUT_DIR)/bin
-	@make COMM_LIB
-	@make -C $(CURRENT_DIR)/audio;
-	@make -C $(CURRENT_DIR)/audio install;
-	@make -C $(CURRENT_DIR)/vi;
-	@make -C $(CURRENT_DIR)/vi install;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) COMM_LIB
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/audio;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/audio install;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/vi;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/vi install;
 ifneq ($(RK_MEDIA_CHIP), rv1106)
-	@make -C $(CURRENT_DIR)/vo;
-	@make -C $(CURRENT_DIR)/vo install;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/vo;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/vo install;
 endif
-	@make -C $(CURRENT_DIR)/venc;
-	@make -C $(CURRENT_DIR)/venc install;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/venc;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/venc install;
 ifeq ($(HAVE_AVS), y)
-	@make -C $(CURRENT_DIR)/avs;
-	@make -C $(CURRENT_DIR)/avs  install;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/avs;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/avs  install;
 endif
-	@make -C $(CURRENT_DIR)/test;
-	@make -C $(CURRENT_DIR)/test install;
-	@make -C $(CURRENT_DIR)/demo;
-	@make -C $(CURRENT_DIR)/demo install;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/test;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/test install;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/demo;
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/demo install;
 	$(call MAROC_COPY_PKG_TO_MEDIA_OUTPUT, $(RK_MEDIA_OUTPUT), $(PKG_BIN))
 
 clean:
-	@make -C $(CURRENT_DIR)/common clean
-	@make -C $(CURRENT_DIR)/audio clean
-	@make -C $(CURRENT_DIR)/vi clean
-	@make -C $(CURRENT_DIR)/vo clean
-	@make -C $(CURRENT_DIR)/venc clean
-	@make -C $(CURRENT_DIR)/test clean
-	@make -C $(CURRENT_DIR)/demo clean
+	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/common clean
+	@$(MAKE) -C $(CURRENT_DIR)/audio clean
+	@$(MAKE) -C $(CURRENT_DIR)/vi clean
+	@$(MAKE) -C $(CURRENT_DIR)/vo clean
+	@$(MAKE) -C $(CURRENT_DIR)/venc clean
+	@$(MAKE) -C $(CURRENT_DIR)/test clean
+	@$(MAKE) -C $(CURRENT_DIR)/demo clean
 	@rm -rf $(SAMPLE_OUT_DIR)
 
 help:
