@@ -54,7 +54,7 @@ usr/share/rockiva/      # 人脸检测等模型
 
 ## 4. Pro Max SPI NAND 实测数据（2026-12-23，UVC solution 构建）
 
-当前 `spi_nand_pro_max` 分区表：
+当前 `uvc`/`audio_rt` solution 声明的分区表（`solution_set_partition_table`）：
 
 ```text
 env       256K

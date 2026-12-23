@@ -11,3 +11,12 @@ solution_add_kernel_patch_dir "kernel/patches"
 solution_add_rootfs_overlay "rootfs/overlay"
 solution_set_module_loader "modules/insmod_ko.sh"
 solution_add_app "app/uvc_app_tiny"
+# Product partition layout belongs to the solution (SPI NAND Pro Max IPC).
+solution_set_partition_table "rootfs oem userdata" \
+	env:256K:raw \
+	idblock:256K@256K:raw \
+	uboot:512K:raw \
+	boot:4M:fit \
+	oem:30M:ubifs:/oem \
+	userdata:10M:ubifs:/userdata \
+	rootfs:210M:ubifs:IGNORE

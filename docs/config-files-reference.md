@@ -67,8 +67,8 @@ load_solution uvc
 | `mini-nand` | rv1103/luckfox-pico-mini | spi_nand | buildroot | sbc | config_overlay base_overlay webbee wifibt wifi |
 | `plus-nand` | rv1103/luckfox-pico-plus | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi |
 | `webbee-nand` | rv1103/luckfox-pico-webbee | spi_nand | buildroot | sbc | base_overlay webbee wifibt wifi nocsi |
-| `pro-max-nand-uvc` | rv1106/luckfox-pico-pro-max | spi_nand_pro_max | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: uvc） |
-| `pro-max-nand-audio-rt` | rv1106/luckfox-pico-pro-max | spi_nand_pro_max | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: audio_rt） |
+| `pro-max-nand-uvc` | rv1106/luckfox-pico-pro-max | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: uvc） |
+| `pro-max-nand-audio-rt` | rv1106/luckfox-pico-pro-max | spi_nand | buildroot | sbc | config_overlay base_overlay wifibt wifi（solution: audio_rt） |
 | `pro-max-nand-fastboot` | rv1106/luckfox-pico-pro-max | spi_nand | busybox | fastboot | fastboot profile |
 
 去前缀后缀后的完整名称即 `output/boards/<board-id>/` 的 `<board-id>`。当前默认目标：
@@ -106,8 +106,9 @@ product/profile 要点：
 - 分区使用 `set_partition_table` 单表定义，具体语法和示例见
   [porting-new-board.md#35-选择或新增存储分区配置](porting-new-board.md#35-选择或新增存储分区配置)；
 - `profiles/storage.mk` 中 `sd_card_256k` 对应 Mini/Plus/WebBee/ProMax 的 256K U-Boot
-  SD 卡布局，`spi_nand_pro_max` 对应 Pro Max IPC 的 30M oem / 10M userdata / 210M
-  rootfs 布局；BoardConfig 只选择 profile 名，不在 target 中写分区表。
+  SD 卡布局；存储 profile 负责启动介质、U-Boot fragment 和该介质默认分区表。
+  产品/方案专属分区表（例如 Pro Max IPC 的 30M oem / 10M userdata / 210M rootfs）
+  由 solution 的 `solution_set_partition_table` 声明并覆盖默认布局；target 不写分区表。
 
 ## 4. DTS 与 fragment
 

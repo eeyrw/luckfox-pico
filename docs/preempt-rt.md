@@ -141,7 +141,7 @@ CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
 在 Pro Max AudioRT target 中通过 solution 启用：
 
 ```bash
-load_board_config_model rv1106/luckfox-pico-pro-max spi_nand_pro_max buildroot sbc \
+load_board_config_model rv1106/luckfox-pico-pro-max spi_nand buildroot sbc \
     config_overlay base_overlay wifibt wifi
 load_solution audio_rt
 ```

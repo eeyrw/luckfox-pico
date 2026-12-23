@@ -42,6 +42,7 @@ project/
 | `solution_add_buildroot_fragment <rel>` | 追加本方案 Buildroot config fragment（defconfig 后合并） |
 | `solution_add_rootfs_overlay <rel>` | 追加本方案 rootfs overlay（公共 overlay 之后） |
 | `solution_set_module_loader <rel>` | 指定安装到 `/oem/usr/ko/insmod_ko.sh` 的模块加载脚本 |
+| `solution_set_partition_table <fs-order> <entries...>` | 声明本方案的产品分区表，覆盖 storage profile 默认布局 |
 | `solution_add_app <rel>` | 记录本方案使用的应用源码目录 |
 
 路径参数相对 solution 目录；导出的 `RK_SOLUTION_*` 变量使用相对 `project/` 的路径，
@@ -56,6 +57,9 @@ solution_add_kernel_patch_dir "kernel/patches"
 solution_add_rootfs_overlay "rootfs/overlay"
 solution_set_module_loader "modules/insmod_ko.sh"
 solution_add_app "app/uvc_app_tiny"
+solution_set_partition_table "rootfs oem userdata" \
+    env:256K:raw idblock:256K@256K:raw uboot:512K:raw boot:4M:fit \
+    oem:30M:ubifs:/oem userdata:10M:ubifs:/userdata rootfs:210M:ubifs:IGNORE
 ```
 
 - 默认 `BoardConfig-pro-max-nand-uvc.mk` 调用 `load_solution uvc`，生成非 RT 内核上的 UVC +
@@ -71,6 +75,9 @@ solution_add_kernel_fragment "kernel/config/rv1106-preempt-rt.config"
 solution_add_rootfs_overlay "rootfs/overlay"
 solution_set_module_loader "modules/insmod_ko.sh"
 solution_add_app "app/fluidsynth_rt"
+solution_set_partition_table "rootfs oem userdata" \
+    env:256K:raw idblock:256K@256K:raw uboot:512K:raw boot:4M:fit \
+    oem:30M:ubifs:/oem userdata:10M:ubifs:/userdata rootfs:210M:ubifs:IGNORE
 ```
 
 - 使用独立目标

@@ -118,6 +118,18 @@ solution_set_module_loader() {
 	export RK_SOLUTION_MODULE_LOADER="$project_rel"
 }
 
+solution_set_partition_table() {
+	local fs_order=$1
+	shift
+	solution_require_context || return 1
+	[ "$#" -gt 0 ] || {
+		echo "config_model: solution_set_partition_table requires entries" >&2
+		return 1
+	}
+	PARTITION_FS_ORDER=$fs_order
+	set_partition_table "$@"
+}
+
 solution_add_app() {
 	local rel=$1 path value
 	solution_require_context || return 1
