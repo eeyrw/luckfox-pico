@@ -212,15 +212,27 @@ function parse_partition_env() {
 	echo "GLOBAL_PARTITIONS: $GLOBAL_PARTITIONS"
 }
 
+function partition_name_exists() {
+	local name=$1 part part_name
+	for part in $GLOBAL_PARTITIONS; do
+		part_name=${part##*(}
+		part_name=${part_name%)}
+		if [ "$part_name" = "$name" ] || [ "${part_name%_[ab]}" = "$name" ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
 function parse_partition_file() {
 	local part_size part_offset part_name part_num storage_dev_prefix
-	local fastboot_ramdisk=n
+	local ramdisk_boot=n
 	local IFS=,
 	export SYS_BOOTARGS
 	export RK_PARTITION_ARGS
 
-	if [ "$RK_ENABLE_FASTBOOT" = "y" -a "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
-		fastboot_ramdisk=y
+	if [ "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
+		ramdisk_boot=y
 	fi
 
 	parse_partition_env
@@ -298,21 +310,21 @@ EOF
 		if [[ ${part_name%_[a]} == "rootfs" || ${part_name%_[a]} == "system" ]]; then
 			case $RK_BOOT_MEDIUM in
 			emmc)
-				if [ "$fastboot_ramdisk" = "y" ]; then
+				if [ "$ramdisk_boot" = "y" ]; then
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/rd0"
 				else
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/mmcblk0p${part_num}"
 				fi
 				;;
 			sd_card)
-				if [ "$fastboot_ramdisk" = "y" ]; then
+				if [ "$ramdisk_boot" = "y" ]; then
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/rd0"
 				else
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/mmcblk1p${part_num}"
 				fi
 				;;
 			spi_nor)
-				if [ "$fastboot_ramdisk" = "y" ]; then
+				if [ "$ramdisk_boot" = "y" ]; then
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/rd0"
 				else
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/mtdblock${part_num}"
@@ -401,8 +413,8 @@ function is_growup_partition() {
 
 function __GET_TARGET_PARTITION_FS_TYPE() {
 	check_config RK_PARTITION_FS_TYPE_CFG || return 0
-	local fastboot_ramdisk=n
-	[ "$RK_ENABLE_FASTBOOT" = "y" -a "$RK_ENABLE_RAMDISK_PARTITION" = "y" ] && fastboot_ramdisk=y
+	local ramdisk_boot=n
+	[ "$RK_ENABLE_RAMDISK_PARTITION" = "y" ] && ramdisk_boot=y
 	msg_info "Partition Filesystem Type Configure: $RK_PARTITION_FS_TYPE_CFG"
 	__MAKE_MOUNT_SCRIPT "case "\$1" in start) linkdev;"
 
@@ -451,7 +463,7 @@ function __GET_TARGET_PARTITION_FS_TYPE() {
 			spi_nand | slc_nand)
 				case $part_fs_type in
 				erofs)
-					if [ "$fastboot_ramdisk" = "y" ]; then
+					if [ "$ramdisk_boot" = "y" ]; then
 						SYS_BOOTARGS="$SYS_BOOTARGS ubi.block=0,$GLOBAL_ROOT_FILESYSTEM_NAME root=/dev/rd0 rootfstype=$part_fs_type"
 					else
 						SYS_BOOTARGS="$SYS_BOOTARGS ubi.block=0,$GLOBAL_ROOT_FILESYSTEM_NAME root=/dev/ubiblock0_0 rootfstype=$part_fs_type"
@@ -509,13 +521,26 @@ __GET_BOOTARGS_FROM_BOARD_CFG() {
 
 
 function __PREPARE_BOARD_CFG() {
+	local extra_bootargs rc
+
 	parse_partition_file
 	__GET_TARGET_PARTITION_FS_TYPE
-	if [ "$RK_ENABLE_FASTBOOT" = "y" ]; then
-		SYS_BOOTARGS="$SYS_BOOTARGS $RK_PARTITION_ARGS"
-	fi
-	__GET_BOOTARGS_FROM_BOARD_CFG
 
+	# Solutions may append bootargs (e.g. partition table arguments) via a
+	# hooks/bootargs-extra.sh script that prints the extra arguments.
+	if extra_bootargs=$(run_solution_hook bootargs-extra \
+		HOOK_PARTITION_ARGS="${RK_PARTITION_ARGS:-}" \
+		HOOK_PARTITION_CMD="${RK_PARTITION_CMD_IN_ENV:-}"); then
+		[ -n "$extra_bootargs" ] && SYS_BOOTARGS="$SYS_BOOTARGS $extra_bootargs"
+	else
+		rc=$?
+		if [ "$rc" -ne 127 ]; then
+			msg_error "bootargs-extra solution hook failed ($rc)"
+			return "$rc"
+		fi
+	fi
+
+	__GET_BOOTARGS_FROM_BOARD_CFG
 	export RK_KERNEL_CMDLINE_FRAGMENT=${SYS_BOOTARGS#sys_bootargs=}
 }
 
@@ -554,18 +579,11 @@ function __solution_hook_path() {
 }
 
 
-# Run a build/package hook with an explicit, minimal context instead of
-# inheriting the build shell's full RK_* variable surface. Legacy context
-# variables are still provided while external BoardConfig hooks are migrated.
-function run_hook_script() {
-	local phase=$1 hook=$2 path
-	if [ -n "$hook" ]; then
-		path=$(__board_hook_path "$hook") || return 0
-	else
-		path=$(__solution_hook_path "$phase") || return 0
-	fi
-	[ -f "$path" ] || return 0
-
+# Execute one hook with an explicit minimal environment. Extra KEY=VALUE
+# arguments are appended and override the default context when repeated.
+function __run_hook_path() {
+	local phase=$1 path=$2
+	shift 2
 	env -i \
 		PATH="$PATH" \
 		LC_ALL="${LC_ALL:-C}" \
@@ -573,10 +591,21 @@ function run_hook_script() {
 		HOOK_BOARD_ID="${RK_BOARD_ID:-}" \
 		HOOK_BOOT_MEDIUM="${RK_BOOT_MEDIUM:-}" \
 		HOOK_PROJECT_DIR="${PROJECT_TOP_DIR:-}" \
+		HOOK_OUTPUT_DIR="${RK_PROJECT_OUTPUT:-}" \
 		HOOK_OUTPUT_IMAGE="${RK_PROJECT_OUTPUT_IMAGE:-}" \
 		HOOK_STAGE_ROOTFS="${RK_PROJECT_PACKAGE_ROOTFS_DIR:-}" \
 		HOOK_STAGE_OEM="${RK_PROJECT_PACKAGE_OEM_DIR:-}" \
 		HOOK_STAGE_USERDATA="${RK_PROJECT_PACKAGE_USERDATA_DIR:-}" \
+		HOOK_STAGE_BOOT="${RK_PROJECT_PATH_BOARD_BIN:-}" \
+		HOOK_CHIP="${RK_CHIP:-}" \
+		HOOK_ARCH="${RK_ARCH:-}" \
+		HOOK_KERNEL_DTS="${RK_KERNEL_DTS:-}" \
+		HOOK_PC_TOOLS_DIR="${RK_PROJECT_PATH_PC_TOOLS:-}" \
+		HOOK_MEDIA_DIR="${RK_PROJECT_PATH_MEDIA:-}" \
+		HOOK_SYSDRV_WORK_DIR="${RK_PROJECT_PATH_SYSDRV:-}" \
+		HOOK_FASTBOOT_DIR="${RK_PROJECT_PATH_FASTBOOT:-}" \
+		HOOK_RAMDISK_DIR="${RK_PROJECT_PATH_RAMDISK:-}" \
+		HOOK_RAMDISK_TINY_ROOTFS="${RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS:-}" \
 		HOOK_BUILD_APP_TO_OEM_PARTITION="${RK_BUILD_APP_TO_OEM_PARTITION:-n}" \
 		RK_BOARD_ID="${RK_BOARD_ID:-}" \
 		RK_BOOT_MEDIUM="${RK_BOOT_MEDIUM:-}" \
@@ -586,6 +615,31 @@ function run_hook_script() {
 		RK_PROJECT_PACKAGE_USERDATA_DIR="${RK_PROJECT_PACKAGE_USERDATA_DIR:-}" \
 		RK_PROJECT_PATH_MEDIA="${RK_PROJECT_PATH_MEDIA:-}" \
 		RK_PROJECT_PATH_SYSDRV="${RK_PROJECT_PATH_SYSDRV:-}" \
-		bash "$path"
+		"$@" bash "$path"
+}
+
+
+# Run a build/package hook (explicit BoardConfig hook, else discovered solution
+# hook). Missing hooks are a no-op.
+function run_hook_script() {
+	local phase=$1 hook=$2 path
+	shift 2
+	if [ -n "$hook" ]; then
+		path=$(__board_hook_path "$hook") || return 0
+	else
+		path=$(__solution_hook_path "$phase") || return 0
+	fi
+	[ -f "$path" ] || return 0
+	__run_hook_path "$phase" "$path" "$@"
+}
+
+
+# Run a discovered solution hook. Returns 127 when no solution provides it so
+# callers can implement a generic fallback.
+function run_solution_hook() {
+	local phase=$1 path
+	shift
+	path=$(__solution_hook_path "$phase") || return 127
+	__run_hook_path "$phase" "$path" "$@"
 }
 

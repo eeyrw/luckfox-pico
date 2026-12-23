@@ -52,7 +52,7 @@ function build_uboot() {
 	fi
 
 	target_ini_dir=$SDK_SYSDRV_DIR/source/uboot/rkbin/RKBOOT/
-	if [ "$RK_ENABLE_FASTBOOT" = "y" -a -n "$RK_UBOOT_RKBIN_MCU_CFG" ]; then
+	if [ -n "${RK_UBOOT_RKBIN_MCU_CFG:-}" ]; then
 		uboot_rkbin_ini=$RK_PROJECT_PATH_FASTBOOT/rk_uboot_rkbin_rkboot_overlay.ini
 		build_mcu $RK_UBOOT_RKBIN_MCU_CFG "__MCU_CONTINUE__"
 		case $RK_BOOT_MEDIUM in
@@ -121,7 +121,7 @@ function build_env() {
 	local env_cfg_img
 	env_cfg_img=$RK_PROJECT_OUTPUT_IMAGE/env.img
 
-	if [ ! -f "$RK_PROJECT_PATH_PC_TOOLS/mkenvimage" ] || [ "$LF_ENABLE_SPI_NAND_FAST_BOOT" = "y" ]; then
+	if [ ! -f "$RK_PROJECT_PATH_PC_TOOLS/mkenvimage" ]; then
 		build_tool
 	fi
 
@@ -177,10 +177,11 @@ function build_kernel() {
 	echo "TARGET_KERNEL_CONFIG_FRAGMENT =$RK_KERNEL_DEFCONFIG_FRAGMENT"
 	echo "=========================================="
 
-	local kernel_build_options
-	if [ "$RK_ENABLE_FASTBOOT" = "y" ]; then
-		kernel_build_options="OUTPUT_SYSDRV_RAMDISK_DIR=$RK_PROJECT_PATH_FASTBOOT"
-		mkdir -p $RK_PROJECT_PATH_FASTBOOT
+	local kernel_build_options kernel_output_dir
+	if [ -n "${RK_SOLUTION_KERNEL_OUTPUT_DIR:-}" ]; then
+		kernel_output_dir="$RK_PROJECT_OUTPUT/$RK_SOLUTION_KERNEL_OUTPUT_DIR"
+		kernel_build_options="OUTPUT_SYSDRV_RAMDISK_DIR=$kernel_output_dir"
+		mkdir -p "$kernel_output_dir"
 	fi
 	make kernel -C ${SDK_SYSDRV_DIR} \
 		$kernel_build_options \
@@ -304,86 +305,75 @@ function build_recovery() {
 	chmod a+x "$RK_PROJECT_FILE_RECOVERY_LUNCH_SCRIPT"
 
 	mkdir -p "$(dirname "$erase_misc_script")"
-	case $RK_BOOT_MEDIUM in
-	emmc | spi_nor | sd_card)
+	if storage_is_block; then
 		cp -f "$PROJECT_TEMPLATE_DIR/erase_misc_block.sh" "$erase_misc_script"
-		;;
-	spi_nand | slc_nand)
+	elif [ "$RK_BOOT_MEDIUM" = "spi_nand" -o "$RK_BOOT_MEDIUM" = "slc_nand" ]; then
 		cp -f "$PROJECT_TEMPLATE_DIR/erase_misc_nand.sh" "$erase_misc_script"
-		;;
-	*)
+	else
 		msg_error "Not support storage medium type: $RK_BOOT_MEDIUM"
 		finish_build
 		exit 1
-		;;
-	esac
+	fi
 	chmod a+x "$erase_misc_script"
 
-	case "$RK_ARCH" in
-	arm)
-		kernel_image="$RK_PROJECT_PATH_RAMDISK/zImage"
+	local hook_rc=0
+	run_solution_hook build-recovery \
+		HOOK_FIT_OPTIONAL_PARAM="${fit_target_optional_param:-}" || hook_rc=$?
+	case "$hook_rc" in
+	0)
+		: # solution built recovery.img
 		;;
-	arm64)
-		kernel_image="$RK_PROJECT_PATH_RAMDISK/Image"
-		;;
-	*)
-		msg_error "No such kernel image. ($RK_ARCH)"
-		;;
-	esac
-
-	if [ "$RK_ENABLE_FASTBOOT" = "y" ]; then
-		ramdisk_file="recovery_erofs.img"
+	127)
 		case "$RK_ARCH" in
 		arm)
-			kernel_image="$RK_PROJECT_PATH_RAMDISK/Image.gz"
-			gzip -9 -c "$RK_PROJECT_PATH_RAMDISK/Image" >"$kernel_image"
+			kernel_image="$RK_PROJECT_PATH_RAMDISK/zImage"
+			;;
+		arm64)
+			kernel_image="$RK_PROJECT_PATH_RAMDISK/Image"
 			;;
 		*)
-			msg_error "No such kernel image for fastboot. ($RK_ARCH)"
-			exit 1
+			msg_error "No such kernel image. ($RK_ARCH)"
 			;;
 		esac
-		cp -fa "$PROJECT_TOP_DIR/solutions/fastboot/scripts/$RK_CHIP-boot-tb.its" "$RK_PROJECT_PATH_RAMDISK/boot4recovery.its"
-		mkfs_erofs.sh "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS" "$RK_PROJECT_PATH_RAMDISK/$ramdisk_file"
-	else
+
+		ramdisk_file="rootfs.cpio"
 		(
 			cd "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS"
 			find . | cpio --quiet -o -H newc >"$RK_PROJECT_PATH_RAMDISK/$ramdisk_file"
 		)
-	fi
+		gzip -n -f -9 <"$RK_PROJECT_PATH_RAMDISK/$ramdisk_file" >"$RK_PROJECT_PATH_RAMDISK/${ramdisk_file}.gz"
+		ramdisk_file="${ramdisk_file}.gz"
 
-	cat "$RK_PROJECT_PATH_RAMDISK/$ramdisk_file" | gzip -n -f -9 >"$RK_PROJECT_PATH_RAMDISK/${ramdisk_file}.gz"
-	ramdisk_file="${ramdisk_file}.gz"
-
-	# package recovery.img
-	mkdir -p "$RK_PROJECT_OUTPUT_IMAGE"
-	$RK_PROJECT_PATH_PC_TOOLS/mk-fitimage.sh \
-		"$RK_PROJECT_PATH_RAMDISK/boot4recovery.its" \
-		"$RK_PROJECT_PATH_RAMDISK/${ramdisk_file}" \
-		"$kernel_image" \
-		"$kernel_dtb_file" \
-		"$RK_PROJECT_PATH_RAMDISK/resource.img" \
-		"$RK_PROJECT_OUTPUT_IMAGE/recovery.img" \
-		"$RK_ARCH" \
-		$fit_target_optional_param
+		mkdir -p "$RK_PROJECT_OUTPUT_IMAGE"
+		"$RK_PROJECT_PATH_PC_TOOLS/mk-fitimage.sh" \
+			"$RK_PROJECT_PATH_RAMDISK/boot4recovery.its" \
+			"$RK_PROJECT_PATH_RAMDISK/${ramdisk_file}" \
+			"$kernel_image" \
+			"$kernel_dtb_file" \
+			"$RK_PROJECT_PATH_RAMDISK/resource.img" \
+			"$RK_PROJECT_OUTPUT_IMAGE/recovery.img" \
+			"$RK_ARCH" \
+			${fit_target_optional_param:-}
+		;;
+	*)
+		msg_error "build-recovery solution hook failed ($hook_rc)"
+		exit "$hook_rc"
+		;;
+	esac
 
 	__RELEASE_FILESYSTEM_FILES "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS"
 
 	# generate OTA update script
 	mkdir -p "$(dirname "$ota_script")"
-	case $RK_BOOT_MEDIUM in
-	emmc | spi_nor | sd_card)
+	if storage_is_block; then
 		cp -f "$PROJECT_TEMPLATE_DIR/ota_update_block.sh" "$ota_script"
-		;;
-	spi_nand | slc_nand)
+	elif [ "$RK_BOOT_MEDIUM" = "spi_nand" -o "$RK_BOOT_MEDIUM" = "slc_nand" ]; then
 		cp -f "$PROJECT_TEMPLATE_DIR/ota_update_nand.sh" "$ota_script"
-		;;
-	*)
+	else
 		msg_error "Not support storage medium type: $RK_BOOT_MEDIUM"
 		finish_build
 		exit 1
-		;;
-	esac
+	fi
 	chmod a+x "$ota_script"
 
 	finish_build

@@ -111,8 +111,9 @@ sysdrv/
 | `insmod_ko.sh` | 板端顺序加载驱动（摄像头、rk_dvbm、videobuf2、rga/mpp/rknpu、rockit、wifi 等） |
 | `out/` | 驱动编译中间结果（后续复制到 `kernel_drv_ko`） |
 
-- `SYSDRV_DRIVER_MODULE` / `RK_ENABLE_FASTBOOT` 决定是否编译外置模块；`drv` 目标先编译
-  内核模块，再调用 `sysdrv/drv_ko/Makefile`。
+- solution 通过 `RK_SOLUTION_SYSDRV_DRIVER_MODULES=y`（写入 `board.mk`）触发
+  `SYSDRV_DRIVER_MODULE` 编译外置模块；`drv` 目标先编译内核模块，再调用
+  `sysdrv/drv_ko/Makefile`。
 - 当前 fastboot + `rockit/kmpp` 路径仍通过在 kernel `drivers/` 下建立符号链接并在
   `drivers/Makefile` 追加条目来编译（后续计划改为 out-of-tree/staging 方式），这是
   `docs/backlog.md` 中尚未完成的源码树副作用项。

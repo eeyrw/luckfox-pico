@@ -34,7 +34,7 @@ project/
 │       ├── solution.mk               # Thunder Boot 全栈配置
 │       ├── kernel/config/            # TB/recovery/smart-door/rndis/nand fragments
 │       ├── rootfs/overlay/           # busybox fastboot fstab/inittab/rz/sz
-│       ├── hooks/                    # pre-oem 与共用 post-build 钩子
+│       ├── hooks/                    # bootargs/mkimg-boot/build-recovery/pre-oem/post-build 钩子
 │       └── scripts/                  # *-boot-tb*.its FIT 模板
 ├── rootfs/overlays/                  # 公共 platform overlay
 ├── profiles/                         # storage/system/features 组合项
@@ -52,11 +52,20 @@ project/
 | `solution_add_rootfs_overlay <rel>` | 追加本方案 rootfs overlay（公共 overlay 之后） |
 | `solution_set_module_loader <rel>` | 指定安装到 `/oem/usr/ko/insmod_ko.sh` 的模块加载脚本 |
 | `solution_set_partition_table <fs-order> <entries...>` | 声明本方案的产品分区表，覆盖 storage profile 默认布局 |
-| `solution_set_hook <phase> <rel>` | 指定本方案的 `pre-oem`/`post-build`/`pre-userdata` 钩子；未显式声明时核心按 `hooks/<phase>-<medium>.sh`、`hooks/<phase>.sh` 自动发现 |
+| `solution_set_hook <phase> <rel>` | 指定本方案的钩子；支持 `pre-oem`/`post-build`/`pre-userdata`/`bootargs-extra`/`mkimg-boot`/`build-recovery`，未显式声明时核心按 `hooks/<phase>-<medium>.sh`、`hooks/<phase>.sh` 自动发现 |
 | `solution_add_app <rel>` | 记录本方案使用的应用源码目录 |
 
 路径参数相对 solution 目录；导出的 `RK_SOLUTION_*` 变量使用相对 `project/` 的路径，
 并写入 `output/boards/<board-id>/config/board.mk` 与 `manifest.txt`。
+
+除 helper 外，`solution.mk` 还可声明两个通用能力字段：
+
+- `RK_SOLUTION_KERNEL_OUTPUT_DIR=<subdir>`：把内核构建的 ramdisk/FIT 输入输出到
+  `build/out/<subdir>`（fastboot 使用 `fastboot`）；
+- `RK_SOLUTION_SYSDRV_DRIVER_MODULES=y`：构建 sysdrv 外置驱动模块（rockit/kmpp）。
+
+`RK_ENABLE_FASTBOOT` 仍作为 fastboot solution 对外导出给应用侧（如 UVC 应用编译宏），
+通用 `build.sh` / `rootfs.sh` / `package.sh` 不再按该标志分支。
 
 ## 2. 当前方案
 
@@ -157,17 +166,19 @@ solution_set_partition_table "rootfs oem userdata" \
 
 1. **构建输入/产物描述**（适合留在 solution 接口中）：kernel patch/config/DTS
    fragment、Buildroot fragment、rootfs overlay、分区表、模块加载脚本、应用目录。
-2. **模式开关**（说明通用构建脚本里存在产品分支，如 `RK_ENABLE_FASTBOOT`、
-   `RK_ENABLE_RNDIS`、`RK_TINY_META`、`LF_ENABLE_SPI_NAND_FAST_BOOT`）：目前仍由
-   build/package 脚本读取，短期保留；长期应把 fastboot 专属构建/打包逻辑收进
-   solution 的构建/打包钩子，而不是继续扩张通用脚本里的标志位。
+2. **模式开关**（如 `RK_ENABLE_FASTBOOT`、`RK_ENABLE_RNDIS`、`RK_TINY_META`）：
+   fastboot 专属的 bootargs、boot FIT、recovery FIT 和 post-build 行为已迁入
+   `solutions/fastboot/hooks/`；通用 build/rootfs/package 脚本不再读取
+   `RK_ENABLE_FASTBOOT` 做产品分支，`RK_ENABLE_FASTBOOT` 仅保留给应用侧编译特性；
+   `LF_ENABLE_SPI_NAND_FAST_BOOT` 已删除，`RK_ENABLE_RAMDISK_PARTITION` 作为通用
+   ramdisk 启动能力保留。
 3. **钩子路径变量**（`RK_PRE_BUILD_OEM_SCRIPT`、`RK_POST_BUILD_SCRIPT`、
    `RK_POST_OVERLAY`）：已由 solution helper 接管并改为项目相对路径；solution
    钩子支持 `hooks/<phase>.sh` 约定自动发现，核心以 `HOOK_*` 最小上下文调用，
    旧变量仅作为兼容/需要覆盖 profile 默认钩子时的显式入口。
 4. **工具参数**（`RK_META_PARAM`、`RK_META_SIZE`、`RK_UBOOT_RKBIN_MCU_CFG`）：
-   只服务 fastboot/meta 流程，随 fastboot solution 集中管理；未来可改为结构化
-   solution 配置字段，由对应打包脚本读取。
+   只服务 meta/MCU 能力，由对应通用阶段读取，fastboot solution 集中声明；`meta`
+   构建由分区/RK_META_SIZE 触发，MCU overlay 由 RK_UBOOT_RKBIN_MCU_CFG 触发。
 
 结论：solution 化解决的是“配置/资源归谁所有”，不等于所有历史 shell 变量都要继续
 暴增；下一步应收缩通用构建脚本的模式分支和路径变量，而不是把更多变量塞进

@@ -368,12 +368,22 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
     post-build 合并为一份 `hooks/post-build.sh`，公共/solution 钩子脚本改用
     `HOOK_STAGE_*` 变量；旧 `RK_*_SCRIPT` 覆盖方式保留。
 
-- [ ] **P3.3 fastboot 行为从通用脚本迁入 solution hook**
+- [x] **P3.3 fastboot 行为从通用脚本迁入 solution hook**
   - 把 `build.sh`/`rootfs.sh`/`package.sh` 中 `RK_ENABLE_FASTBOOT`、
     `LF_ENABLE_SPI_NAND_FAST_BOOT`、recovery/ramdisk 等产品分支逐步迁入
     `solutions/fastboot/hooks/`；
   - 通用流程只保留统一阶段接口，fastboot solution 自行管理 meta、FIT、erofs/romfs、
     MCU overlay、post-build 裁剪等特殊行为。
+  - 完成：新增 `hooks/bootargs-extra.sh`（kernel cmdline 追加分区参数）、
+    `hooks/mkimg-boot.sh`（erofs/romfs boot FIT 组装）、`hooks/build-recovery.sh`
+    （fastboot recovery FIT）；`run_solution_hook` 支持返回 127 走通用回退并支持
+    追加 `KEY=VALUE` 上下文。`package.sh` 不再包含 fastboot FIT 模板/路径分支：
+    meta 由 `RK_META_SIZE` 触发，rootfs/boot 镜像目标按分区表与 ramdisk 能力选择，
+    spi_nand 软链接替换统一遍历镜像；`build.sh` 按 `RK_UBOOT_RKBIN_MCU_CFG` /
+    `RK_SOLUTION_KERNEL_OUTPUT_DIR` 走通用能力，recovery 走 hook；`rootfs.sh`
+    删除 fastboot 专属 bootargs/ramdisk 条件；`sysdrv/mk/config.mk` 改读
+    `RK_SOLUTION_SYSDRV_DRIVER_MODULES`；删除 `LF_ENABLE_SPI_NAND_FAST_BOOT`。
+    剩余 `RK_ENABLE_FASTBOOT` 仅作为 fastboot solution 导出给应用侧的特性标志。
 
 - [~] **P3.4 收敛 shell 全局变量并拆分大脚本**
   - 消除构建函数运行期修改全局配置（如 recovery 覆盖 kernel fragment、分区推导

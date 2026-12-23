@@ -306,14 +306,14 @@ Rockchip 的 **Thunder Boot（TB）快速启动方案** 在 Luckfox SDK 中的�
 
 | 名称/配置 | 实际含义 |
 | --- | --- |
-| `RK_ENABLE_FASTBOOT=y` | 启用 Thunder Boot 快速启动打包流程（fastboot 板型） |
+| `RK_ENABLE_FASTBOOT=y` | fastboot solution 导出的特性标志，供应用侧编译宏使用；通用构建/打包脚本已改为调用 solution 钩子 |
 | `*_tb_defconfig`、`solutions/fastboot/kernel/config/*.config` | Thunder Boot 的内核/恢复 fragment |
 | `CONFIG_ROCKCHIP_THUNDER_BOOT=y` | 内核 Thunder Boot 支持（含 `THUNDER_BOOT_ISP`、`THUNDER_BOOT_SFC/MMC`） |
 | `project/solutions/fastboot/scripts/rv1106-boot-tb.its`、`project/solutions/fastboot/scripts/rv1106-boot-tb-no-ramdisk.its`、`project/solutions/fastboot/scripts/rv1106-boot-tb-ramdisk.its` | Thunder Boot FIT image 配置，支持把 erofs/romfs + ramdisk 与内核一起打包 |
 | `project/app/archive/component/fastboot_server` | 板端 **Thunder Boot 服务应用**，用于快速初始化 AIQ/ISP、ROCKIT VI/VENC 等（源码开头注释即 `thunder boot service`），不是 USB fastboot 服务端 |
 | `project/app/archive/fastboot_client` | 板端快速启动/低功耗场景示例客户端（相机、RTSP、smart IR、meta），不是 PC 端 fastboot 命令 |
-| `LF_ENABLE_SPI_NAND_FAST_BOOT=y` | SPI NAND 快速启动变体，选择 fastboot solution 的打包路径 |
-| `RK_UBOOT_RKBIN_MCU_CFG`、`RK_ENABLE_RAMDISK_PARTITION` | Thunder Boot 方案的 MCU 配置/ramdisk 分区切换选项 |
+| `RK_UBOOT_RKBIN_MCU_CFG` | MCU 配置名；设置后通用 U-Boot 构建自动生成 rkbin MCU overlay |
+| `RK_ENABLE_RAMDISK_PARTITION=y` | 通用 ramdisk 启动能力（rootfs 打进 ramdisk/erofs boot FIT） |
 
 简言之：
 

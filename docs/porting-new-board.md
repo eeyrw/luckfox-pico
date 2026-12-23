@@ -408,20 +408,31 @@ export RK_PRE_BUILD_USERDATA_SCRIPT=luckfox-userdata-pre.sh
 solution 钩子放在 `project/solutions/<name>/hooks/`：
 
 ```text
+hooks/bootargs-extra.sh        # stdout 追加到 kernel cmdline
+hooks/mkimg-boot.sh            # erofs/romfs boot/ramdisk FIT 打包
+hooks/build-recovery.sh        # 覆盖 recovery.img 组装方式
 hooks/pre-oem.sh
-hooks/post-build.sh            # 或按介质 post-build-emmc.sh / post-build-spi_nand.sh
+hooks/post-build.sh            # 或按介质 post-build-<medium>.sh
 hooks/pre-userdata.sh
 ```
 
 未设置对应 `RK_*_SCRIPT` 变量时，核心会按 `hooks/<phase>-<RK_BOOT_MEDIUM>.sh` 再
 `hooks/<phase>.sh` 顺序在各 solution 中自动发现；需要覆盖 profile 默认钩子时在
 `solution.mk` 中调用 `solution_set_hook <phase> <rel>`。钩子由
-`run_hook_script`（`project/scripts/lib/rootfs.sh`）以最小环境调用，上下文变量为：
+`run_hook_script` / `run_solution_hook`（`project/scripts/lib/rootfs.sh`）以最小环境
+调用，基础上下文变量为：
 
-- `HOOK_PHASE`：`pre-oem` / `post-build` / `pre-userdata`
-- `HOOK_STAGE_ROOTFS` / `HOOK_STAGE_OEM` / `HOOK_STAGE_USERDATA`：各 staging 目录
-- `HOOK_OUTPUT_IMAGE`：最终镜像输出目录
-- `HOOK_BOARD_ID` / `HOOK_BOOT_MEDIUM` / `HOOK_BUILD_APP_TO_OEM_PARTITION`
+- `HOOK_PHASE`：`pre-oem` / `post-build` / `pre-userdata` / `bootargs-extra` /
+  `mkimg-boot` / `build-recovery`
+- `HOOK_STAGE_ROOTFS` / `HOOK_STAGE_OEM` / `HOOK_STAGE_USERDATA` / `HOOK_STAGE_BOOT`
+- `HOOK_OUTPUT_DIR` / `HOOK_OUTPUT_IMAGE`
+- `HOOK_BOARD_ID` / `HOOK_BOOT_MEDIUM` / `HOOK_CHIP` / `HOOK_ARCH` /
+  `HOOK_KERNEL_DTS` / `HOOK_BUILD_APP_TO_OEM_PARTITION`
+- `HOOK_PC_TOOLS_DIR` / `HOOK_MEDIA_DIR` / `HOOK_SYSDRV_WORK_DIR` /
+  `HOOK_FASTBOOT_DIR` / `HOOK_RAMDISK_DIR` / `HOOK_RAMDISK_TINY_ROOTFS`
+- 按阶段追加的上下文（例如 `mkimg-boot` 的 `HOOK_FS_TYPE`、`HOOK_SOURCE_DIR`、
+  `HOOK_DST_IMAGE`、`HOOK_FIT_OPTIONAL_PARAM`、`HOOK_RAMDISK_PARTITION`，
+  `bootargs-extra` 的 `HOOK_PARTITION_ARGS`）
 - 兼容旧钩子的 `RK_PROJECT_PACKAGE_*`、`RK_PROJECT_OUTPUT_IMAGE`、
   `RK_PROJECT_PATH_MEDIA`、`RK_PROJECT_PATH_SYSDRV`、`RK_BOARD_ID`、`RK_BOOT_MEDIUM`
 

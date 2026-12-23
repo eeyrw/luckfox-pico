@@ -59,7 +59,7 @@ BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filena
 └─ build_firmware
    ├─ 检查 rootfs/media stage stamp
    ├─ build_env（生成 env.img）
-   ├─ [fastboot 时 build_meta]
+   ├─ [meta 分区或 RK_META_SIZE 非空时 build_meta]
    ├─ 组装 rootfs/oem/userdata 目录
    ├─ 生成 oem.img / rootfs.img / userdata.img
    ├─ 生成 tftp/sd 更新脚本
@@ -110,7 +110,7 @@ BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filena
 - `RK_UBOOT_DEFCONFIG`（当前 `luckfox_rv1106_uboot_defconfig`）
 - `RK_UBOOT_DEFCONFIG_FRAGMENT`（当前 `rk-sfc.config`）
 - `sysdrv/source/uboot/rkbin/`
-- 可选 overlay：`RK_UBOOT_RKBIN_INI_OVERLAY` 或 fastboot 时生成的
+- 可选 overlay：`RK_UBOOT_RKBIN_INI_OVERLAY`，或设置 `RK_UBOOT_RKBIN_MCU_CFG` 时生成的
   `output/boards/<board-id>/build/out/fastboot/rk_uboot_rkbin_rkboot_overlay.ini`
 - `RK_BOOT_MEDIUM`、NAND block/page size 配置
 
@@ -154,7 +154,7 @@ make -C sysdrv kernel
 - `RK_KERNEL_CMDLINE_FRAGMENT`（当前含分区/bootargs 参数）
 - 内核 out 目录：`<RK_WORK_DIR>/objs_kernel/`（`SYSDRV_KERNEL_OBJS_OUTPUT_DIR`）
   - recovery 构建时使用 `<RK_WORK_DIR>/objs_kernel_recovery/`
-- 外部驱动源码（仅 fastboot/`SYSDRV_DRIVER_MODULE=y` 时参与）：
+- 外部驱动源码（仅 solution 设置 `RK_SOLUTION_SYSDRV_DRIVER_MODULES=y` 时参与）：
   - `sysdrv/drv_ko/rockit/`
   - `sysdrv/drv_ko/kmpp/`
 
@@ -295,7 +295,7 @@ rootfs_prepare  pctools  buildroot  boardtools  drv
 - 项目脚本：
   - `project/scripts/RkLunch-recovery.sh`
   - `project/scripts/boot4recovery.its`
-  - `project/solutions/fastboot/scripts/<chip>-boot-tb.its`（fastboot 路径）
+  - `solutions/fastboot/hooks/build-recovery.sh` 与 `scripts/<chip>-boot-tb.its`（fastboot solution 路径）
 - `output/boards/<board-id>/build/work/sysdrv/bin/pc/mk-fitimage.sh`、`mkimage`
 
 **输出**

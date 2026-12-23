@@ -172,8 +172,9 @@ staging。详见 [media/README.md](../media/README.md) 与 [audio-notes.md](audi
 - `scripts/luckfox-buildroot-oem-pre.sh`、`luckfox-buildroot-nocsi-oem-pre.sh`：
   SBC OEM 前裁剪；
 - `scripts/luckfox-userdata-pre.sh`：userdata 预处理；
-- fastboot 专用的 `pre-oem.sh` 与共用 `post-build.sh` 位于
-  `solutions/fastboot/hooks/`，FIT 模板位于 `solutions/fastboot/scripts/`；
+- fastboot 专用的 `bootargs-extra.sh`、`mkimg-boot.sh`、`build-recovery.sh`、
+  `pre-oem.sh`、共用 `post-build.sh` 位于 `solutions/fastboot/hooks/`，FIT 模板位于
+  `solutions/fastboot/scripts/`；
 - solution 钩子未显式声明时按 `hooks/<phase>-<boot_medium>.sh` 再
   `hooks/<phase>.sh` 自动发现，调用时只传入 `HOOK_*` 显式上下文（stage 目录、输出
   目录、board id、boot medium 等）及旧兼容变量。

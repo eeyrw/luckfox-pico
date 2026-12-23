@@ -66,53 +66,18 @@ function build_mkimg() {
 		mkfs_jffs2.sh $src $dst $part_size
 		;;
 	erofs)
-		if [ $part_name == "boot" -o "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
-			local kernel_dtb_file="$RK_PROJECT_PATH_FASTBOOT/${RK_KERNEL_DTS/%.dts/.dtb}"
-
-			if [ "$RK_BOOT_MEDIUM" = "spi_nand" ]; then
-				cat $RK_PROJECT_PATH_FASTBOOT/Image | $RK_PROJECT_PATH_PC_TOOLS/compress_tool -9 >$RK_PROJECT_PATH_FASTBOOT/Image.gz
-			else
-				cat $RK_PROJECT_PATH_FASTBOOT/Image | $RK_PROJECT_PATH_PC_TOOLS/compress_tool -f -5 >$RK_PROJECT_PATH_FASTBOOT/Image.gz
-			fi
-			cp -fa $PROJECT_TOP_DIR/solutions/fastboot/scripts/$RK_CHIP-boot-tb.its $RK_PROJECT_PATH_FASTBOOT/boot-tb.its
-
-			mkfs_erofs.sh $src $RK_PROJECT_PATH_FASTBOOT/rootfs_erofs.img
-			cat $RK_PROJECT_PATH_FASTBOOT/rootfs_erofs.img | gzip -n -f -9 >$RK_PROJECT_PATH_FASTBOOT/rootfs_erofs.img.gz
-
-			if [ "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
-				cp -fa $PROJECT_TOP_DIR/solutions/fastboot/scripts/$RK_CHIP-boot-tb-no-ramdisk.its $RK_PROJECT_PATH_FASTBOOT/boot-tb-no-ramdisk.its
-				cp -fa $PROJECT_TOP_DIR/solutions/fastboot/scripts/$RK_CHIP-boot-tb-ramdisk.its $RK_PROJECT_PATH_FASTBOOT/boot-tb-ramdisk.its
-				$RK_PROJECT_PATH_PC_TOOLS/mk-fitimage.sh \
-					$RK_PROJECT_PATH_FASTBOOT/boot-tb-no-ramdisk.its \
-					$(realpath $RK_PROJECT_PATH_FASTBOOT/rootfs_erofs.img.gz) \
-					$(realpath $RK_PROJECT_PATH_FASTBOOT/Image.gz) \
-					$(realpath $kernel_dtb_file) \
-					$(realpath $RK_PROJECT_PATH_FASTBOOT/resource.img) \
-					$RK_PROJECT_OUTPUT_IMAGE/boot.img \
-					$RK_ARCH \
-					$fit_target_optional_param
-				$RK_PROJECT_PATH_PC_TOOLS/mk-fitimage.sh \
-					$RK_PROJECT_PATH_FASTBOOT/boot-tb-ramdisk.its \
-					$(realpath $RK_PROJECT_PATH_FASTBOOT/rootfs_erofs.img.gz) \
-					$(realpath $RK_PROJECT_PATH_FASTBOOT/Image.gz) \
-					$(realpath $kernel_dtb_file) \
-					$(realpath $RK_PROJECT_PATH_FASTBOOT/resource.img) \
-					$dst \
-					$RK_ARCH \
-					$fit_target_optional_param
-			else
-				$RK_PROJECT_PATH_PC_TOOLS/mk-fitimage.sh \
-					$RK_PROJECT_PATH_FASTBOOT/boot-tb.its \
-					$(realpath $RK_PROJECT_PATH_FASTBOOT/rootfs_erofs.img.gz) \
-					$(realpath $RK_PROJECT_PATH_FASTBOOT/Image.gz) \
-					$(realpath $kernel_dtb_file) \
-					$(realpath $RK_PROJECT_PATH_FASTBOOT/resource.img) \
-					$dst \
-					$RK_ARCH \
-					$fit_target_optional_param
+		if [ "$part_name" = "boot" ] || [ "${RK_ENABLE_RAMDISK_PARTITION:-}" = "y" ]; then
+			if ! run_solution_hook mkimg-boot \
+				HOOK_FS_TYPE="$fs_type" \
+				HOOK_SOURCE_DIR="$src" \
+				HOOK_DST_IMAGE="$dst" \
+				HOOK_FIT_OPTIONAL_PARAM="${fit_target_optional_param:-}" \
+				HOOK_RAMDISK_PARTITION="${RK_ENABLE_RAMDISK_PARTITION:-n}"; then
+				msg_error "No working solution hook for erofs boot image [$part_name]"
+				exit 1
 			fi
 		else
-			if [ "$RK_BOOT_MEDIUM" = "emmc" -o "$RK_BOOT_MEDIUM" = "spi_nor" -o "$RK_BOOT_MEDIUM" = "sd_card" ]; then
+			if storage_is_block; then
 				mkfs_erofs.sh $src $dst $RK_EROFS_COMP
 			else
 				mkfs_ubi.sh $src $(dirname $dst) $part_size $part_name $fs_type $RK_EROFS_COMP
@@ -120,7 +85,7 @@ function build_mkimg() {
 		fi
 		;;
 	squashfs)
-		if [ "$RK_BOOT_MEDIUM" = "emmc" -o "$RK_BOOT_MEDIUM" = "spi_nor" -o "$RK_BOOT_MEDIUM" = "sd_card" ]; then
+		if storage_is_block; then
 			mkfs_squashfs.sh $src $dst $RK_SQUASHFS_COMP
 		else
 			mkfs_ubi.sh $src $(dirname $dst) $part_size $part_name $fs_type $RK_SQUASHFS_COMP
@@ -130,24 +95,15 @@ function build_mkimg() {
 		mkfs_ubi.sh $src $(dirname $dst) $part_size $part_name $fs_type $RK_UBIFS_COMP
 		;;
 	romfs)
-		if [ $part_name == "boot" ]; then
-			local kernel_dtb_file="$RK_PROJECT_PATH_FASTBOOT/${RK_KERNEL_DTS/%.dts/.dtb}"
-
-			cat $RK_PROJECT_PATH_FASTBOOT/Image | $RK_PROJECT_PATH_PC_TOOLS/compress_tool >$RK_PROJECT_PATH_FASTBOOT/Image.gz
-			cp -fa $PROJECT_TOP_DIR/solutions/fastboot/scripts/$RK_CHIP-boot-tb.its $RK_PROJECT_PATH_FASTBOOT/boot-tb.its
-
-			mkfs_romfs.sh $src $RK_PROJECT_PATH_FASTBOOT/rootfs_romfs.img
-			cat $RK_PROJECT_PATH_FASTBOOT/rootfs_romfs.img | gzip -n -f -9 >$RK_PROJECT_PATH_FASTBOOT/rootfs_romfs.img.gz
-
-			$RK_PROJECT_PATH_PC_TOOLS/mk-fitimage.sh \
-				$RK_PROJECT_PATH_FASTBOOT/boot-tb.its \
-				$(realpath $RK_PROJECT_PATH_FASTBOOT/rootfs_romfs.img.gz) \
-				$(realpath $RK_PROJECT_PATH_FASTBOOT/Image.gz) \
-				$(realpath $kernel_dtb_file) \
-				$(realpath $RK_PROJECT_PATH_FASTBOOT/resource.img) \
-				$dst \
-				$RK_ARCH \
-				$fit_target_optional_param
+		if [ "$part_name" = "boot" ]; then
+			if ! run_solution_hook mkimg-boot \
+				HOOK_FS_TYPE="$fs_type" \
+				HOOK_SOURCE_DIR="$src" \
+				HOOK_DST_IMAGE="$dst" \
+				HOOK_FIT_OPTIONAL_PARAM="${fit_target_optional_param:-}"; then
+				msg_error "No working solution hook for romfs boot image [$part_name]"
+				exit 1
+			fi
 		else
 			mkfs_romfs.sh $src $dst
 		fi
@@ -204,14 +160,15 @@ function build_firmware() {
 
 	build_env
 
-	if [ "$RK_ENABLE_FASTBOOT" = "y" ]; then
+	if [ -n "${RK_META_SIZE:-}" ]; then
 		build_meta
 	fi
 
 	mkdir -p ${RK_PROJECT_OUTPUT_IMAGE}
 
-	if [ "$RK_ENABLE_RECOVERY" = "y" -a -f $PROJECT_TOP_DIR/scripts/${RK_MISC:=recovery-misc.img} ]; then
-		cp -fv $PROJECT_TOP_DIR/scripts/$RK_MISC ${RK_PROJECT_OUTPUT_IMAGE}/misc.img
+	local misc_image="${RK_MISC:-recovery-misc.img}"
+	if [ "$RK_ENABLE_RECOVERY" = "y" -a -f "$PROJECT_TOP_DIR/scripts/$misc_image" ]; then
+		cp -fv "$PROJECT_TOP_DIR/scripts/$misc_image" "${RK_PROJECT_OUTPUT_IMAGE}/misc.img"
 	fi
 
 	__PACKAGE_ROOTFS
@@ -243,19 +200,18 @@ function build_firmware() {
 		build_mkimg boot $RK_PROJECT_PACKAGE_ROOTFS_DIR
 	fi
 
-	if [ "$RK_ENABLE_FASTBOOT" = "y" ]; then
-		if [ "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
-			build_mkimg $GLOBAL_ROOT_FILESYSTEM_NAME $RK_PROJECT_PACKAGE_ROOTFS_DIR
-		else
-			build_mkimg boot $RK_PROJECT_PACKAGE_ROOTFS_DIR
-		fi
+	if [ "${RK_ENABLE_RAMDISK_PARTITION:-}" = "y" ] ||
+		partition_name_exists "$GLOBAL_ROOT_FILESYSTEM_NAME"; then
+		build_mkimg "$GLOBAL_ROOT_FILESYSTEM_NAME" "$RK_PROJECT_PACKAGE_ROOTFS_DIR"
 	else
-		build_mkimg $GLOBAL_ROOT_FILESYSTEM_NAME $RK_PROJECT_PACKAGE_ROOTFS_DIR
+		build_mkimg boot "$RK_PROJECT_PACKAGE_ROOTFS_DIR"
 	fi
 
-	# package a empty userdata parition image
+	# Package an empty userdata partition image. Buildroot rootfs carries the
+	# media/userdata payload and hook; legacy busybox fastboot only needs the
+	# bare partition.
 	mkdir -p $RK_PROJECT_PACKAGE_USERDATA_DIR
-	if [ "$RK_ENABLE_FASTBOOT" != "y" ]; then
+	if [ "$LF_TARGET_ROOTFS" = "buildroot" ]; then
 		__PACKAGE_USERDATA
 		run_hook_script pre-userdata "${RK_PRE_BUILD_USERDATA_SCRIPT:-}"
 	fi
@@ -269,14 +225,9 @@ function build_firmware() {
 	# Spi_nand mklink: replace symlinks with real files for update image packing
 	if [ "${RK_BOOT_MEDIUM}" = "spi_nand" ]; then
 		msg_info "SPI_NAND: replacing image symlinks with real files"
-		local -a files
-		if [ "${RK_ENABLE_FASTBOOT}" = "y" ]; then
-			files=("${RK_PROJECT_OUTPUT_IMAGE}/userdata.img")
-		else
-			files=("${RK_PROJECT_OUTPUT_IMAGE}/oem.img"
-				"${RK_PROJECT_OUTPUT_IMAGE}/rootfs.img"
-				"${RK_PROJECT_OUTPUT_IMAGE}/userdata.img")
-		fi
+		local -a files=("${RK_PROJECT_OUTPUT_IMAGE}/oem.img"
+			"${RK_PROJECT_OUTPUT_IMAGE}/rootfs.img"
+			"${RK_PROJECT_OUTPUT_IMAGE}/userdata.img")
 
 		local file filename target
 		for file in "${files[@]}"; do

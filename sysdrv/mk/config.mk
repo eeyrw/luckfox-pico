@@ -210,11 +210,9 @@ ifeq ($(SYSDRV_ROOTFS_FS_TYPE),initramfs)
 SYSDRV_ROOTFS_BUILD_TARGET := rootfs_initramfs
 endif
 
-ifeq ($(RK_ENABLE_FASTBOOT), y)
+ifneq ($(RK_SOLUTION_SYSDRV_DRIVER_MODULES),)
 	ifneq ($(SYSDRV_BUILD_RECOVERY), y)
-		ifeq ($(CHIP),rv1106)
-			SYSDRV_DRIVER_MODULE := y
-		endif
+		SYSDRV_DRIVER_MODULE := y
 	endif
 endif
 

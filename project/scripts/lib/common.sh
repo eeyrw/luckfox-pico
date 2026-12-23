@@ -46,6 +46,15 @@ err_handler() {
 }
 
 
+# True for block-device boot media where partition images are written directly
+# (no UBI layer).
+function storage_is_block() {
+	case "${RK_BOOT_MEDIUM:-}" in
+	emmc | spi_nor | sd_card) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
 function board_id_from_config_name() {
 	local name="$1"
 	name="${name#BoardConfig-}"
@@ -102,7 +111,7 @@ function stage_dependency_fingerprint() {
 
 	for s in ${RK_SOLUTION_NAMES:-}; do
 		solution_kernel_paths+=("$project/solutions/$s/kernel")
-		solution_rootfs_paths+=("$project/solutions/$s/rootfs" "$project/solutions/$s/modules")
+		solution_rootfs_paths+=("$project/solutions/$s/rootfs" "$project/solutions/$s/modules" "$project/solutions/$s/hooks")
 		for extra in buildroot scripts; do
 			[ -d "$project/solutions/$s/$extra" ] && solution_rootfs_paths+=("$project/solutions/$s/$extra")
 		done

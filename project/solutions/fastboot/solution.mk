@@ -9,6 +9,8 @@
 
 export RK_BUILD_APP_TO_OEM_PARTITION=n
 export RK_ENABLE_FASTBOOT=y
+export RK_SOLUTION_KERNEL_OUTPUT_DIR=fastboot
+export RK_SOLUTION_SYSDRV_DRIVER_MODULES=y
 export RK_ENABLE_RNDIS=y
 export RK_TINY_META=n
 export RK_UBOOT_RKBIN_MCU_CFG=rv1106_evb-SC3338-ADC
@@ -41,7 +43,6 @@ emmc)
 	;;
 spi_nand | slc_nand)
 	export RK_META_SIZE=393216
-	export LF_ENABLE_SPI_NAND_FAST_BOOT=y
 	solution_add_kernel_fragment "kernel/config/luckfox_rv1106-tb.config"
 	solution_add_kernel_fragment "kernel/config/rv1106-smart-door.config"
 	solution_add_kernel_fragment "kernel/config/rv1106-nand.config"
