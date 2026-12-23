@@ -21,7 +21,7 @@ fragment 在板级工作区与 defconfig 合并，不修改 vendor configs；路
 ## 2. 使用 menuconfig 修改（推荐）
 
 ```bash
-./build.sh lunch      # 选择 Pro Max / SPI_NAND / Buildroot
+./build.sh lunch      # 选择 BoardConfig target（默认 pro-max-nand-uvc）
 ./build.sh kernelconfig
 ```
 

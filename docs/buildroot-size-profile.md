@@ -5,7 +5,10 @@ rootfs 的占用，并按 **package / 文件 / 目录** 给出排名。
 
 ## 数据来源
 
-- 默认分析 `output/target/` 目录中的实际文件。
+- 工具自动发现板级隔离的 Buildroot 输出目录
+  `output/boards/<board-id>/build/buildroot/buildroot-*/output/`（仍兼容旧的
+  `sysdrv/source/buildroot/...` 路径）；也可用 `OUTPUT_DIR` 显式指定。
+- 默认分析该 `output/target/` 目录中的实际文件。
 - 使用 `output/build/packages-file-list.txt` 将文件归属到 Buildroot package；
   如果该文件不存在，则自动回退读取 `output/build/*/.files-list.txt`。
 - 指定 `--rootfs-tar` 时改为分析 `output/images/rootfs.tar`（也支持 `.tar.gz`
@@ -24,7 +27,7 @@ rootfs 的占用，并按 **package / 文件 / 目录** 给出排名。
 脚本在 SDK 根目录下会自动寻找 Buildroot 的 `output` 目录：
 
 ```bash
-# 分析 output/target
+# 自动发现当前板 Buildroot output，分析 output/target
 python3 tools/size_profile.py
 
 # 显示 package / 文件 / 目录各前 30 项

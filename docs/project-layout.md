@@ -19,7 +19,7 @@ project/
 ├── rootfs/                     # 公共 rootfs overlays 与 pre/post 打包钩子
 ├── patches/                    # 公共 linux/uboot/buildroot/packages patch 仓库
 ├── buildroot/                  # BR2_EXTERNAL（defconfig、公共 overlay、post-build）
-├── cfg-all-items-introduction.txt  # 厂商变量说明（历史参考）
+├── cfg-all-items-introduction.txt  # 当前 BoardConfig/solution 配置项速查（兼容旧文件名）
 ├── mk/                         # 子 Makefile 共享的配置加载与公共定义
 ├── scripts/                    # 构建库、模板、打包工具与静态资源
 ├── make_meta/                  # meta 分区工具与 sensor IQ/初始化数据
@@ -58,7 +58,12 @@ project/
 | `rootfs.sh` | rootfs/oem/userdata 资源组装与 staging |
 | `mkimg.sh` | 分区镜像生成（`build_mkimg`）与 solution boot 镜像 hook 调用 |
 | `package.sh` | `update.img`、OTA、SD/tftp 更新包、factory 解包/打包 |
-| `build.sh` | 阶段编排：`tool`、`uboot`、`kernel`、`modules`/`driver`、`rootfs`、`media`、`env`、`meta`、`recovery`、`all`、`clean`、`save` |
+| `stages/bootloader.sh` | U-Boot、MCU/rkbin overlay 与 env 镜像阶段 |
+| `stages/kernel.sh` | kernel、modules/driver、recovery 阶段 |
+| `stages/rootfs.sh` | rootfs staging 与 overlay 再应用 |
+| `stages/payload.sh` | media 与 meta 载荷阶段 |
+| `stages/release.sh` | `sysdrv`/`all` 组合、`clean`、`save`、`allsave` |
+| `build.sh` | 宿主机工具构建辅助（`build_tool`） |
 
 关键约定：
 
@@ -80,7 +85,7 @@ project/
 | `mk-fitimage.sh`、`compress_tool`、`mk-tftp_sd_update.sh` | FIT/压缩/更新描述打包工具（含 SPI NAND fastboot） |
 | `debug/app.sh` | 单应用构建/部署/运行（[applications.md](applications.md)） |
 | `debug/update-kernel.sh`、`update-rootfs.sh`、`enter-loader.sh` | 在线更新与进入 Loader（[debug-update.md](debug-update.md)） |
-| `sync-patched-source.sh` | 从干净 vendor 基线创建板级源码工作树并按 common + solution 顺序应用 kernel/U-Boot patch |
+| `sync-patched-source.sh` | 从干净 vendor 基线创建板级源码工作树，按 common + solution 顺序应用 patch，并应用 solution kernel source overlay |
 | `merge-buildroot-fragments.sh` | 将 solution 的 Buildroot config fragment 合并到 defconfig 生成的 `.config` |
 | `build-dtb.sh` | 外部板级 DTS 组合 solution DTS 增量 -> 板级工作区 dtb |
 | `RkLunch-recovery.sh`、`boot4recovery.its` | 通用 recovery 启动资源；fastboot `*-boot-tb*.its` 位于 `solutions/fastboot/scripts/` |

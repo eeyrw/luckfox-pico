@@ -9,5 +9,5 @@ to the build externally. Add future U-Boot source changes here as numbered
 `*.patch` files relative to the U-Boot source root (`patch -p1`).
 
 The build creates a board-local U-Boot workspace under
-`output/boards/<board-id>/work/uboot/` and records applied patches in
-`output/boards/<board-id>/work/sysdrv/uboot_patches.list`.
+`output/boards/<board-id>/build/work/uboot/` and records applied patches in
+`output/boards/<board-id>/build/work/sysdrv/uboot_patches.list`.

@@ -66,6 +66,7 @@ def discover_output_dir(explicit: Optional[Path]) -> Path:
     script_repo = Path(__file__).resolve().parent.parent
     bases = [script_repo, Path.cwd().resolve()]
     patterns = (
+        "output/boards/*/build/buildroot/buildroot-*/output",
         "sysdrv/source/buildroot/buildroot-*/output",
         "sysdrv/source/buildroot/*/output",
         "buildroot-*/output",

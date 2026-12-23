@@ -14,6 +14,7 @@ project/boards/rv1106/luckfox-pico-pro-max/dts/
 └── rv1106g-luckfox-pico-pro-max-fastboot.dts
 
 project/boards/rv1106/common/dts/            # 同 SoC 共享板级 dtsi
+project/solutions/<name>/kernel/dts/         # solution 专属 dtsi 增量（可选）
 project/boards/rv1106/common/uboot/dts/      # U-Boot 外部 DTS
 sysdrv/source/kernel/arch/arm/boot/dts/      # vendor SoC/EVB 公共 dtsi（只读）
 ```

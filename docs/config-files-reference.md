@@ -44,7 +44,7 @@ load_solution uvc
 | `resolved.mk` | 完整配置快照（包含 `inputs.mk` + `paths.mk` 的全部变量），供检查/调试 |
 | `linux.fragments` / `uboot.fragments` | 外部 fragment 解析后的实际路径 |
 | `rootfs.overlays` | `RK_POST_OVERLAY` 展开列表 |
-| `manifest.txt` | target/source、board 组合、DTS、分区表摘要 |
+| `manifest.txt` | target/source、board 组合、DTS、分区表、solution kernel patches/overlays 摘要 |
 
 `inputs.mk` 与 `paths.mk` 分离是为了避免把运行期内部路径继续混进用户配置输入；
 `board.mk` 只为直接 `make -C sysdrv/media/app` 保持兼容。stage stamp 的配置指纹
@@ -125,6 +125,7 @@ product/profile 要点：
 | SoC 共享 board dtsi | `project/boards/<soc>/common/dts/` |
 | 板级/共享 kernel fragment | `project/boards/<soc>/<board>/linux/config/`、`.../common/linux/config/` |
 | solution kernel/Buildroot fragment | `project/solutions/<name>/kernel/config/`、`.../buildroot/` |
+| solution kernel patch / source overlay | `project/solutions/<name>/kernel/patches/`、`.../kernel/prebuilt/`（按 kernel 源树相对路径覆盖） |
 | U-Boot 外部 defconfig | `project/boards/<soc>/common|board>/uboot/defconfigs/` |
 | U-Boot fragment | `project/boards/<soc>/common|board>/uboot/config/` |
 | U-Boot 外部 DTS | `project/boards/<soc>/common|board>/uboot/dts/` |
@@ -146,9 +147,14 @@ project/patches/
 └── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd 必要 patch）
 ```
 
-方案专属 kernel patch 位于 `project/solutions/<name>/kernel/patches/`；方案还可以通过
-`solution.mk` 提供 kernel/Buildroot fragment、DTS dtsi、rootfs overlay、模块加载脚本
-和应用引用。详见 [application-profiles.md](application-profiles.md)。
+方案专属 kernel patch 位于 `project/solutions/<name>/kernel/patches/`，方案专属 kernel
+源码 overlay 位于 `project/solutions/<name>/kernel/prebuilt/`（按 kernel 源树相对路径
+复制进板级工作树）；方案还可以通过 `solution.mk` 提供 kernel/Buildroot fragment、DTS
+dtsi、rootfs overlay、模块加载脚本和应用引用。详见
+[application-profiles.md](application-profiles.md)。
+
+IQ/CAC/AVS 等媒体资源的最终选择由 solution 声明（UVC 显式列出 IQ/CAC，audio_rt 清空），
+打包时 rootfs 脚本按 `RK_CAMERA_SENSOR_IQFILES`/`RK_CAMERA_SENSOR_CAC_BIN` 复制。
 
 通用用户态库（alsa-lib、libdrm、libv4l 等）由 Buildroot package 提供到 staging sysroot，
 `media/` 不再维护重复副本或 media patch；`media/Makefile.param` 自动使用 Buildroot

@@ -31,7 +31,7 @@ NEON 优化、单线程 ALSA hw 直写、SCHED_FIFO、mlockall、母带 FX 与�
 make -C project/solutions/audio_rt/app RK_APP_OUTPUT=$PWD/output/out/apps/fluidsynth_rt
 ```
 
-产物：`output/out/apps/fluidsynth_rt/bin/fluidsynth_rt`，链接 `libasound`、
+产物：`output/boards/<board-id>/build/out/apps/fluidsynth_rt/bin/fluidsynth_rt`（兼容路径 `output/out/apps/fluidsynth_rt/bin/fluidsynth_rt`），链接 `libasound`、
 `libglib-2.0`、`libgthread-2.0`，`libfluidsynth` 静态链接。
 
 ## 部署与运行

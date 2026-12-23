@@ -8,7 +8,7 @@ Luckfox Pico Pro Max（RV1106G3 / Cortex-A7 单核 / Buildroot / uClibc）的过
 
 - 合成器已移植为项目应用包 `project/solutions/audio_rt/app/`，源码包含 RPi2 的
   FluidSynth 2.4.8 vendored 源码及其 Cortex-A7/NEON/float DSP 优化；
-- 交叉编译通过，产物 `output/out/apps/fluidsynth_rt/bin/fluidsynth_rt`
+- 交叉编译通过，产物 `output/boards/<board-id>/build/out/apps/fluidsynth_rt/bin/fluidsynth_rt`（兼容路径 `output/out/apps/fluidsynth_rt/bin/fluidsynth_rt`）
   ~1.2 MB，静态链接 `libfluidsynth`，动态链接 `libasound`、`libglib-2.0`、
   `libgthread-2.0`、`libstdc++`、`libgcc_s`、uClibc；
 - 板端 `GeneralUser-GS.sf2`（30.8 MB）加载约 1.0 s，`mlockall` 成功；
@@ -102,7 +102,7 @@ ld-uClibc.so.1
 
 ```bash
 make -C project/solutions/audio_rt/app \
-  RK_APP_OUTPUT=$PWD/output/out/apps/fluidsynth_rt
+  RK_APP_OUTPUT=$PWD/output/out/apps/fluidsynth_rt  # 兼容路径；也可指向 output/boards/<board-id>/build/out/apps/fluidsynth_rt
 ```
 
 `app.sh` 已加入 `fluidsynth_rt` 快捷名称，`deploy` 会把二进制同步到板端

@@ -519,7 +519,7 @@ sysdrv/source/uboot/u-boot/...
    ```
 
    构建时公共 `patches/linux/5.10.160/` 先应用，再按 `load_solution` 顺序追加
-   各方案的 `kernel/patches/`。
+   各方案的 `kernel/patches/`，最后复制 solution 的 `kernel/` source overlay；
 
 3. 如果同时存在 vendor 本地修改，先恢复 vendor 树，保证
    `sync-patched-source.sh` 从干净基线应用 patch；不要留两份 patch 副本。
@@ -582,12 +582,14 @@ cd /home/yuan/luckfox-pico
 ./build.sh --board <target>.mk check      # 检查宿主机依赖
 ./build.sh --board <target>.mk uboot
 ./build.sh --board <target>.mk kernel
+./build.sh --board <target>.mk modules
 ./build.sh --board <target>.mk rootfs
 ./build.sh --board <target>.mk media
 ./build.sh --board <target>.mk firmware
 ```
 
-也可以 `./build.sh --board <target>.mk all`（等价于 sysdrv + media + firmware）。
+也可以 `./build.sh --board <target>.mk all`（等价于 uboot + kernel + modules + rootfs
++ recovery + media + firmware）。
 编译前确保交叉工具链已按 `./build.sh info` 提示安装并出现在
 `tools/linux/toolchain/<toolchain>/`。
 
@@ -707,8 +709,9 @@ ultra-emmc-fastboot
 
 - rootfs profile 用 `busybox`（legacy 路径，仍加载 `sysdrv/legacy/rootfs.mk`）；
 - product profile 使用 `sbc`，由 `load_solution fastboot` 提供 `RK_META_SIZE`、
-  `RK_UBOOT_RKBIN_MCU_CFG`、`RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT`、fastboot
-  overlay/脚本/fragments 等；
+  `RK_UBOOT_RKBIN_MCU_CFG`、`RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT`、kernel
+  patch/prebuilt overlay、bootargs/mkimg-boot/build-recovery/pre-oem/post-build hooks、
+  rootfs overlay 与 fragments 等；
 - 分区布局由 `solutions/fastboot/solution.mk` 的
   `solution_set_partition_table` 覆盖为 `meta/boot(erofs)/userdata` 等特殊布局；
 - U-Boot 侧还需要 MCU 固件/`rkbin` overlay 和 MCU 工具链（可能依赖 `scons`）；

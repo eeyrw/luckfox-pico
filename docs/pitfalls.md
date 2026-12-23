@@ -31,7 +31,8 @@
 ## 4. 构建入口与返回码
 
 原 `project/build.sh` 用 `eval` 动态分发且部分错误分支 `exit 0`，失败会被误判成功。
-现拆为 `project/build.sh` 入口 + `project/scripts/lib/*.sh`，修改脚本时保持失败返回非 0；
+现拆为 `project/build.sh` 入口 + `project/scripts/lib/*.sh`（构建阶段实现位于
+`scripts/lib/stages/`），修改脚本时保持失败返回非 0；
 分区解析统一在 `sysdrv/tools/pc/toolkits/partition_common.sh`。
 
 ## 5. 设备树与内核配置
@@ -46,7 +47,7 @@
 
 ### 现象
 
-编译停在 `sysdrv/drv_ko/wifi/atbm`，`make rootfs` 不结束；进程可能为 `D+` /
+编译停在 `sysdrv/drv_ko/wifi/atbm`，`./build.sh modules` / `make -C sysdrv drv` 不结束；进程可能为 `D+` /
 `anon_pipe_read`，CPU 和 context switch 持续增长，大量短命 shell 子进程。
 
 ### 根因一：外部模块编译未传递内核 `O=` 输出目录
@@ -143,8 +144,9 @@ CMake 4.x 会把旧工程按 3.5 policy 配置，旧 CMake 忽略该变量；不
 - `info`/`check` 等只读命令不写 `board.mk`、`.env.txt`、启动脚本或输出目录；
 - `--board` 不修改 `.BoardConfig.mk`；`board_config.mk` 缺少配置时直接报错；
 - 旧扁平输出布局不再自动迁移；若存在旧真实目录/文件按报错提示手工清理；
-- 已知遗留：fastboot 驱动模块构建仍会修改板级 kernel 工作树 `drivers/Makefile`
-  （与 vendor 基线 hardlink 共享 inode）并建立驱动符号链接，详见
+- 已修复：fastboot 内置 rockit/kmpp 驱动改为 solution 所有的 kernel source overlay +
+  kernel patch，由 `sync-patched-source.sh` 复制进板级工作树；kernel 构建不再建立
+  `drivers/` 符号链接或修改 vendor `drivers/Makefile`，vendor 树保持干净。详见
   [sysdrv-layout.md](sysdrv-layout.md) 与 [backlog.md](backlog.md) P0.9。
 
 ## 13. SPI NAND（SFC）超时、UBIFS 只读/IO 错误

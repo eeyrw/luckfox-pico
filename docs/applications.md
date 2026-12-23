@@ -27,7 +27,7 @@ project/
 
 ## 1. 构建与部署
 
-板级 `./build.sh` 没有 `app` 目标；`all` 只构建 `sysdrv + media + firmware`。
+板级 `./build.sh` 没有 `app` 目标；`all` 构建 `uboot + kernel + modules + rootfs + media + firmware`。
 应用编译依赖板级 media 输出，首次使用前先完成一次媒体构建：
 
 ```bash
@@ -56,7 +56,8 @@ make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
   RK_APP_OUTPUT=$PWD/output/out/apps/uvc_app_tiny
 ```
 
-构建产物在 `output/out/apps/<app>/`（`app.sh` 通过 rsync 同步到板端
+构建产物在 `output/out/apps/<app>/`（`output/out` 是当前板 `build/out` 的兼容符号链接，真实路径为
+`output/boards/<board-id>/build/out/apps/<app>/`；`app.sh` 通过 rsync 同步到板端
 `/oem/usr/{bin,lib,share,etc}`）；`uvc_tiny` 由 `app.sh` 直接启动 `rk_mpi_uvc`（不再使用
 `RkLunch.sh`），日志在板端 `/tmp/app.log`。运行/停止方式、USB gadget 三层脚本、UVC
 格式与人脸 OSD 验证见 [uvc-app.md](uvc-app.md)。

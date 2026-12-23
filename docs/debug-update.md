@@ -115,7 +115,8 @@ ssh root@172.32.0.93 'nanddump -q -f - /dev/block/by-name/boot' > boot-backup.im
 ### 2.3 注意事项
 
 - 更新内核后如果同时改了内核配置/驱动模块，需要保证 `/oem/usr/ko/` 中的模块与新内核
-  vermagic 匹配；可先 `./build.sh firmware`，再用 `update-rootfs.sh` 同步 `/oem`。
+  vermagic 匹配；先 `./build.sh modules && ./build.sh firmware`，再用 `update-rootfs.sh`
+  同步 `/oem`。
 - 一定使用 `-p` 的 `nandwrite`（页对齐/坏块跳过），不要用 `dd` 直接写 `/dev/mtdblock3`。
 - 写入过程中不要断电；脚本会先备份并回读校验。
 - 如果内核写坏导致无法启动，可按住板子 BOOT 键进入 USB 烧写模式，在主机使用
@@ -319,7 +320,7 @@ Rockchip 的 **Thunder Boot（TB）快速启动方案** 在 Luckfox SDK 中的�
 
 - 当前默认 Buildroot 板（`RK_ENABLE_FASTBOOT` 未设置）是**普通启动路径**：
   U-Boot 启动 `boot` 分区 FIT 内核，内核挂载 UBI rootfs；
-- 两个 `BoardConfig-*-Busybox-*-FASTBOOT.mk` 是 **Thunder Boot 快速启动参考板型**，
+- 两个 `pro-max-nand-fastboot` / `ultra-emmc-fastboot` target 是 **Thunder Boot 快速启动参考板型**，
   使用 Busybox tiny rootfs、erofs/initramfs 打包、`fastboot_server` 等，和当前板的路由不同；
 - 它们的“fastboot”与 `adb fastboot` / `fastboot flash` 无关；SDK 的烧写入口是
   `rkflash.sh` + `upgrade_tool`/SocToolKit（Loader/Maskrom 模式），不是 `fastboot` 协议。

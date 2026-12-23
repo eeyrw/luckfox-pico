@@ -42,7 +42,7 @@ IQ）。
    ```bash
    make -C project/app/rk_smart_door \
      RK_APP_TYPE=SMART_DOOR_RV1106_NORMAL \
-     RK_APP_OUTPUT=$PWD/output/out/apps/rk_smart_door
+     RK_APP_OUTPUT=$PWD/output/boards/pro-max-nand-uvc/build/out/apps/rk_smart_door
    ```
    产物 `bin/smart_door` 约 9 MB（ARM/uClibc，静态链接 rockit/MPP/RKAIQ/RGA 等，
    动态依赖只有 libc/libgcc），并安装 `rkuvc.ini`、`uvc_mpi_cfg.conf`、

@@ -1,353 +1,105 @@
 ![luckfox](https://github.com/LuckfoxTECH/luckfox-pico/assets/144299491/cec5c4a5-22b9-4a9a-abb1-704b11651e88)
 # Luckfox Pico SDK
-[English Version](./README.md)
-* 本SDK基于RK官方提供的SDK修改而来
-* 专为Luckfox Pico系列开发板提供客制化的SDK
-* 旨在为开发者提供更好的编程体验
-## SDK 更新日志
-+ 当前版本 V1.4
-1. 更新uboot，提供rv1106使用spi_nand和emmc快速启动的支持
-2. 优化了uboot对SD卡的兼容性，减少识别SD卡失败的概率
-3. 更新内核版本为5.10.160，提高rv1106g3的npu频率
-4. 更新buildroot的镜像源，使软件包下载更加稳定
-5. 添加了自定义文件系统的支持
-6. 部分bug修复
-## SDK 使用说明
-* 推荐SDK使用系统环境为Ubuntu 22.04
-### 安装依赖
-```shell
-sudo apt-get install repo git ssh make gcc gcc-multilib g++-multilib module-assistant expect g++ gawk texinfo libssl-dev bison flex fakeroot cmake unzip gperf autoconf device-tree-compiler libncurses5-dev pkg-config bc python-is-python3 passwd openssl openssh-server openssh-client vim file cpio rsync
+
+[English Version](./README.md) | [开发文档索引](./docs/README.md)
+
+本仓库是基于 Rockchip Linux 5.10.160 SDK 定制的 Luckfox Pico（RV1103/RV1106）开发 SDK。
+构建模型按嵌入式 Linux 标准阶段组织，并通过分层板级配置与 solution 组合：
+
+```text
+config -> U-Boot -> kernel -> 内核模块 -> rootfs -> media 载荷 -> firmware/打包
 ```
-### 获取SDK
-* github
-    ```
-    git clone https://github.com/LuckfoxTECH/luckfox-pico.git
-    ```
-* gitee
-    ```
-    git clone https://gitee.com/LuckfoxTECH/luckfox-pico.git
-    ```
-### 环境变量
-* 需要将交叉编译工具链设置
-    ```
-    cd {SDK_PATH}/tools/linux/toolchain/arm-rockchip830-linux-uclibcgnueabihf/
-    source env_install_toolchain.sh
-    ```
-### build.sh使用说明
-* SDK使用build.sh脚本实现自动编译，大部分编译操作均可以通过build.sh自动完成.
-#### build.sh全部可用选项
-```shell
-Usage: build.sh [OPTIONS]
-Available options:
-lunch              -Select Board Configure
-env                -build env
-meta               -build meta (optional)
-uboot              -build uboot
-kernel             -build kernel
-rootfs             -build rootfs
-driver             -build kernel's drivers
-sysdrv             -build uboot, kernel, rootfs
-media              -build rockchip media libraries
-app                -build app
-recovery           -build recovery
-tool               -build tool
-updateimg          -build update image
-unpackimg          -unpack update image
-factory            -build factory image
-all                -build uboot, kernel, rootfs, recovery image
-allsave            -build all & firmware & save
 
-clean              -clean all
-clean uboot        -clean uboot
-clean kernel       -clean kernel
-clean driver       -clean driver
-clean rootfs       -clean rootfs
-clean sysdrv       -clean uboot/kernel/rootfs
-clean media        -clean rockchip media libraries
-clean app          -clean app
-clean recovery     -clean recovery
+- 板级硬件事实、存储/rootfs profile、feature 和成品 target 位于 `project/`。
+- 全栈 solution（`uvc`、`audio_rt`、`fastboot`）位于 `project/solutions/`，独自管理
+  kernel patch/config、DTS 增量、Buildroot fragment、rootfs overlay、钩子、模块加载和
+  可选应用源码。
+- `BoardConfig-*.mk` 只组合上述层；输出按 target 隔离在
+  `output/boards/<board-id>/{config,build,stage,image}`，顶层
+  `output/{image,out,config,current}` 仅为当前目标的兼容符号链接。
+- 基础固件不包含自动启动的用户应用；应用通过 `project/scripts/debug/app.sh` 独立构建、
+  部署到板端。
+- 交叉工具链固定为外部 `arm-rockchip830-linux-uclibcgnueabihf`（GCC 8.3 + uClibc），
+  不要切换到 glibc/musl 工具链。
 
-firmware           -pack all the image we need to boot up system
-ota                -pack update_ota.tar
-save               -save images, patches, commands used to debug
-check              -check the environment of building
-info               -see the current board building information
+## 快速开始
 
-buildrootconfig    -config buildroot and save defconfig"
-kernelconfig       -config kernel and save defconfig"
-```
-#### 选择参考的板级配置
-```shell
+推荐宿主机：Ubuntu 22.04。
+
+```bash
+# 检查宿主机工具并查看安装提示
+./build.sh check
+
+# 如工具链尚未安装，先执行初始化脚本
+cd tools/linux/toolchain/arm-rockchip830-linux-uclibcgnueabihf/
+source env_install_toolchain.sh
+
+# 交互选择目标（直接列出 16 个 BoardConfig target）
 ./build.sh lunch
+
+# 或仅对本次调用指定 target，不修改 .BoardConfig.mk
+./build.sh --board BoardConfig-pro-max-nand-uvc.mk all
+
+# 产物：output/boards/pro-max-nand-uvc/image/update.img
+./rkflash.sh update
 ```
-+ 输出对应的Luckfox-pico硬件型号,输入对应编号后进入存储介质选项（直接回车选择序号[0]选项）
-  ```shell
-  You're building on Linux
-  Lunch menu...pick the Luckfox Pico hardware version:
-  选择 Luckfox Pico 硬件版本:
-                [0] RV1103_Luckfox_Pico
-                [1] RV1103_Luckfox_Pico_Mini
-                [2] RV1103_Luckfox_Pico_Plus
-                [3] RV1103_Luckfox_Pico_WebBee
-                [4] RV1106_Luckfox_Pico_Pro_Max
-                [5] RV1106_Luckfox_Pico_Ultra
-                [6] RV1106_Luckfox_Pico_Ultra_W
-                [7] RV1106_Luckfox_Pico_Pi
-                [8] RV1106_Luckfox_Pico_Pi_W
-                [9] RV1106_Luckfox_Pico_86Panel
-                [10] RV1106_Luckfox_Pico_86Panel_W
-                [11] custom
-  Which would you like? [0~11][default:0]:
-  ```
-+ 输出对应的Luckfox-pico硬件型号支持的存储介质,输入对应编号后进入根文件系统选项（直接回车选择序号[0]选项）
-以Luckfox Pico Plus为例
-  ```shell
-    Lunch menu...pick the boot medium:
-    选择启动媒介:
-                  [0] SD_CARD
-                  [1] SPI_NAND
 
-  Which would you like? [0~1][default:0]:
-  ```
-+ 输出对应的Luckfox-pico硬件型号支持的根文件系统类型,输入对应编号后完成配置(直接回车选择序号[0]选项)
-  ```shell
-    Lunch menu...pick the system version:
-    选择系统版本:
-                  [0] Buildroot(Support Rockchip official features)
+默认目标是 `BoardConfig-pro-max-nand-uvc.mk`（Pico Pro Max / SPI NAND / Buildroot /
+UVC solution）。其他目标包括普通 Buildroot 板型、`pro-max-nand-audio-rt`、
+`pro-max-nand-fastboot`、`ultra-emmc-fastboot` 等，完整列表见
+[docs/config-files-reference.md](docs/config-files-reference.md)。
 
-  Which would you like? [0~1][default:0]:
-  ```
-+ 如果需要使用旧的配置方式或者使用自定义的板级支持文件，在配置Luckfox-pico硬件型号时，选择“custom”选项
-  ```shell
-  You're building on Linux
-    Lunch menu...pick the Luckfox Pico hardware version:
-    选择 Luckfox Pico 硬件版本:
-                  [0] RV1103_Luckfox_Pico
-                  [1] RV1103_Luckfox_Pico_Mini
-                  [2] RV1103_Luckfox_Pico_Plus
-                  [3] RV1103_Luckfox_Pico_WebBee
-                  [4] RV1106_Luckfox_Pico_Pro_Max
-                  [5] RV1106_Luckfox_Pico_Ultra
-                  [6] RV1106_Luckfox_Pico_Ultra_W
-                  [7] RV1106_Luckfox_Pico_Pi
-                  [8] RV1106_Luckfox_Pico_Pi_W
-                  [9] RV1106_Luckfox_Pico_86Panel
-                  [10] RV1106_Luckfox_Pico_86Panel_W
-                  [11] custom
-  Which would you like? [0~11][default:0]: 11
-  ----------------------------------------------------------------
-  0. BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_86Panel-IPC.mk
-                               boot medium(启动介质): EMMC
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1106_Luckfox_Pico_86Panel
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
+## 常用编译命令
 
-  ----------------------------------------------------------------
-  1. BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_86Panel_W-IPC.mk
-                               boot medium(启动介质): EMMC
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1106_Luckfox_Pico_86Panel_W
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  2. BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_Pi-IPC.mk
-                               boot medium(启动介质): EMMC
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1106_Luckfox_Pico_Pi
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  3. BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_Pi_W-IPC.mk
-                               boot medium(启动介质): EMMC
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1106_Luckfox_Pico_Pi_W
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  4. BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_Ultra-IPC.mk
-                               boot medium(启动介质): EMMC
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1106_Luckfox_Pico_Ultra
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  5. BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_Ultra_W-IPC.mk
-                               boot medium(启动介质): EMMC
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1106_Luckfox_Pico_Ultra_W
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  6. BoardConfig_IPC/BoardConfig-EMMC-Busybox-RV1106_Luckfox_Pico_Ultra-IPC_FASTBOOT.mk
-                               boot medium(启动介质): EMMC
-                            system version(系统版本): Busybox
-                          hardware version(硬件版本): RV1106_Luckfox_Pico_Ultra
-                               application(应用场景): IPC_FASTBOOT
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  7. BoardConfig_IPC/BoardConfig-SD_CARD-Buildroot-RV1103_Luckfox_Pico-IPC.mk
-                               boot medium(启动介质): SD_CARD
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1103_Luckfox_Pico
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  8. BoardConfig_IPC/BoardConfig-SD_CARD-Buildroot-RV1103_Luckfox_Pico_Mini-IPC.mk
-                               boot medium(启动介质): SD_CARD
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1103_Luckfox_Pico_Mini
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  9. BoardConfig_IPC/BoardConfig-SD_CARD-Buildroot-RV1103_Luckfox_Pico_Plus-IPC.mk
-                               boot medium(启动介质): SD_CARD
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1103_Luckfox_Pico_Plus
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  10. BoardConfig_IPC/BoardConfig-SD_CARD-Buildroot-RV1103_Luckfox_Pico_WebBee-IPC.mk
-                               boot medium(启动介质): SD_CARD
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1103_Luckfox_Pico_WebBee
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  11. BoardConfig_IPC/BoardConfig-SD_CARD-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
-                               boot medium(启动介质): SD_CARD
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1106_Luckfox_Pico_Pro_Max
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  12. BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_Mini-IPC.mk
-                               boot medium(启动介质): SPI_NAND
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1103_Luckfox_Pico_Mini
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  13. BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_Plus-IPC.mk
-                               boot medium(启动介质): SPI_NAND
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1103_Luckfox_Pico_Plus
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  14. BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_WebBee-IPC.mk
-                               boot medium(启动介质): SPI_NAND
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1103_Luckfox_Pico_WebBee
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  15. BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1106_Luckfox_Pico_Pro_Max-IPC.mk
-                               boot medium(启动介质): SPI_NAND
-                            system version(系统版本): Buildroot
-                          hardware version(硬件版本): RV1106_Luckfox_Pico_Pro_Max
-                               application(应用场景): IPC
-  ----------------------------------------------------------------
-
-  ----------------------------------------------------------------
-  16. BoardConfig_IPC/BoardConfig-SPI_NAND-Busybox-RV1106_Luckfox_Pico_Pro_Max-IPC_FASTBOOT.mk
-                               boot medium(启动介质): SPI_NAND
-                            system version(系统版本): Busybox
-                          hardware version(硬件版本): RV1106_Luckfox_Pico_Pro_Max
-                               application(应用场景): IPC_FASTBOOT
-  ----------------------------------------------------------------
-  ```
-  输入对应的板级支持文件序号完成配置
-#### 设置 Buildroot 系统默认 WIFI 配置
-* 进入板级配置存放目录
-    ```shell
-    cd {SDK_PATH}/project/cfg/BoardConfig_IPC/
-    ```
-* 打开对应的板级配置文件
-* 修改参数LF_WIFI_PASSWD和LF_WIFI_SSID
-    ```shell
-    export LF_WIFI_SSID="Your wifi ssid"
-    export LF_WIFI_PSK="Your wifi password"
-    ```
-#### 一键自动编译
-* 编译busybox/buildroot
-    ```shell
-    ./build.sh lunch   # 选择参考板级
-    ./build.sh         # 一键自动编译
-    ```
-#### 单独编译U-Boot
-```shell
-./build.sh clean uboot
-./build.sh uboot
+```bash
+./build.sh info
+./build.sh uboot          # U-Boot 阶段
+./build.sh kernel         # 内核 + DTB + FIT 内核镜像
+./build.sh modules        # 外置内核模块（driver = kernel + modules）
+./build.sh rootfs         # Buildroot/busybox rootfs + overlay
+./build.sh media          # Rockchip media 载荷（库/工具/IQ/AVS 数据）
+./build.sh firmware       # 基于已构建阶段生成分区镜像和 update.img
+./build.sh all            # uboot + kernel + modules + rootfs + media + firmware
+./build.sh allsave        # all + 发布/调试归档
+./build.sh clean all
 ```
-生成镜像文件：
-output/image/MiniLoaderAll.bin
-output/image/uboot.img
 
-#### 单独编译kernel
-```shell
-./build.sh clean kernel
-./build.sh kernel
-```
-生成镜像文件：
-output/image/boot.img
+`firmware` 会校验 `uboot`、`kernel`、`rootfs`、`media` 的 stage stamp；修改对应输入后
+先重建该阶段再打包。执行 `./build.sh config` 生成板级配置后，也可以直接调用子系统：
 
-#### 单独编译rootfs
-```shell
-./build.sh clean rootfs
-./build.sh rootfs
+```bash
+make -C sysdrv info
+make -C media info
 ```
-* 注：编译后需使用`./build.sh firmware`命令重新打包
 
-#### 单独编译media
-```shell
-./build.sh clean media
-./build.sh media
-```
-生成文件的存放目录：
-```
-output/out/media_out
-```
-* 注：编译后需使用`./build.sh firmware`命令重新打包
-#### 单独编译参考应用
-```shell
-./build.sh clean app
-./build.sh app
-```
-* 注1：app依赖media
-* 注2：编译后需使用`./build.sh firmware`命令重新打包
-#### 固件打包
-```shell
-./build.sh firmware
-```
-生成文件的存放目录：
-output/image
-#### 内核设置
-``` shell
-./build.sh kernelconfig
-```
-打开 kernel 的 menuconfig 界面
-#### buildroot 设置
-```shell
-./build.sh buildrootconfig
-```
-打开 buildroot 的 menuconfig 界面
-* 注：仅在选择 buildroot 作为 rootfs 时才能正常运行
+各阶段输入/输出和输出目录见 [docs/build-flow.md](docs/build-flow.md)，烧写与增量重建见
+[docs/build-and-flash.md](docs/build-and-flash.md)。
 
-### 注意事项
-    在windows下复制源码包时，linux下的可执行文件可能变为非可执行文件，或者软连接失效导致无法编译使用。
-    因此使用时请注意不要在windows下复制源代码包。
+## 应用
+
+UVC（`uvc_tiny` / `rk_mpi_uvc`）与实时音频（`fluidsynth_rt`）源码已归入对应 solution，
+通过调试脚本独立构建和部署：
+
+```bash
+export BOARD_PASSWORD=luckfox
+./project/scripts/debug/app.sh uvc_tiny build
+./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 all
+```
+
+说明见 [docs/applications.md](docs/applications.md) 和
+[docs/application-profiles.md](docs/application-profiles.md)。
+
+## 文档
+
+- [开发文档索引](docs/README.md)
+- [编译与烧写](docs/build-and-flash.md)
+- [板级/打包流程与输出目录](docs/build-flow.md)
+- [板级配置文件速查](docs/config-files-reference.md)
+- [新增板卡移植指南](docs/porting-new-board.md)
+- [project/ 目录说明](docs/project-layout.md) / [sysdrv/ 目录说明](docs/sysdrv-layout.md)
+- [工程整理 Backlog 与最近重构记录](docs/backlog.md)
+
+## 许可与注意事项
+
+本 SDK 包含 Rockchip 及第三方组件，请遵循对应源码目录中的许可证。不要把源码包经过
+Windows 复制后再使用，以免丢失可执行权限和符号链接。

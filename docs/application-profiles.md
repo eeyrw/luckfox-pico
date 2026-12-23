@@ -21,7 +21,7 @@ project/
 │   │   ├── kernel/patches/           # UVC 专属 patch（0001）
 │   │   ├── modules/insmod_ko.sh      # 相机/ISP/MPP/NPU/RGA/rockit 加载顺序
 │   │   ├── rootfs/overlay/           # S22/S50/S99、gadget 脚本、usbdevice stub
-│   │   └── app/                      # rk_mpi_uvc 源码、模型和 OSD（原 project/app/uvc_app_tiny）
+│   │   └── app/                      # rk_mpi_uvc 源码、模型和 OSD
 │   ├── audio_rt/
 │   │   ├── solution.mk
 │   │   ├── kernel/patches/           # RT 0002/0003
@@ -29,7 +29,7 @@ project/
 │   │   ├── buildroot/libglib2.config # fluidsynth_rt 的 GLib 依赖
 │   │   ├── modules/insmod_ko.sh      # 音频方案模块加载
 │   │   ├── rootfs/overlay/           # S22 kmod 启动脚本
-│   │   └── app/                      # fluidsynth_rt 源码（原 project/app/fluidsynth_rt）
+│   │   └── app/                      # fluidsynth_rt 源码
 │   └── fastboot/
 │       ├── solution.mk               # Thunder Boot 全栈配置
 │       ├── kernel/config/            # TB/recovery/smart-door/rndis/nand fragments
@@ -155,8 +155,9 @@ solution_set_partition_table "rootfs oem userdata" \
   `solution_set_module_loader` 报错；
 - UVC/AudioRT 应用源码已迁入 `solutions/<name>/app/` 并由 `solution_add_app "app"`
   记录；`project/app/` 仅保留公共 `Makefile.param`、archive 和调研应用；
-- fastboot 产物模板/脚本仍在 `solutions/fastboot/` 下，build/package 通过固定路径
-  引用；通用 recovery 资源仍在 `project/scripts/`；
+- fastboot 的 FIT 模板、prebuilt 内置驱动、kernel patch/config、hooks 均在
+  `solutions/fastboot/` 下；通用 build/rootfs/mkimg/package 脚本不包含 fastboot 固定路径，
+  通用 recovery 资源仍在 `project/scripts/`；
 - 方案可以覆盖公共 rootfs overlay 的文件，但应避免无必要地复制公共初始化脚本；
 - 修改公共 kernel patch、solution patch、fragment、DTS 或模块加载脚本后，按
   [build-and-flash.md](build-and-flash.md) 与 [debug-update.md](debug-update.md)

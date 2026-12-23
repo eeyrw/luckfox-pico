@@ -1,3 +1,5 @@
+说明：以下为 Rockchip 原厂 sysdrv 历史说明；当前构建命令与目录说明见 docs/sysdrv-layout.md 和 docs/build-flow.md，请使用 ./build.sh 或先 ./build.sh config 后 make -C sysdrv <stage>。
+
 1.  sysdrv 顶层 Makefile 使用说明
 
 具体命令如下：

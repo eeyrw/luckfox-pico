@@ -27,7 +27,7 @@ project/buildroot/configs/luckfox_pico_slim_defconfig
 ## 2. 使用 menuconfig 修改（推荐）
 
 ```bash
-./build.sh lunch      # 选择目标板 / 启动介质 / Buildroot
+./build.sh lunch      # 选择 BoardConfig target（默认 pro-max-nand-uvc）
 ./build.sh buildrootconfig
 ```
 

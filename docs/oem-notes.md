@@ -18,7 +18,7 @@
 | `RK_PRE_BUILD_OEM_SCRIPT` | 生成 OEM 镜像前的裁剪钩子；SBC 使用 `luckfox-buildroot-oem-pre.sh` 删除未使用的媒体库、VQE 等（solution 也可用 `hooks/pre-oem.sh` 约定） |
 | `RK_PROJECT_PACKAGE_ROOTFS_DIR` | rootfs staging：`output/boards/<board-id>/stage/rootfs/` |
 | `project/scripts/lib/rootfs.sh` `__PACKAGE_RESOURCES` | 把 `kernel_drv_ko`、media `bin/lib/share/usr`、sensor IQ/CAC 等安装到 `stage/oem/` |
-| `project/scripts/lib/package.sh` | 根据 `RK_BUILD_APP_TO_OEM_PARTITION` 生成 `oem.img` 或把 `stage/oem/` 合并到 `rootfs/oem/` |
+| `project/scripts/lib/package.sh` / `mkimg.sh` | 根据 `RK_BUILD_APP_TO_OEM_PARTITION` 生成 `oem.img` 或把 `stage/oem/` 合并到 `rootfs/oem/` |
 
 当前 `system.mk` 中：
 
@@ -26,7 +26,7 @@
   `RK_BUILD_APP_TO_OEM_PARTITION=y`；
 - SD 卡方案 `unset RK_BUILD_APP_TO_OEM_PARTITION`（无独立 `oem.img`，合并到
   rootfs `/oem`）；
-- `fastboot` product 设置 `RK_BUILD_APP_TO_OEM_PARTITION=n`。
+- `fastboot` solution 设置 `RK_BUILD_APP_TO_OEM_PARTITION=n`。
 
 ## 3. `/oem` 当前实际装的内容
 

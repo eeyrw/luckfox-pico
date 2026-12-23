@@ -1,71 +1,61 @@
+project/make_meta 使用说明
+==========================
 
-1. 编译说明：
+1. 与 SDK 构建系统集成
 
-清除编译文件:
-./build_meta.sh -c
-./build_meta.sh --clean
+带 meta 分区的目标（如 fastboot / 电池 IPC）由顶层流程自动构建 meta：
 
-编译sc230ai对应的meta.img：
-./build_meta.sh  --main_sensor_iq sensor_iqfile_bin/sc230ai_CMK-OT2115-PC1_30IRC-F16.bin
+  # 在已配置的 target 上生成 meta.img 并放入板级 image 目录
+  ./build.sh --board BoardConfig-pro-max-nand-fastboot.mk meta
+  ./build.sh --board BoardConfig-pro-max-nand-fastboot.mk firmware
 
-编译主摄是sc3338，副摄是sc230ai对应的meta.img：
-./build_meta.sh --main_sensor_iq sensor_iqfile_bin/sc3338_FKO1_30IRC-F16.bin \
-	--second_sensor_iq    sensor_iqfile_bin/sc230ai_CMK-OT2115-PC1_30IRC-F16.bin
+触发条件：分区表中存在 meta 分区（解析得到 RK_META_SIZE）或 BoardConfig/solution
+显式设置 RK_META_SIZE；RK_META_PARAM、RK_TINY_META、RK_CAMERA_SENSOR_IQFILES 等
+由 BoardConfig/solution 提供。输出到
+output/boards/<board-id>/image/meta.img，同时把 make_meta_host 复制到 PC tools 目录。
 
-注意： sensor_iqfile_bin目录下的IQ文件需要单独更新。
+2. 独立使用 build_meta.sh
 
-2. 命令说明:
-make_meta_host 运行在服务器端
-make_meta 运行在板端
-make_meta -h 查看具体命令
+清除编译文件：
+  ./build_meta.sh -c
+  ./build_meta.sh --clean
 
-通过rz把init_sensor.bin下载到板端
+编译指定主摄/副摄 IQ 的 meta.img：
+  ./build_meta.sh --main_sensor_iq sensor_iqfile_bin/sc230ai_CMK-OT2115-PC1_30IRC-F16.bin
+  ./build_meta.sh --main_sensor_iq sensor_iqfile_bin/sc3338_FKO1_30IRC-F16.bin \
+      --second_sensor_iq sensor_iqfile_bin/sc230ai_CMK-OT2115-PC1_30IRC-F16.bin
 
-板端更新init_sensor.bin的命令
-make_meta --update --meta_path /path-to-meta --sensor_init ./init_sensor.bin
+  --output <image_dir> --rootfs_dir <stage/rootfs> --media_dir <work/media> \
+  --pc_tools_dir <work/sysdrv/bin/pc> --boot_medium <emmc|spi_nand> \
+  --tiny_meta <y|n> --cam_iqfile "<IQ files>" --meta_param "<params>"
 
-板端更新ae_awb_table.bin的命令
-make_meta --update --meta_path /path-to-meta --ae_awb_tab ./ae_awb_table.bin
+注意：sensor_iqfile_bin/ 下的 IQ 文件需要单独更新；新 sensor 需要同时在
+sensor_ae_awb_table/、sensor_init/ 和 build_meta.sh 的 support_sensors 列表中加入。
 
-板端更新sc230ai_CMK-OT2115-PC1_30IRC-F16.bin的命令
-然后rz sc230ai_CMK-OT2115-PC1_30IRC-F16.bin到板端，运行如下命令：
-make_meta --update --meta_path /path-to-meta --sensor_iq_bin ./sc230ai_CMK-OT2115-PC1_30IRC-F16.bin
+3. 板端命令（make_meta / make_meta_host）
 
-对于双摄像头:
-make_meta --update --meta_path /path-to-meta \
-	--sensor_iq_bin ./sc230ai_CMK-OT2115-PC1_30IRC-F16.bin \
-	--secondary_sensor_iq_bin sc3338_FKO1_30IRC-F16.bin
+make_meta_host 运行在主机端，make_meta 运行在板端；make_meta -h 查看完整选项。
 
-make_meta --update --meta_path /path-to-meta \
-	--secondary_sensor_iq_bin sc3338_FKO1_30IRC-F16.bin
+板端更新 init_sensor.bin / ae_awb_table.bin / sensor IQ：
+  make_meta --update --meta_path /path-to-meta --sensor_init ./init_sensor.bin
+  make_meta --update --meta_path /path-to-meta --ae_awb_tab ./ae_awb_table.bin
+  make_meta --update --meta_path /path-to-meta \
+      --sensor_iq_bin ./sc230ai_CMK-OT2115-PC1_30IRC-F16.bin
+  make_meta --update --meta_path /path-to-meta \
+      --sensor_iq_bin ./sc230ai_CMK-OT2115-PC1_30IRC-F16.bin \
+      --secondary_sensor_iq_bin ./sc3338_FKO1_30IRC-F16.bin
 
-make_meta --update --meta_path /path-to-meta \
-	--sensor_iq_bin ./sc230ai_CMK-OT2115-PC1_30IRC-F16.bin
+也可以同时更新并修改其他参数：
+  make_meta --update --meta_path /path-to-meta \
+      --sensor_init ./init_sensor.bin --ae_awb_tab ./ae_awb_table.bin \
+      --sensor_iq_bin ./sc230ai_CMK-OT2115-PC1_30IRC-F16.bin --rk_led_value 23
 
-也可以同时更新并且支持修改其他参数
-make_meta --update --meta_path /path-to-meta \
-	--sensor_init ./init_sensor.bin \
-	--ae_awb_tab ./ae_awb_table.bin \
-	--sensor_iq_bin ./sc230ai_CMK-OT2115-PC1_30IRC-F16.bin \
-	--rk_led_value 23
-
-dump meta数据：
-make_meta -d /path-to-meta
-
-恢复meta数据（IQ bin不支持）
-make_meta -r /path-to-meta
+dump / 恢复 meta 分区（IQ bin 不支持恢复）：
+  make_meta -d /path-to-meta
+  make_meta -r /path-to-meta
 
 注意：
-1. /path-to-meta参数是meta分区的设备地址
-2. 可以通过cat /proc/cmdline 查看meta分区，如下meta分区在第5个分区
-	mtdparts=sfc_nor:64K(env),256K@64K(idblock),256K(uboot),64K(misc),384K(meta),8M(boot),3584K(recovery),3M(userdata)
-3. 对于双摄方案，meta分区大小要改为704KB
-
-对于spi nor，第5个分区节点是/dev/mtdblock4
-对于emmc, 第5个分区节点是/dev/mmcblk0p5
-
-3. 如何新增sensor支持
-a. 拷贝新IQ bin文件到 sensor_iqfile_bin/ 目录
-b. 参考其他sensor，在 sensor_ae_awb_table和 sensor_init/目录增加对应的文件
-c. 在build_meta.sh 里增加支持 support_sensors="sc230ai sc3338"
-
+- /path-to-meta 是板端 meta 分区设备节点；可用 `cat /proc/cmdline` 或
+  `ls -l /dev/block/by-name/` 确认。例如 SPI NOR 常见为 /dev/mtdblock4，eMMC 为
+  /dev/mmcblk0p5；SPI NAND 使用对应 UBI/MTD 分区。
+- 双摄方案需要相应增大 meta 分区（常见建议 704KB，具体以分区表为准）。

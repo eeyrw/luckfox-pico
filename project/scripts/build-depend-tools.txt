@@ -8,3 +8,5 @@ gperf --version,gperf
 dpkg --list |grep g++-.*-multilib, g++-multilib
 dpkg --list |grep gcc-.*-multilib, gcc-multilib
 make -v, make
+# for MCU build (fastboot U-Boot rkbin overlay)
+scons --version,scons

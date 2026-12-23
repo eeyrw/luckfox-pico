@@ -2,7 +2,8 @@
 
 `media/` 是 Rockchip 随 SoC SDK 提供的**用户态多媒体库、头文件、示例和算法/标定数据**，
 面向 RV1106/RV1103/RV1126/RK3588 等平台。它不包含内核驱动：驱动源码在
-`sysdrv/source/kernel` 与 `sysdrv/drv_ko/`，板级应用在 `project/app/`。
+`sysdrv/source/kernel` 与 `sysdrv/drv_ko/`，正式方案应用在
+`project/solutions/<name>/app/`，归档/调研应用在 `project/app/`。
 
 ## 1. 目录结构
 
@@ -64,8 +65,8 @@ defconfig 中按 target 选择需要的通用库：
   - `CONFIG_RK_RGA2`、`CONFIG_RK_RGA2_USE_LIBDRM`
   - `CONFIG_RK_COMMON_ALGORITHM`、`CONFIG_RK_ROCKIT`、`CONFIG_RK_IVA`、`CONFIG_RK_IVE`
   - `CONFIG_RK_CRYPTO`、`CONFIG_RK_AVS`、`CONFIG_RK_ROCKAUTO`
-- BoardConfig 可在加载后通过 `export CONFIG_xxx=y|n` 覆盖；`build.sh` 会把最终值写入
-  `output/boards/<board-id>/config/board.mk`。
+- BoardConfig / solution 可在加载后通过 `export CONFIG_xxx=y|n` 覆盖；`build.sh` 会把
+  最终值写入 `output/boards/<board-id>/config/inputs.mk`（兼容聚合入口 `board.mk`）。
 - `CONFIG_RK_RGA2_USE_LIBDRM=y` 时 RGA 使用 Buildroot staging 中的标准 libdrm；
   若对应板未构建 Buildroot 会直接报错，而不是回退到 media 私有副本。
 - `CONFIG_RK_MPP_ALLOCATOR_DRM=y` 同样依赖 Buildroot staging 中的 libdrm 头文件/库。
@@ -90,8 +91,9 @@ legacy Busybox/FASTBOOT 没有 Buildroot staging 时仍可构建 Rockchip 媒体
   - `isp_iqfiles/`、`avs_calib/`、`avs_lut/`、`rga_samples/`、`rkisp_demo/`、
     `install_to_userdata/`
 - 打包时由 `project/scripts/lib/rootfs.sh` 复制到 `stage/oem/`，最终生成 OEM 分区；
-  默认固件不包含应用、不注册开机自启应用。IQ/CAC 与 AVS 数据的板级选择在
-  `project/boards/<soc>/<board>/board.mk` 与 rootfs 打包脚本中完成。
+  默认固件不包含应用、不注册开机自启应用。IQ/CAC 与 AVS 数据的最终打包选择由
+  solution 显式声明（例如 UVC 设置 `RK_CAMERA_SENSOR_IQFILES`/`CAC`，audio_rt 清空），
+  rootfs 打包脚本按这些字段复制。
 
 ## 5. 常用入口
 

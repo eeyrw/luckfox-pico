@@ -11,9 +11,11 @@ patches/
 └── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd）
 ```
 
-方案专属 kernel patch 位于 `project/solutions/<name>/kernel/patches/`（如 UVC 的
-`0001`、RT 的 `0002`/`0003`）；构建时先应用 `patches/linux/5.10.160/` 公共 patch，
-再按 `load_solution` 顺序应用各方案的 patch。
+方案专属 kernel patch 与 kernel source overlay 位于
+`project/solutions/<name>/kernel/{patches,prebuilt}/`（如 UVC 的 `0001`、RT 的
+`0002`/`0003`、fastboot 内置驱动 Kbuild patch + prebuilt `.S`）；构建时先应用
+`patches/linux/5.10.160/` 公共 patch，再按 `load_solution` 顺序应用各方案的 patch，
+最后复制 solution source overlay 到板级 kernel 工作树。
 
 media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot package
 提供，media 通过 Buildroot staging sysroot 使用它们。详见
@@ -63,6 +65,10 @@ media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot
   `CONFIG_SMP=n`/`CONFIG_HOTPLUG_CPU=n` 下 RT 编译所需的两处最小适配：
   `rockchip_system_monitor.c` 未使用 mutex 条件化、`rockchip-cpufreq.c` 的
   `wake_up_if_idle` 仅在 `CONFIG_SMP` 下调用。
+- `solutions/fastboot/kernel/patches/0001-drivers-Makefile-add-fastboot-builtin-drivers.patch`：
+  在 kernel `drivers/Makefile` 中添加 `obj-$(CONFIG_ROCKCHIP_THUNDER_BOOT) += rockit-ko/ kmpp/`；
+  对应预置 `.S` 源码位于 `solutions/fastboot/kernel/prebuilt/drivers/`，通过 kernel source
+  overlay 复制进板级工作树，不再修改 vendor kernel 树或链接 `sysdrv/drv_ko`。
 
 ### sysdrv 板级工具（packages）
 

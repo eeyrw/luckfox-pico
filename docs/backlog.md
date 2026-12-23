@@ -1,5 +1,8 @@
 # SDK 工程整理 Backlog
 
+> 说明：已完成条目中的旧路径/旧变量名按当时阶段保留作为历史记录；当前结构以
+> [project-layout.md](project-layout.md)、[build-flow.md](build-flow.md) 和 [config-files-reference.md](config-files-reference.md) 为准。
+
 状态说明：`[ ]` 未开始，`[~]` 进行中，`[x]` 已完成。
 
 ## P0：高收益、低风险
@@ -403,6 +406,9 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
     `partitions.sh`；`package.sh` 的 `build_mkimg` 拆到 `mkimg.sh`；`rootfs.sh`
     从 640+ 行收敛到约 190 行；模块构建从 rootfs 的隐式依赖拆为独立
     `modules`/`driver` 阶段（`rootfs` 不再触发 kernel/drv 编译）。
+  - 阶段实现继续拆到 `scripts/lib/stages/{bootloader,kernel,rootfs,payload,release}.sh`；
+    `build.sh` 只保留宿主机工具辅助；删除 `sysdrv/Makefile.param` 中已无引用的
+    `MAROC_PKG_RELEASE_ASM*` 宏。
 
 - [~] **P3.5 变量别名收敛与 legacy 清理**
   - 统一 `RK_CHIP`/`CHIP`、`RK_TOOLCHAIN_CROSS`/`SYSDRV_CROSS`、

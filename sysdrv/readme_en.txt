@@ -1,3 +1,5 @@
+NOTE: Historical Rockchip vendor sysdrv document. Current project commands/config are documented in docs/sysdrv-layout.md and docs/build-flow.md; use ./build.sh or make -C sysdrv <stage> after ./build.sh config.
+
 1. How to use Makefile of directory sysdrv:
 
 Detail command as follow:

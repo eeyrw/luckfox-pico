@@ -342,7 +342,7 @@ UVC gadget 因此保持 deactivated 状态。本次已把板子恢复为可用�
 
 后续验证重点：
 
-1. `./build.sh driver`：确认 `sysdrv/drv_ko` 下 rockit、MPP、Wi-Fi、rknpu 等
+1. `./build.sh modules`（或 `driver`）：确认 `sysdrv/drv_ko` 下 rockit、MPP、Wi-Fi、rknpu 等
    out-of-tree 模块在 RT 配置下能编译，记录任何需要 raw spinlock/线程化 IRQ
    适配的驱动；
 2. 加载新模块后测试摄像头 UVC、ISP/MPP、RGA/RVE、NPU/AINR 是否报

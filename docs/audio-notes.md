@@ -303,7 +303,7 @@ AINR 目前处于“源码和预编译模型/库都在仓库里，但默认固�
    `config_aivqe_ainr_nn.json` 和 `rkaudio_model_ainr.rknn`），但
    `project/rootfs/scripts/luckfox-buildroot-oem-pre.sh` 在 OEM 打包前会执行：
    ```bash
-   lf_rm $RK_PROJECT_PACKAGE_OEM_DIR/usr/share/vqefiles/*
+   lf_rm "$HOOK_STAGE_OEM"/usr/share/vqefiles/*
    ```
    导致烧到板上的 `/oem/usr/share/vqefiles/` 为空，AINR 模型/配置不在板端。
 3. 新固件默认不启动应用（不执行 `RkLunch.sh` 里的 `insmod_ko.sh`），因此开机后

@@ -1,4 +1,7 @@
 # Updatelog
+
+> Historical vendor release notes (V1.4 and earlier). Current build commands, configuration and layout are documented in [docs/README.md](docs/README.md) and [docs/backlog.md](docs/backlog.md).
+
 ## V1.4 Updatelog
 1. Updated U-Boot to support fast boot for RV1106 using SPI NAND and eMMC.
 2. Optimized U-Boot compatibility with SD cards, reducing the likelihood of SD card recognition failures.

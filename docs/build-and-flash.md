@@ -8,12 +8,14 @@
 
 ```bash
 ./build.sh lunch
-# 硬件版本: RV1106_Luckfox_Pico_Pro_Max  -> 4
-# 启动介质: SPI_NAND                      -> 1
-# 系统版本: Buildroot                     -> 0
+# 直接列出 project/targets/BoardConfig-*.mk 的 16 个短名，例如：
+#   [0] 86panel-emmc
+#   ...
+#   [14] pro-max-nand-uvc
+#   [15] pro-max-nand-fastboot
 ```
 
-结果保存在根目录 `.BoardConfig.mk` 符号链接，指向
+选择结果写入根目录 `.BoardConfig.mk` 符号链接；当前默认指向
 `project/targets/BoardConfig-pro-max-nand-uvc.mk`。
 
 不修改 `.BoardConfig.mk` 时可临时指定任意 target：
@@ -50,25 +52,27 @@ arm-rockchip830-linux-uclibcgnueabihf-gcc --version
 
 | 修改内容 | 最短操作 |
 | --- | --- |
-| Buildroot defconfig / rootfs overlay | `./build.sh rootfs && ./build.sh firmware` |
-| 内核 defconfig / kernel fragment / kernel patch | `./build.sh kernel && ./build.sh firmware` |
-| 设备树 DTS/DTSI | `./build.sh kernel && ./build.sh firmware` |
+| Buildroot defconfig / rootfs overlay / solution rootfs hook | `./build.sh rootfs && ./build.sh firmware` |
+| 内核 defconfig / kernel fragment / kernel patch / DTS/DTSI | `./build.sh kernel && ./build.sh firmware` |
+| 内核模块配置 / `sysdrv/drv_ko` / 模块加载脚本 | `./build.sh modules && ./build.sh firmware`（改了 kernel 时先 `kernel`） |
 | U-Boot 配置 / DTS / patch | `./build.sh uboot && ./build.sh firmware` |
 | media 库或配置 | `./build.sh media && ./build.sh firmware` |
 | 分区表 / BoardConfig | 对应受影响阶段 + `firmware`；必要时 `./build.sh clean all && ./build.sh all` |
+| fastboot solution 的 boot/recovery/FIT 钩子 | `./build.sh rootfs && ./build.sh firmware`（recovery 需 `./build.sh recovery`） |
 | 单个应用 | 独立构建/部署，不进固件，见 [applications.md](applications.md) |
 
 说明：
 
 - `firmware` 只做镜像组装/打包；打包前校验 `uboot`、`kernel`、`rootfs`、`media`
   stage stamp，缺失、配置或输入变化会直接失败，提示先重建对应阶段。
+- `rootfs` 阶段不再隐式编译内核模块；模块由独立的 `modules`（或 `driver`）阶段构建，
+  firmware 打包时从 `build/work/sysdrv/kernel_drv_ko` 复制到 OEM。
 - 修改 Buildroot overlay 后必须重建 rootfs；只执行 `firmware` 不会重新应用 overlay。
 - 应用不进入基础固件，也不注册开机自启。
 
 ## 4. 固件产物
 
-完整编译后位于 `output/image/`（真实路径
-`output/boards/<board-id>/image/`）：
+完整编译后位于 `output/boards/<board-id>/image/`（兼容路径 `output/image/`）：
 
 | 文件 | 说明 |
 | --- | --- |

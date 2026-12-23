@@ -1,14 +1,19 @@
-# Linux 5.10.160 project patch series
+# Linux 5.10.160 公共 kernel patch
 
-Patches are applied in filename order against `sysdrv/source/kernel`.
+本目录包含应用到所有方案的公共 patch，按文件名顺序应用到板级工作树
+`output/boards/<board-id>/build/work/kernel_src/`（vendor 树 `sysdrv/source/kernel`
+保持不变）。当前公共 series 只有：
 
-当前 series（按文件名顺序应用）：
-
-- `0001-uvc-gadget-track-queued-usb-requests.patch`
-- `0002-preempt-rt-5.10.180-rt89-rockchip.patch`
-- `0003-arm32-rv1106-preempt-rt-fixes.patch`
 - `0004-dwc3-gadget-fix-endpoint-teardown.patch`
 - `0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch`
+
+方案专属 patch 已移至各自 `project/solutions/<name>/kernel/patches/`：
+
+- UVC：`solutions/uvc/kernel/patches/0001-uvc-gadget-track-queued-usb-requests.patch`
+- AudioRT：`solutions/audio_rt/kernel/patches/0002-preempt-rt-5.10.180-rt89-rockchip.patch`、
+  `0003-arm32-rv1106-preempt-rt-fixes.patch`
+- Fastboot：`solutions/fastboot/kernel/patches/0001-drivers-Makefile-add-fastboot-builtin-drivers.patch`
+  （配合 `kernel/prebuilt/` source overlay）
 
 `0004` 来自 Luckfox issue #296 官方工程师的 `dwc3_gadget_fix.patch`，修复
 RV1103/RV1106 DWC3 在 UVC 停止/复合 gadget 热切换时 EP0/EP1 dequeue、stall 与
@@ -16,9 +21,6 @@ ENDTRANSFER 路径可能卡死控制器的问题。非 RT 内核 `#9` 实测 10 
 `uvc-ncm-adb <-> ncm-adb` 切换、5 次应用推流/停止、4 次推流中 `kill -9` 后切回
 `ncm-adb`，均未再出现 `UVC disconnect failed with -110`、`ffs_func_unbind` oops 或
 USB/ADB 丢失。
-
-PREEMPT_RT 的配置、板端验证与回退方法见 `docs/preempt-rt.md`。
-
 
 `0005` 来自 Rockchip `kernel develop-5.10` 的 DWC3 修复：在
 `dwc3_gadget_soft_disconnect()` 中先停止活动传输，等待 EP0 回到 SETUP phase，
@@ -28,3 +30,5 @@ EP0 队列状态和断连 giveback 修正。非 RT `5.10.160 #10` 实测 H264 10
 （9 个 640x368 RGN tile）推流中 `kill -9 rk_mpi_uvc` 后切 `ncm-adb`，无 -110、
 无 `rx_complete` oops、ADB/UDC 自动恢复；10 次 gadget 切换和 5 次应用启停压力
 测试也保持通过。
+
+PREEMPT_RT 的配置、板端验证与回退方法见 `docs/preempt-rt.md`。

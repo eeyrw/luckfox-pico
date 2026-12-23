@@ -20,7 +20,7 @@
 ```
 
 常用命令的完整说明和增量重建路径见 [build-and-flash.md](build-and-flash.md)。阶段入口包括
-`all`/`sysdrv`/`uboot`/`kernel`/`rootfs`/`media`/`env`/`meta`/`recovery`/`firmware`/`tool`；
+`all`/`sysdrv`/`uboot`/`kernel`/`modules`/`rootfs`/`media`/`env`/`meta`/`recovery`/`firmware`/`tool`；
 `info`/`check` 为只读命令；`--board <config>` 只影响本次调用，不修改 `.BoardConfig.mk`。
 
 ### 1.2 板级配置

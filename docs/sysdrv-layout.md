@@ -66,7 +66,7 @@ sysdrv/
 | `uboot.mk` | `uboot_prepare_src`（建板级 `build/work/uboot/u-boot` 与 `rkbin`，应用 `project/patches/uboot/`）、`uboot`：调用工作树 `make.sh`，复制 `uboot.img`、`idblock.img`、`download.bin` |
 | `kernel.mk` | `kernel_prepare_src`（从 vendor 基线建板级 `build/work/kernel_src` 并应用 `project/patches/linux/`）、`kernel`、`kernel_menuconfig`、`kernel_savedefconfig`、`kernel_clean` |
 | `buildroot.mk` | `rootfs_prepare`、`buildroot_create`、`buildroot`、`buildroot_menuconfig`、`buildroot_savedefconfig`、`buildroot_clean` |
-| `rootfs.mk` | `rootfs`：在 `build/work/sysdrv/rootfs_<libc>_<chip>/` 生成 rootfs、调用 `rootfs_{ubi,jffs2,squashfs,erofs,ext4,initramfs}`、`strip` |
+| `rootfs.mk` | `rootfs`：在 `build/work/sysdrv/rootfs_<libc>_<chip>/` 生成 rootfs（前置 `rootfs_prepare pctools buildroot/busybox boardtools`，不再包含 `drv`）、`strip` |
 | `tools.mk` | `pctools`、`boardtools` 及其 clean；包含 `tools/pc`、`tools/board` 的聚合 Makefile |
 | `drv.mk` | `drv`：编译内核模块并安装外置驱动到 `SYSDRV_KERNEL_MOD_PATH`、`drv_clean` |
 | `clean.mk` | `out_clean`、`printvars`（调试变量打印） |
@@ -77,9 +77,10 @@ sysdrv/
 `rootfs_<libc>_<chip>/` 生成在 `build/work/sysdrv/`，由 `build_rootfs` 直接复制到板级
 `stage/rootfs/`（不再生成中间 tar 往返）。
 
-> `env.img` 由 `project/scripts/lib/build.sh::build_env` 使用 `RK_PARTITION_*` 派生的
+> `env.img` 由 `project/scripts/lib/stages/bootloader.sh::build_env` 使用 `RK_PARTITION_*` 派生的
 > `SYS_BOOTARGS` 直接生成；旧的 `sysdrv/mk/env.mk` 和 `make -C sysdrv env` 已删除。
-> 完整构建/打包统一走 `./build.sh --board ... all|firmware`，`sysdrv` 只提供单阶段入口。
+> 完整构建/打包统一走 `./build.sh --board ... all|firmware`，`sysdrv` 只提供单阶段入口；
+> 模块构建独立为 `./build.sh modules`（`driver` = kernel + modules），`rootfs` 不再触发 `drv`。
 
 ## 3. `sysdrv/source/`
 

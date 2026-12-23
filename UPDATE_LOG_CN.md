@@ -1,4 +1,7 @@
 # 更新日志
+
+> 以下为 V1.4 及之前的上游历史更新记录；当前构建命令、配置和目录结构以 [docs/README.md](docs/README.md) 与 [docs/backlog.md](docs/backlog.md) 为准。
+
 ## V1.4 更新日志
 1. 更新uboot，提供rv1106使用spi_nand和emmc快速启动的支持
 2. 优化了uboot对SD卡的兼容性，减少识别SD卡失败的概率

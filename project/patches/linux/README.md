@@ -11,6 +11,8 @@ solution; solution-specific kernel patches live under
   listed in `series` when that file exists.
 - The build creates a board-local kernel source workspace under
   `output/boards/<board-id>/build/work/kernel_src/`; the vendor tree stays untouched.
+- Solution kernel source overlays (e.g. `solutions/fastboot/kernel/prebuilt/`) are copied
+  into the board-local kernel workspace after patches; the vendor tree is never modified.
 - Applied patch paths and SHA-256 digests are recorded in
   `output/boards/<board-id>/build/work/sysdrv/kernel_patches.list`.
 
@@ -33,3 +35,6 @@ Solution patches:
   Rockchip-adapted `patch-5.10.180-rt89` for PREEMPT_RT.
 - `solutions/audio_rt/kernel/patches/0003-arm32-rv1106-preempt-rt-fixes.patch`:
   RV1106 ARM32/!SMP RT build fixes.
+- `solutions/fastboot/kernel/patches/0001-drivers-Makefile-add-fastboot-builtin-drivers.patch`:
+  add fastboot builtin rockit-ko/kmpp Kbuild entries; sources live in the solution's
+  `kernel/prebuilt/` source overlay.
