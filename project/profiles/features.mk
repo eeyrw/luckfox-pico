@@ -40,6 +40,11 @@ load_profile_feature() {
 	wifi)
 		export RK_ENABLE_WIFI=y
 		;;
+	st7565)
+		# Pro Max dual ST7565 GLCD: panel driver + secondary tty1 console.
+		append_var RK_KERNEL_DEFCONFIG_FRAGMENT "rv1106-st7565-dual.config"
+		append_var RK_POST_OVERLAY "overlay-luckfox-buildroot-pro-max-st7565"
+		;;
 	*)
 		echo "config_model: unknown feature '$1'" >&2
 		return 1
