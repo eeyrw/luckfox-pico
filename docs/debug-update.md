@@ -41,9 +41,10 @@
 | `/dev/mtd5` | `userdata` | 10M | 当前未挂载 |
 | `/dev/mtd6` | `rootfs` | 210M | UBI 设备 `ubi0`，卷 `rootfs`，挂载 `/` |
 
-板端已安装的 MTD/UBI 工具（来自 `sysdrv/tools/board/mtd-utils`，位于 `/usr/bin/`）：
+板端已安装的 MTD/UBI 工具（Buildroot 目标由 Buildroot `mtd` 包安装到
+`/usr/sbin/`，legacy 目标仍来自 `sysdrv/tools/board/mtd-utils` 的 `/usr/bin/`）：
 
-- `flash_erase`、`flash_eraseall`（已弃用，建议 `flash_erase /dev/mtdX 0 0`）
+- `flash_erase`、`flash_eraseall`（兼容包装，已弃用，建议 `flash_erase /dev/mtdX 0 0`）
 - `nandwrite`、`nanddump`、`flashcp`
 - `ubiformat`、`ubiattach`、`ubidetach`、`ubimkvol`、`ubirmvol`、`ubirename`、`ubirsvol`、`ubiblock`
 

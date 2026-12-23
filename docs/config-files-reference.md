@@ -19,7 +19,7 @@
 | 应用方案 | `project/solutions/<name>/` | 全栈方案：kernel patch/config、DTS 增量、Buildroot fragment、rootfs overlay、钩子脚本、模块加载脚本、FIT 模板、应用源码 |
 | rootfs 文件 | `project/rootfs/overlays/overlay-*/` | 公共静态 rootfs overlay（`RK_POST_OVERLAY`） |
 | 打包钩子 | `project/rootfs/scripts/*.sh` | OEM/userdata pre、board post 钩子 |
-| Buildroot | `project/buildroot/` | `BR2_EXTERNAL`：defconfig、`board/luckfox/`、公共 overlay |
+| Buildroot | `project/buildroot/` | `BR2_EXTERNAL`：defconfig、`configs/fragments/`（profile/storage 通用包）、`board/luckfox/`、公共 overlay |
 | 补丁 | `project/patches/` | 公共 linux/uboot/buildroot/packages patch 仓库（方案专属 kernel patch 在 solution 内） |
 
 旧 `project/cfg/BoardConfig_IPC/` 包装层与配置文件已删除。
@@ -51,6 +51,11 @@ load_solution uvc
 `inputs.mk`/`paths.mk`，而是由 `stage_config_fingerprint` 按阶段只散列该阶段消费的
 配置变量（U-Boot/内核/rootfs/media/driver 各自一组，其他阶段保留完整快照）；
 `RK_JOBS` 等派生路径/运行期状态不进入阶段配置指纹。
+
+Buildroot 目标可同时使用 `RK_BUILDROOT_FRAGMENTS`（profile/storage 通过
+`project_add_buildroot_fragment` 追加）与 `RK_SOLUTION_BUILDROOT_FRAGMENTS`（solution
+通过 `solution_add_buildroot_fragment` 追加）；两者都会写入 `inputs.mk` 并由
+`sysdrv/mk/buildroot.mk` 合并到 defconfig 后执行 `olddefconfig`。
 
 只读命令（`info`/`check` 等）不写这些文件；`--board <path|filename>` 只影响当前调用，
 不修改 `.BoardConfig.mk`。

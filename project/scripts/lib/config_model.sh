@@ -22,6 +22,27 @@ append_var() {
 	fi
 }
 
+# Add a project-owned Buildroot config fragment (relative to project/ unless
+# absolute).  Fragments are merged after the selected Buildroot defconfig and
+# before solution fragments, allowing storage/rootfs/feature profiles to pull
+# standard Buildroot packages without editing the base defconfigs.
+project_add_buildroot_fragment() {
+	local rel=$1 path
+	[ -n "$rel" ] || {
+		echo "config_model: project_add_buildroot_fragment requires a path" >&2
+		return 1
+	}
+	case "$rel" in
+	/*) path=$rel ;;
+	*) path="$CONFIG_MODEL_DIR/$rel" ;;
+	esac
+	[ -f "$path" ] || {
+		echo "config_model: Buildroot fragment not found: $path" >&2
+		return 1
+	}
+	append_var RK_BUILDROOT_FRAGMENTS "$rel"
+}
+
 source "$CONFIG_MODEL_DIR/profiles/storage.mk"
 source "$CONFIG_MODEL_DIR/profiles/system.mk"
 source "$CONFIG_MODEL_DIR/profiles/features.mk"

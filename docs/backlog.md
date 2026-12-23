@@ -418,3 +418,32 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
   - 已清理：移除 `RK_LIBC_TPYE`/`RK_ROOTFS_FS_TPYE` 拼写兼容分支和 build_all
     中从未设置的 `RK_SPL_DEFCONFIG`/`RK_CFG_RECOVERY`/`RK_CFG_RAMBOOT` 输出；
     仍保留 `RK_*` -> sysdrv Make 别名的兼容生成。
+
+- [~] **P3.6 将 `sysdrv/tools/board` 通用工具迁移到 Buildroot package**
+  - 通用工具优先使用 Buildroot 包，不再由 `boardtools` 后置覆盖；Rockchip/Luckfox
+    专属工具和脚本迁到 `project/buildroot/package/`（BR2_EXTERNAL）或 rootfs overlay；
+    legacy BusyBox/fastboot/recovery 路径单独保留最小 `boardtools`，不再污染 Buildroot rootfs。
+  - **P3.6.1** [x] 增加板级/rootfs/storage Buildroot fragment 支持（`RK_BUILDROOT_FRAGMENTS`，
+    与 `RK_SOLUTION_BUILDROOT_FRAGMENTS` 合并），纳入 stage 配置指纹和 manifest。
+    - 完成：`config_model.sh` 新增 `project_add_buildroot_fragment`，storage 为 NAND/NOR
+      追加 `mtd-utils.config`，rootfs profile 追加 `base-tools.config`；`sysdrv/mk/config.mk`
+      统一 `BUILDROOT_ALL_FRAGMENTS`，manifest/stage rootfs 指纹包含
+      `RK_BUILDROOT_FRAGMENTS`，16 个 target config 均验证通过。
+  - **P3.6.2** [x] 第一批通用包迁移：`dosfstools`、`mtd-utils`（含 `flash_eraseall`
+    兼容包装脚本）、`eudev`（含自定义 udev rules/usbdevice overlay）；Buildroot
+    路径跳过对应 `boardtools` 构建，BusyBox legacy 路径保持原行为。
+    - 完成：`base-tools.config` 启用 Buildroot `eudev`（`DYNAMIC_EUDEV`、kmod loading，
+      关闭 hwdb/rules-gen）与原 `dosfstools`；`mtd-utils.config` 启用 `MTD` 及 flash/nand/ubi
+      工具且不启用 `mkfs.ubifs`/OpenSSL 依赖；`board/luckfox/rootfs-overlay/` 迁入
+      `61-usbdevice`/`61-sd-cards-auto-mount` 规则、`usbdevice`、`flash_eraseall` 包装及
+      `udev.conf`；`boardtools` 仅 legacy busybox 路径继续构建三者。Pro Max UVC SPI NAND
+      `./build.sh rootfs` 通过，stage rootfs 60M，已核对 udev/udevd/udevadm、dosfstools、
+      mtd/ubi 工具及动态库依赖完整。
+  - **P3.6.3** 第二批通用包迁移：`gdb`/`gdbserver`、`memtester`、`sysstat`、`fio`、
+    `strace`、`i2c-tools`、`exfatprogs`；核对 uClibc 构建、路径、体积和开关映射。
+  - **P3.6.4** vendor 工具收敛：`android-tools`/adbd（保留现有 patch 与 ADB 行为，
+    迁为 BR2_EXTERNAL package 或 Buildroot 包适配）、`toolkits`（`io`/`rk-reboot`）、
+    `rockchip_test`、`rk_ota`、`idb_bootconfig`。`rndis` 不再迁移：当前方案使用
+    CDC-NCM，`boardtools/rndis` 仅作为 legacy 残留清理。
+  - **P3.6.5** 收敛 busybox legacy/recovery 的 `rootfs_script.tar`/busybox init 依赖，
+    删除 Buildroot 路径不再使用的 `boardtools` 组件及重复源码/补丁，更新文档并跑全组合回归。

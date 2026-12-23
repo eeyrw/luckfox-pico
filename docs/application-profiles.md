@@ -131,8 +131,9 @@ solution_set_partition_table "rootfs oem userdata" \
    `resolve_board_config_file` 解析并合并。
 4. **DTS**：板级基础 DTS 由 `build-dtb.sh` 组合 `RK_SOLUTION_DTS_FRAGMENTS`；
    方案只写增量 dtsi，不复制整份板级 DTS。
-5. **Buildroot**：基础 defconfig 之后由 `merge-buildroot-fragments.sh` 合并 solution
-   fragment，再执行 `olddefconfig`。基础 `luckfox_pico_defconfig` /
+5. **Buildroot**：基础 defconfig 之后由 `merge-buildroot-fragments.sh` 先合并
+   `RK_BUILDROOT_FRAGMENTS`（storage/rootfs 通用包）再合并 solution fragment，执行
+   `olddefconfig`。基础 `luckfox_pico_defconfig` /
    `luckfox_pico_w_defconfig` 不再包含 Python；需要 Python 的方案在
    `solutions/<name>/buildroot/` 下放 fragment 并调用
    `solution_add_buildroot_fragment`。

@@ -9,6 +9,7 @@ load_rootfs_profile() {
 		export RK_ENABLE_ROCKCHIP_TEST=y
 		export RK_PRE_BUILD_USERDATA_SCRIPT=luckfox-userdata-pre.sh
 		export RK_BUILDROOT_DEFCONFIG=luckfox_pico_defconfig
+		project_add_buildroot_fragment "buildroot/configs/fragments/base-tools.config" || return 1
 		;;
 	busybox)
 		export LF_TARGET_ROOTFS=busybox

@@ -59,6 +59,22 @@ Buildroot fragment，例如 `project/solutions/audio_rt/buildroot/libglib2.confi
 配置保持原有产品族差异。如新增应用依赖通用库，优先按此处方式加入 Buildroot，
 不要把通用库 vendored 到应用或 `media/`。
 
+### 3.1 板级/存储/rootfs fragment
+
+除 solution fragment 外，profile 可通过 `project_add_buildroot_fragment`
+追加 `project/` 相对的 fragment（变量 `RK_BUILDROOT_FRAGMENTS`）：
+
+```text
+project/buildroot/configs/fragments/base-tools.config   # Buildroot rootfs 通用工具
+project/buildroot/configs/fragments/mtd-utils.config    # NAND/NOR 存储相关工具
+```
+
+加载顺序：`storage.mk` → `system.mk` → `features.mk` → `solution.mk`，随后
+`sysdrv/mk/config.mk` 统一计算 `BUILDROOT_FRAGMENT_PATHS`，`buildroot.mk`
+在 defconfig 生成 `.config` 后按顺序合并 project fragment 与 solution fragment，
+再执行 `olddefconfig`/`source`。新增通用工具时优先在对应 fragment 中选择标准
+Buildroot package，而不是继续扩展 `sysdrv/tools/board/boardtools`。
+
 工具链保持 external uClibc，不要改成 glibc/musl 或修改工具链路径表达式，否则预编译
 媒体库/应用库的 ABI 不兼容：
 
@@ -88,6 +104,7 @@ BR2_TOOLCHAIN_EXTERNAL_CUSTOM_PREFIX="arm-rockchip830-linux-uclibcgnueabihf"
 
 | 用途 | 位置 |
 | --- | --- |
+| 板级/存储/rootfs Buildroot fragment | `project/buildroot/configs/fragments/`（`project_add_buildroot_fragment`） |
 | solution Buildroot fragment | `project/solutions/<name>/buildroot/`（`solution_add_buildroot_fragment`） |
 | BusyBox 配置 | `project/buildroot/board/luckfox/busybox.config`（中文显示使用标准 `CONFIG_UNICODE_SUPPORT`/`UNICODE_WIDE_WCHARS`，不再打补丁） |
 | 公共 rootfs 文件 | `project/buildroot/board/luckfox/rootfs-overlay/` |

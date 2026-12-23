@@ -44,7 +44,9 @@ endif
 
 board-build-eudev:
 ifeq ($(ENABLE_EUDEV),y)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/eudev;
+endif
 endif
 
 board-build-rndis:
@@ -74,7 +76,9 @@ endif
 
 board-build-mtd_utils:
 ifneq ($(findstring $(BOOT_MEDIUM),spi_nand slc_nand spi_nor),)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/mtd-utils
+endif
 ifeq ($(BOOT_MEDIUM),spi_nor)
 ifeq ($(CHIP),rv1106)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/idb_bootconfig
@@ -102,7 +106,9 @@ ifeq ($(ENABLE_I2C_TOOLS),y)
 endif
 
 board-build-dosfstools:
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/dosfstools;
+endif
 
 board-build-exfatprogs:
 ifeq ($(ENABLE_EXFATPROGS),y)

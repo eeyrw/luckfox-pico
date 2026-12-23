@@ -310,7 +310,9 @@ BUILDROOT_VER ?= buildroot-2025.02.21
 BUILDROOT_DIR ?= $(SYSDRV_DIR)/source/buildroot
 BUILDROOT_EXTERNAL ?= $(abspath $(SYSDRV_DIR)/../project/buildroot)
 BUILDROOT_FRAGMENT_SCRIPT ?= $(SDK_PROJECT_DIR)/scripts/merge-buildroot-fragments.sh
-BUILDROOT_FRAGMENT_PATHS := $(foreach f,$(RK_SOLUTION_BUILDROOT_FRAGMENTS),$(if $(filter /%,$(f)),$(f),$(abspath $(SDK_PROJECT_DIR)/$(f))))
+BUILDROOT_ALL_FRAGMENTS := $(RK_BUILDROOT_FRAGMENTS) $(RK_SOLUTION_BUILDROOT_FRAGMENTS)
+BUILDROOT_FRAGMENT_PATHS := $(foreach f,$(BUILDROOT_ALL_FRAGMENTS),$(if $(filter /%,$(f)),$(f),$(abspath $(SDK_PROJECT_DIR)/$(f))))
+$(foreach f,$(RK_BUILDROOT_FRAGMENTS),$(if $(wildcard $(if $(filter /%,$(f)),$(f),$(SDK_PROJECT_DIR)/$(f))),,$(error Buildroot fragment not found: $(f))))
 $(foreach f,$(RK_SOLUTION_BUILDROOT_FRAGMENTS),$(if $(wildcard $(if $(filter /%,$(f)),$(f),$(SDK_PROJECT_DIR)/$(f))),,$(error Solution Buildroot fragment not found: $(f))))
 
 TOOLCHAIN_RUNTIME_LIB_C:=lib.tar.bz2

@@ -60,7 +60,7 @@ buildroot: prepare $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.sdk_prepared
 	@echo -e "$(C_GREEN) ==sysdrv== build buildroot   $(C_NORMAL)"
 	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) $(BUILDROOT_DEFCONFIG) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
 ifneq ($(strip $(BUILDROOT_FRAGMENT_PATHS)),)
-	@echo -e "$(C_GREEN) ==sysdrv== merge solution Buildroot fragments: $(RK_SOLUTION_BUILDROOT_FRAGMENTS)$(C_NORMAL)"
+	@echo -e "$(C_GREEN) ==sysdrv== merge Buildroot fragments: $(BUILDROOT_ALL_FRAGMENTS)$(C_NORMAL)"
 	$(BUILDROOT_FRAGMENT_SCRIPT) $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.config \
 		$(BUILDROOT_DIR)/$(BUILDROOT_VER)/.config.solution $(BUILDROOT_FRAGMENT_PATHS)
 	mv -f $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.config.solution $(BUILDROOT_DIR)/$(BUILDROOT_VER)/.config

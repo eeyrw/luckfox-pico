@@ -52,6 +52,7 @@ load_storage_profile() {
 			oem:30M:ubifs:/oem \
 			userdata:6M:ubifs:/userdata \
 			rootfs:85M:ubifs:IGNORE
+		project_add_buildroot_fragment "buildroot/configs/fragments/mtd-utils.config" || return 1
 		;;
 	*)
 		echo "config_model: unknown storage profile '$1'" >&2
