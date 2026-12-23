@@ -104,19 +104,19 @@ sysdrv/
 
 | 子目录 | 内容 |
 | --- | --- |
-| `rockit/` | Rockchip 媒体内核驱动 `rockit-ko`（源码包或 `release_rockit-ko_rv1106_arm_asm/` 等预置发布目录） |
-| `kmpp/` | Rockchip MPP 内核驱动 `kmpp`（同理有 release 目录） |
+| `rockit/` | Rockchip 媒体内核驱动 `rockit.ko` 预置模块与构建包装（fastboot 内置 `.S` 版本已迁到 `project/solutions/fastboot/kernel/prebuilt/`） |
+| `kmpp/` | Rockchip MPP 内核驱动 `mpp_vcodec.ko` 预置模块与构建包装（fastboot 内置 `.S` 版本同上） |
 | `wifi/` | 多种 Wi-Fi 芯片驱动分支：`aic8800dc`、`aic8800_netdrv`、`aic8800_usb`、`atbm`、`atbm6441`、`bcmdhd`、`bcmdhd_chipalive`、`hichannel`、`rtl8188ftv`、`rtl8189fs`、`ssv6115`、`ssv6x5x` 等；具体编译哪些由 `RK_ENABLE_WIFI_CHIP` 等配置控制 |
 | `motor/` | 步进电机驱动模块及用户态样例/库 |
 | `insmod_ko.sh` | 板端顺序加载驱动（摄像头、rk_dvbm、videobuf2、rga/mpp/rknpu、rockit、wifi 等） |
 | `out/` | 驱动编译中间结果（后续复制到 `kernel_drv_ko`） |
 
-- solution 通过 `RK_SOLUTION_SYSDRV_DRIVER_MODULES=y`（写入 `board.mk`）触发
-  `SYSDRV_DRIVER_MODULE` 编译外置模块；`drv` 目标先编译内核模块，再调用
-  `sysdrv/drv_ko/Makefile`。
-- 当前 fastboot + `rockit/kmpp` 路径仍通过在 kernel `drivers/` 下建立符号链接并在
-  `drivers/Makefile` 追加条目来编译（后续计划改为 out-of-tree/staging 方式），这是
-  `docs/backlog.md` 中尚未完成的源码树副作用项。
+- `drv` 目标只负责编译/收集可加载模块（Wi-Fi、motor、普通 rockit/kmpp 等），不参与
+  kernel 主构建。
+- fastboot 需要内置到 vmlinux 的 rockit/kmpp 驱动归 fastboot solution：其 `.S` 源码通过
+  `solution_add_kernel_source_overlay "kernel/prebuilt"` 在 `sync-patched-source.sh`
+  阶段复制进板级 kernel 工作树，`drivers/Makefile` 的 Kbuild 条目由 solution kernel
+  patch 提供；不再创建 `drivers/` 符号链接或修改 vendor kernel 树。
 - `kernel_drv_ko` 作为模块汇总输出位于
   `output/boards/<board>/build/work/sysdrv/kernel_drv_ko/`，打包时直接复制到
   `stage/oem/usr/ko/`，不再经过 `out/sysdrv_out` 镜像目录。

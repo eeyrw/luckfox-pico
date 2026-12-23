@@ -210,11 +210,6 @@ ifeq ($(SYSDRV_ROOTFS_FS_TYPE),initramfs)
 SYSDRV_ROOTFS_BUILD_TARGET := rootfs_initramfs
 endif
 
-ifneq ($(RK_SOLUTION_SYSDRV_DRIVER_MODULES),)
-	ifneq ($(SYSDRV_BUILD_RECOVERY), y)
-		SYSDRV_DRIVER_MODULE := y
-	endif
-endif
 
 # TODO: rename defconfig with BOOT_MEDIUM
 KERNEL_CFG ?=
@@ -281,6 +276,8 @@ KERNEL_DTS_SRC ?= $(strip $(or $(firstword $(KERNEL_BOARD_DTS_SEARCH)),$(firstwo
 KERNEL_FRAGMENT_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/linux/config) $(wildcard $(BOARD_DEFS_DIR)/*/*/linux/config) $(foreach s,$(RK_SOLUTION_NAMES),$(SDK_PROJECT_DIR)/solutions/$(s)/kernel/config)
 SOLUTION_DTS_FRAGMENTS := $(foreach f,$(RK_SOLUTION_DTS_FRAGMENTS),$(if $(filter /%,$(f)),$(f),$(abspath $(SDK_PROJECT_DIR)/$(f))))
 $(foreach f,$(RK_SOLUTION_DTS_FRAGMENTS),$(if $(wildcard $(if $(filter /%,$(f)),$(f),$(SDK_PROJECT_DIR)/$(f))),,$(error Solution DTS fragment not found: $(f))))
+SOLUTION_KERNEL_SOURCE_OVERLAYS := $(foreach d,$(RK_SOLUTION_KERNEL_SOURCE_OVERLAYS),$(if $(filter /%,$(d)),$(d),$(abspath $(SDK_PROJECT_DIR)/$(d))))
+$(foreach d,$(RK_SOLUTION_KERNEL_SOURCE_OVERLAYS),$(if $(wildcard $(if $(filter /%,$(d)),$(d),$(SDK_PROJECT_DIR)/$(d))),,$(error Solution kernel source overlay not found: $(d))))
 UBOOT_DEFCONFIG_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/uboot/defconfigs) $(wildcard $(BOARD_DEFS_DIR)/*/*/uboot/defconfigs)
 UBOOT_FRAGMENT_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/uboot/config) $(wildcard $(BOARD_DEFS_DIR)/*/*/uboot/config)
 UBOOT_DTS_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/uboot/dts) $(wildcard $(BOARD_DEFS_DIR)/*/*/uboot/dts)
@@ -352,16 +349,5 @@ ifeq ($(ROOTFS_PART_SIZE),0)
 $(warning Check ROOTFS_PART_SIZE is 0 on $(CONFIG_SYSDRV_PARTITION))
 # default build rootfs partition size 32MB
 ROOTFS_PART_SIZE := 32*0x100000
-endif
-
-ifeq ($(SYSDRV_DRIVER_MODULE), y)
-sysdrv_kernel_driver_rockit_dir :=	$(shell test -d $(SYSDRV_DIR)/drv_ko/rockit/rockit-ko && \
-		echo "$(SYSDRV_DIR)/drv_ko/rockit/rockit-ko" ||\
-		echo "$(SYSDRV_DIR)/drv_ko/rockit/release_rockit-ko_$(CHIP)_$(ARCH)_asm" \
-		)
-sysdrv_kernel_driver_kmpp_dir :=	$(shell test -d $(SYSDRV_DIR)/drv_ko/kmpp/kmpp && \
-		echo "$(SYSDRV_DIR)/drv_ko/kmpp/kmpp" ||\
-		echo "$(SYSDRV_DIR)/drv_ko/kmpp/release_kmpp_$(CHIP)_$(ARCH)_asm" \
-		)
 endif
 

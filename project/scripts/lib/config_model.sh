@@ -66,6 +66,18 @@ solution_add_kernel_patch_dir() {
 	append_var RK_SOLUTION_KERNEL_PATCH_DIRS "$project_rel"
 }
 
+solution_add_kernel_source_overlay() {
+	local rel=$1 path project_rel
+	solution_require_context || return 1
+	path="$SOLUTION_DIR/$rel"
+	[ -d "$path" ] || {
+		echo "config_model: solution $SOLUTION_NAME kernel source overlay not found: $path" >&2
+		return 1
+	}
+	project_rel=$(solution_project_relpath "$rel")
+	append_var RK_SOLUTION_KERNEL_SOURCE_OVERLAYS "$project_rel"
+}
+
 solution_add_dts_fragment() {
 	local rel=$1 path project_rel
 	solution_require_context || return 1

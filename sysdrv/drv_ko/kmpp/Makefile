@@ -59,12 +59,4 @@ clean:
 	@echo "$(PKG_NAME_KMPP) clean done"
 ################################################################################
 __RELEASE__: # DO NOT RUN THIS TARGET
-ifeq ($(RK_ENABLE_FASTBOOT),y)
-ifneq ($(SYSDRV_KERNEL_OBJS_OUTPUT_DIR),)
-	$(call MAROC_PKG_RELEASE_ASM_NEW, $(KMPP_CURRENT_DIR),$(PKG_NAME_KMPP), $(__ROCKIT_BUILD_OBJ_DIR__))
-else
-	$(call MAROC_PKG_RELEASE_ASM, $(KMPP_CURRENT_DIR),$(PKG_NAME_KMPP))
-endif
-else
 	$(call MAROC_PKG_RELEASE, $(KMPP_CURRENT_DIR),$(PKG_NAME_KMPP),$(PKG_OUT))
-endif

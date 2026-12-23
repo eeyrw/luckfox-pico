@@ -3,15 +3,18 @@
 # project patch series. The vendor tree is never modified.
 #
 # Usage:
-#   sync-patched-source.sh <label> <vendor-dir> <work-dir> <patch-dir[s]> <manifest>
+#   sync-patched-source.sh <label> <vendor-dir> <work-dir> <patch-dir[s]> <manifest> [overlay-dir[s]]
+#
+# Overlay directories are copied into the prepared work tree (solution-owned
+# kernel source additions such as fastboot builtin drivers) after patches.
 #
 # <patch-dir[s]> is an ordered list of directories. Each directory supplies
 # either a "series" file or all *.patch files in filename order. Patches are
 # applied in directory order (common patches first, then solution patches).
 set -euo pipefail
 
-if [ "$#" -ne 5 ]; then
-	echo "Usage: $0 <label> <vendor-dir> <work-dir> <patch-dir[s]> <manifest>" >&2
+if [ "$#" -lt 5 ] || [ "$#" -gt 6 ]; then
+	echo "Usage: $0 <label> <vendor-dir> <work-dir> <patch-dir[s]> <manifest> [overlay-dir[s]]" >&2
 	exit 1
 fi
 
@@ -20,6 +23,7 @@ vendor_dir=$(realpath "$2")
 work_dir=$3
 patch_dirs_arg=$4
 manifest=$5
+overlay_dirs_arg=${6:-}
 
 [ -d "$vendor_dir" ] || { echo "$label: vendor source not found: $vendor_dir" >&2; exit 1; }
 command -v patch >/dev/null 2>&1 || { echo "$label: patch utility not found" >&2; exit 1; }
@@ -59,6 +63,13 @@ for pf in "${patch_files[@]}"; do
 	[ -f "$pf" ] || { echo "$label: patch not found: $pf" >&2; exit 1; }
 done
 
+overlay_roots=()
+read -r -a overlay_dirs <<<"$overlay_dirs_arg"
+for raw_dir in "${overlay_dirs[@]}"; do
+	[ -d "$raw_dir" ] || { echo "$label: kernel source overlay not found: $raw_dir" >&2; exit 1; }
+	overlay_roots+=("$(realpath "$raw_dir")")
+done
+
 # Untracked or ignored build artifacts in the vendor tree would leak into the
 # hardlinked worktree, so reject those. Tracked local edits are folded into
 # the source key (for example a defconfig saved by an explicit kernelconfig run).
@@ -94,7 +105,15 @@ patch_key=$(
 		done
 	} | sha256sum | awk '{print $1}'
 )
-stamp=$(printf '%s\n%s\n%s\n%s\n' "$label" "$source_key" "$patch_key" "$patch_dirs_arg" | sha256sum | awk '{print $1}')
+overlay_key=$(
+	{
+		for od in "${overlay_roots[@]}"; do
+			printf '%s\n' "$od"
+			find "$od" -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum
+		done
+	} | sha256sum | awk '{print $1}'
+)
+stamp=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$label" "$source_key" "$patch_key" "$patch_dirs_arg" "$overlay_dirs_arg" "$overlay_key" | sha256sum | awk '{print $1}')
 
 if [ -d "$work_dir" ] && [ -f "$work_dir/.project-source.stamp" ] &&
 	[ "$(cat "$work_dir/.project-source.stamp")" = "$stamp" ] && [ -f "$manifest" ]; then
@@ -122,6 +141,24 @@ for pf in "${patch_files[@]}"; do
 	echo "[$label] applying patch: $shown"
 	(cd "$tmp" && patch -p1 --forward --batch --no-backup-if-mismatch -i "$pf")
 	printf '%s %s\n' "$shown" "$(sha256sum "$pf" | awk '{print $1}')" >>"$manifest_tmp"
+done
+for od in "${overlay_roots[@]}"; do
+	echo "[$label] applying source overlay: $(display_path "$od")"
+	# Replace conflicting symlinks/files in the base tree before merging the
+	# overlay; the vendor tree itself keeps its layout untouched.
+	while IFS= read -r -d '' rel; do
+		rel=${rel#./}
+		src="$od/$rel"
+		dst="$tmp/$rel"
+		if [ -L "$dst" ]; then
+			rm -f "$dst"
+		elif [ -d "$src" ] && [ -e "$dst" ] && [ ! -d "$dst" ]; then
+			rm -f "$dst"
+		elif [ ! -d "$src" ] && [ -d "$dst" ] && [ ! -L "$dst" ]; then
+			rm -rf "$dst"
+		fi
+	done < <(cd "$od" && find . -mindepth 1 -print0)
+	cp -a "$od/." "$tmp/"
 done
 printf '%s\n' "$stamp" >"$tmp/.project-source.stamp"
 

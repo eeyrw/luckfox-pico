@@ -38,10 +38,13 @@
   - `build.sh` 先解析命令，再判断是否需要 `__PREPARE_BOARD_CFG`
   - `info`、`check`、`tool`、`clean`、`save` 等命令不再通过 `__PREPARE_BOARD_CFG` 写 `output/image/.env.txt`、生成 `S20linkmount` 或覆盖 `board.mk`
   - 已验证 `./build.sh info` 前后 `board.mk`、`.env.txt`、`S20linkmount` 的内容和 mtime 均不变化
-- [~] **P0.9 构建过程不修改源码树**
+- [x] **P0.9 构建过程不修改源码树**
   - `build_app` 生成的 Wi-Fi 配置改到 `output/out/wifi/wpa_supplicant.conf`，不再写 `project/app/wifi_app/wpa_supplicant.conf`
   - Buildroot 构建不再调用 `curl` 测速后 `sed -i` 修改 `.config`，镜像源固定由 BR2_EXTERNAL defconfig 决定
-  - 剩余：fastboot 驱动仍会修改 kernel `drivers/` 符号链接和 `drivers/Makefile`，需要改为 out-of-tree 或 staging 方式
+  - 完成：fastboot 的 rockit/kmpp 内置驱动改为 solution 所有的
+    `solutions/fastboot/kernel/prebuilt/` + `kernel/patches/`（只改 solution 工作树），
+    `sync-patched-source.sh` 支持 source overlay；删除 kernel.mk 中创建符号链接/改写
+    `drivers/Makefile` 的宏，vendor kernel 构建期间保持不变
 - [x] **P0.10 清理硬编码并行数与 jobserver 警告**
   - `sysdrv/Makefile.param` 统一导出实际 `SYSDRV_JOBS`（优先取 `RK_JOBS`）
   - 驱动顶层只传一次 `-j$(SYSDRV_JOBS)`，内层继承 jobserver
@@ -381,9 +384,11 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
     meta 由 `RK_META_SIZE` 触发，rootfs/boot 镜像目标按分区表与 ramdisk 能力选择，
     spi_nand 软链接替换统一遍历镜像；`build.sh` 按 `RK_UBOOT_RKBIN_MCU_CFG` /
     `RK_SOLUTION_KERNEL_OUTPUT_DIR` 走通用能力，recovery 走 hook；`rootfs.sh`
-    删除 fastboot 专属 bootargs/ramdisk 条件；`sysdrv/mk/config.mk` 改读
-    `RK_SOLUTION_SYSDRV_DRIVER_MODULES`；删除 `LF_ENABLE_SPI_NAND_FAST_BOOT`。
+    删除 fastboot 专属 bootargs/ramdisk 条件；删除 `LF_ENABLE_SPI_NAND_FAST_BOOT`。
     剩余 `RK_ENABLE_FASTBOOT` 仅作为 fastboot solution 导出给应用侧的特性标志。
+  - 后续解耦：`RK_SOLUTION_SYSDRV_DRIVER_MODULES` 也已删除；fastboot 内置
+    rockit/kmpp 驱动改由 solution kernel source overlay + kernel patch 提供，
+    kernel 构建不再引用 `sysdrv/drv_ko`。
 
 - [~] **P3.4 收敛 shell 全局变量并拆分大脚本**
   - 消除构建函数运行期修改全局配置（如 recovery 覆盖 kernel fragment、分区推导

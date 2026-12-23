@@ -401,6 +401,7 @@ EOF
 		echo "kernel_fragments: ${RK_KERNEL_DEFCONFIG_FRAGMENT:-}"
 		echo "solutions: ${RK_SOLUTION_NAMES:-}"
 		echo "solution_kernel_patches: ${RK_SOLUTION_KERNEL_PATCH_DIRS:-}"
+		echo "solution_kernel_source_overlays: ${RK_SOLUTION_KERNEL_SOURCE_OVERLAYS:-}"
 		echo "solution_dts_fragments: ${RK_SOLUTION_DTS_FRAGMENTS:-}"
 		echo "solution_buildroot_fragments: ${RK_SOLUTION_BUILDROOT_FRAGMENTS:-}"
 		echo "solution_module_loader: ${RK_SOLUTION_MODULE_LOADER:-}"

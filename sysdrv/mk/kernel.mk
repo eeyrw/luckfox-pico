@@ -3,7 +3,7 @@
 ##########################################################################################
 kernel_prepare_src:
 	@$(SYNC_PATCHED_SOURCE_SCRIPT) kernel "$(KERNEL_VENDOR_DIR)" "$(KERNEL_DIR)" \
-		"$(KERNEL_PATCH_DIRS)" "$(KERNEL_PATCH_MANIFEST)"
+		"$(KERNEL_PATCH_DIRS)" "$(KERNEL_PATCH_MANIFEST)" "$(SOLUTION_KERNEL_SOURCE_OVERLAYS)"
 
 kernel_menuconfig: kernel_prepare_src
 	cp  $(KERNEL_DIR)/arch/arm/configs/$(KERNEL_CFG)  $(KERNEL_DIR)/.config
@@ -19,10 +19,6 @@ kernel_savedefconfig: kernel_prepare_src
 
 kernel: prepare kernel_prepare_src
 	@echo -e "$(C_GREEN) ==sysdrv== build kernel  $(C_NORMAL)"
-ifeq ($(SYSDRV_DRIVER_MODULE), y)
-	$(call MACRO_CHK_DRIVER_MODULE, $(SYSDRV_DIR)/drv_ko/rockit/, rockit-ko)
-	$(call MACRO_CHK_DRIVER_MODULE, $(SYSDRV_DIR)/drv_ko/kmpp/, kmpp)
-endif
 	@rm -f $(KERNEL_DTB)
 	$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) ARCH=$(ARCH) \
 		CROSS_COMPILE=$(CROSS_COMPILE) $(KERNEL_CFG) || exit 1
@@ -45,10 +41,6 @@ endif
 		BOOT_ITS=$(KERNEL_DIR)/boot.its \
 		MKIMAGE=$(SYSDRV_DIR)/tools/pc/uboot_tools/mkimage \
 		$(KERNEL_DIR)/scripts/mkimg --dtb $(KERNEL_DTS:dts=dtb) || exit 1
-ifeq ($(SYSDRV_DRIVER_MODULE), y)
-	$(call MACRO_CLEAN_DRIVER_MODULE, rockit-ko)
-	$(call MACRO_CLEAN_DRIVER_MODULE, kmpp)
-endif
 ifeq ($(SYSDRV_KERNEL_INSTALL_BOOTIMG),y)
 	cp -fv $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/boot.img $(SYSDRV_DIR_OUT_IMAGE)/boot.img
 	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(OUTPUT_IMAGE_PATH), $(SYSDRV_DIR_OUT_IMAGE)/boot.img)

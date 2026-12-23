@@ -33,6 +33,8 @@ project/
 │   └── fastboot/
 │       ├── solution.mk               # Thunder Boot 全栈配置
 │       ├── kernel/config/            # TB/recovery/smart-door/rndis/nand fragments
+│       ├── kernel/patches/           # drivers/Makefile 内置驱动 Kbuild 条目
+│       ├── kernel/prebuilt/          # 内置 rockit-ko/kmpp 预置 .S 源码（kernel source overlay）
 │       ├── rootfs/overlay/           # busybox fastboot fstab/inittab/rz/sz
 │       ├── hooks/                    # bootargs/mkimg-boot/build-recovery/pre-oem/post-build 钩子
 │       └── scripts/                  # *-boot-tb*.its FIT 模板
@@ -46,6 +48,7 @@ project/
 | helper | 作用 |
 | --- | --- |
 | `solution_add_kernel_fragment <rel>` | 追加本方案 kernel config fragment |
+| `solution_add_kernel_source_overlay <rel>` | 追加本方案 kernel source overlay 目录（按 kernel 树相对路径复制进板级源码工作树，用于预置内置驱动等） |
 | `solution_add_kernel_patch_dir <rel>` | 追加本方案 kernel patch 目录（公共 patch 之后应用） |
 | `solution_add_dts_fragment <rel>` | 追加本方案 DTS dtsi 增量（由 `build-dtb.sh` 合并） |
 | `solution_add_buildroot_fragment <rel>` | 追加本方案 Buildroot config fragment（defconfig 后合并） |
@@ -58,11 +61,10 @@ project/
 路径参数相对 solution 目录；导出的 `RK_SOLUTION_*` 变量使用相对 `project/` 的路径，
 并写入 `output/boards/<board-id>/config/board.mk` 与 `manifest.txt`。
 
-除 helper 外，`solution.mk` 还可声明两个通用能力字段：
+除 helper 外，`solution.mk` 还可声明一个通用能力字段：
 
 - `RK_SOLUTION_KERNEL_OUTPUT_DIR=<subdir>`：把内核构建的 ramdisk/FIT 输入输出到
-  `build/out/<subdir>`（fastboot 使用 `fastboot`）；
-- `RK_SOLUTION_SYSDRV_DRIVER_MODULES=y`：构建 sysdrv 外置驱动模块（rockit/kmpp）。
+  `build/out/<subdir>`（fastboot 使用 `fastboot`）。
 
 `RK_ENABLE_FASTBOOT` 仍作为 fastboot solution 对外导出给应用侧（如 UVC 应用编译宏），
 通用 `build.sh` / `rootfs.sh` / `package.sh` 不再按该标志分支。
@@ -120,9 +122,11 @@ solution_set_partition_table "rootfs oem userdata" \
 1. **BoardConfig**：`load_board_config_model` 加载 SoC/board/storage/rootfs/features，
    然后 `load_solution <name>` 追加方案输入。普通 target 全部使用 profile/feature/
    solution 组合，不再在 BoardConfig 中内联分区表、fragment 或 overlay 列表。
-2. **Kernel patch**：`sync-patched-source.sh` 先应用公共
+2. **Kernel patch / overlay**：`sync-patched-source.sh` 先应用公共
    `project/patches/linux/5.10.160/`，再按 `load_solution` 顺序应用各方案的
-   `kernel/patches/`；实际顺序与 SHA-256 写入 `kernel_patches.list`。
+   `kernel/patches/`，最后把 solution 的 `kernel/` source overlay 目录复制进板级
+   kernel 工作树（只改板级工作树，不触碰 vendor 基线）；实际顺序与 SHA-256 写入
+   `kernel_patches.list`。
 3. **Kernel config**：板级 fragment 与 solution fragment 统一经由
    `resolve_board_config_file` 解析并合并。
 4. **DTS**：板级基础 DTS 由 `build-dtb.sh` 组合 `RK_SOLUTION_DTS_FRAGMENTS`；

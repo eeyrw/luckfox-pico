@@ -1,0 +1,24 @@
+From: Luckfox SDK <sdk@localhost>
+Subject: [PATCH] drivers: Makefile: add fastboot builtin rockit/kmpp drivers
+
+Fastboot/Thunder Boot links the prebuilt rockit-ko and kmpp assembly
+drivers into vmlinux when CONFIG_ROCKCHIP_THUNDER_BOOT is enabled. The
+sources are supplied by the fastboot solution kernel source overlay under
+drivers/rockit-ko and drivers/kmpp, so the generic kernel build no longer
+mutates the kernel tree or links into sysdrv/drv_ko.
+
+---
+ drivers/Makefile | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/Makefile b/drivers/Makefile
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -191,3 +191,5 @@ obj-$(CONFIG_RK_FLASH)		+= rkflash/
+ obj-$(CONFIG_RK_HEADSET)	+= headset_observe/
+ obj-$(CONFIG_RK_NAND)		+= rk_nand/
+ obj-$(CONFIG_ROCKCHIP_RKNPU)	+= rknpu/
++obj-$(CONFIG_ROCKCHIP_THUNDER_BOOT)	+= rockit-ko/
++obj-$(CONFIG_ROCKCHIP_THUNDER_BOOT)	+= kmpp/
+-- 
+2.39.5

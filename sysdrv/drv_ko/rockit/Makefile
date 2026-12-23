@@ -62,16 +62,4 @@ clean:
 	@echo "$(PKG_NAME_ROCKIT_KO) clean done"
 ################################################################################
 __RELEASE__: # DO NOT RUN THIS TARGET
-ifeq ($(RK_ENABLE_FASTBOOT),y)
-ifneq ($(SYSDRV_KERNEL_OBJS_OUTPUT_DIR),)
-	$(call MAROC_PKG_RELEASE_ASM_NEW, $(ROCKIT_CURRENT_DIR),$(PKG_NAME_ROCKIT_KO), $(__ROCKIT_BUILD_OBJ_DIR__))
-else
-	$(call MAROC_PKG_RELEASE_ASM, $(ROCKIT_CURRENT_DIR),$(PKG_NAME_ROCKIT_KO))
-endif
-	@echo -n "ifneq ($$" >> $(ROCKIT_CURRENT_DIR)/release_rockit-ko_rv1106_arm_asm/Makefile
-	@echo "(CONFIG_ROCKCHIP_THUNDER_BOOT_SERVICE),y)" >> $(ROCKIT_CURRENT_DIR)/release_rockit-ko_rv1106_arm_asm/Makefile
-	@echo "rockit-ko-objs += ../fakecode.o" >> $(ROCKIT_CURRENT_DIR)/release_rockit-ko_rv1106_arm_asm/Makefile
-	@echo "endif" >> $(ROCKIT_CURRENT_DIR)/release_rockit-ko_rv1106_arm_asm/Makefile
-else
 	$(call MAROC_PKG_RELEASE, $(ROCKIT_CURRENT_DIR),$(PKG_NAME_ROCKIT_KO),$(PKG_OUT))
-endif

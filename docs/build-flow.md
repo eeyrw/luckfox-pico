@@ -154,13 +154,13 @@ make -C sysdrv kernel
 - `RK_KERNEL_CMDLINE_FRAGMENT`（当前含分区/bootargs 参数）
 - 内核 out 目录：`<RK_WORK_DIR>/objs_kernel/`（`SYSDRV_KERNEL_OBJS_OUTPUT_DIR`）
   - recovery 构建时使用 `<RK_WORK_DIR>/objs_kernel_recovery/`
-- 外部驱动源码（仅 solution 设置 `RK_SOLUTION_SYSDRV_DRIVER_MODULES=y` 时参与）：
-  - `sysdrv/drv_ko/rockit/`
-  - `sysdrv/drv_ko/kmpp/`
+- solution kernel source overlay（如 fastboot 的 `solutions/fastboot/kernel/prebuilt/`，
+  提供内置 `rockit-ko`/`kmpp` 源文件）与 solution kernel patch（添加 Kbuild 条目）
 
 **流程**
 
-1. 通过 `sync-patched-source.sh` 从 vendor 基线准备 `<RK_WORK_DIR>/kernel_src/` 并应用 patch
+1. 通过 `sync-patched-source.sh` 从 vendor 基线准备 `<RK_WORK_DIR>/kernel_src/`，应用
+   common/solution patch，再复制 solution kernel source overlay
 2. 在 `O=<RK_WORK_DIR>/objs_kernel` 下配置 defconfig/fragment（增量构建，不再每次 mrproper）
 3. 构建 `rv1106g-luckfox-pico-pro-max.img`
    - 编译 `dtb`、`zImage`、`Image.gz`、`Image`

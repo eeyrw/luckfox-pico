@@ -10,7 +10,6 @@
 export RK_BUILD_APP_TO_OEM_PARTITION=n
 export RK_ENABLE_FASTBOOT=y
 export RK_SOLUTION_KERNEL_OUTPUT_DIR=fastboot
-export RK_SOLUTION_SYSDRV_DRIVER_MODULES=y
 export RK_ENABLE_RNDIS=y
 export RK_TINY_META=n
 export RK_UBOOT_RKBIN_MCU_CFG=rv1106_evb-SC3338-ADC
@@ -21,6 +20,8 @@ unset RK_CAMERA_SENSOR_CAC_BIN
 unset RK_ENABLE_WIFI_CHIP
 export RK_CAMERA_SENSOR_IQFILES=sc3338_FKO1_30IRC-F16.bin
 
+solution_add_kernel_patch_dir "kernel/patches"
+solution_add_kernel_source_overlay "kernel/prebuilt"
 solution_add_rootfs_overlay "rootfs/overlay"
 solution_set_hook pre-oem "hooks/pre-oem.sh"
 export RK_RECOVERY_KERNEL_DEFCONFIG_FRAGMENT="$(solution_project_relpath "kernel/config/rv1106-tb.config") $(solution_project_relpath "kernel/config/rv1106-recovery.config")"
