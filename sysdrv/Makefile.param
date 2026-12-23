@@ -47,7 +47,8 @@ endif
 export SYSDRV_JOBS
 
 SYSDRV_OPTS := -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64
-KERNEL_DIR := $(CURRENT_DIR)/source/kernel
+# Preserve board-local kernel worktree passed by parent make (patched source).
+KERNEL_DIR ?= $(CURRENT_DIR)/source/kernel
 
 ifeq ($(SYSDRV_CROSS),arm-rockchip830-linux-uclibcgnueabihf)
 SYSDRV_LIB_TYPE := uclibc

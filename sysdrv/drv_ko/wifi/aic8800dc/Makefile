@@ -19,7 +19,7 @@ MAKEFLAGS +=-j$(shell nproc)
 ifeq ($(CONFIG_PLATFORM_ROCKCHIP), y)
 ARCH ?= arm
 CROSS_COMPILE ?= arm-rockchip830-linux-uclibcgnueabihf-
-KDIR  := ../../../source/kernel
+KDIR  ?= $(KERNEL_DIR)
 ccflags-y += -DANDROID_PLATFORM
 ccflags-y += -DCONFIG_PLATFORM_ROCKCHIP
 endif
@@ -58,7 +58,7 @@ CROSS_COMPILE =
 endif
 all: modules
 modules:
-	make -C $(KDIR) M=$(shell pwd) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) modules
+	make -C $(KDIR) M=$(shell pwd) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) modules
 	$(CROSS_COMPILE)strip --strip-debug $(shell pwd)/*/*.ko
 	cp $(shell pwd)/aic8800_fdrv/aic8800_fdrv.ko $(M_OUT_DIR)
 	cp $(shell pwd)/aic8800_btlpm/aic8800_btlpm.ko $(M_OUT_DIR)
