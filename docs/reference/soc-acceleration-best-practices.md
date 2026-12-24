@@ -661,15 +661,23 @@ RK_MPI_VENC_DestroyChn(chn);
 
 ### 10.5.1 VENC 的另一种消费方式：本地 WebRTC tap
 
-`project/solutions/uvc/app/uvc_app/uvc/uvc_tap.cpp` 给出不经过 UVC gadget 的 VENC
-消费示例：按配置初始化 ISP/VI/VPSS/VENC 并 `RK_MPI_SYS_Bind` 后，使用
+`project/solutions/uvc/app/uvc_app/uvc/uvc_share.cpp` 给出在运行中的 UVC 应用内
+并发消费 VENC 的示例：UVC 主码流使用 VI ch1 -> VPSS grp0 -> VENC ch0，WebRTC
+共享码流使用独立 VI ch0 直连 VENC ch1（`RK_MPI_SYS_Bind` 零拷贝链路），
+`rk_mpi_uvc` 启动时即创建 `webrtc share` 线程监听 Unix socket。编码线程用
 `RK_MPI_VENC_GetStream` 取 `VENC_STREAM_S`/`VENC_PACK_S`，读取前对每个 pack 的
-`pMbBlk` 调用 `RK_MPI_SYS_MmzFlushCache(blk, RK_TRUE)`，再对 `RK_MPI_MB_Handle2VirAddr`
-返回的基址直接 `memcpy`（此路径 `u32Offset` 不是 CPU 读取偏移），最后
-`RK_MPI_VENC_ReleaseStream`。示例输出 Baseline H.264、按分辨率限制 2/4/6 Mbps、
-`gop=fps`，经 Unix socket 交给 Go/Pion `rk_webrtc` 打包 RTP；完整部署/实测见
-[WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md)。同样要注意：VENC 每路输出
-只能绑定一种下游消费者，调试 tap 时不要和 UVC host STREAMON 同时占用摄像头。
+`pMbBlk` 调用 `RK_MPI_SYS_MmzFlushCache(blk, RK_TRUE)`，再对
+`RK_MPI_MB_Handle2VirAddr` 返回的基址直接 `memcpy`（此路径 `u32Offset` 不是 CPU
+读取偏移），最后 `RK_MPI_VENC_ReleaseStream`；输出 Baseline H.264、支持通过控制
+socket 动态改分辨率/码率，经 Unix socket 交给 Go/Pion `rk_webrtc` 打包 RTP。
+
+资源边界：RV1106 VI 实际只有 ch0/1/2 可用（头文件写 6，但 `EnableChn` 3 及以上
+失败）；ch1=UVC、ch2=NN 人脸、ch0=WebRTC 共享码流，因此 WebRTC 活跃时 UVC 的 RVE
+统计/风格化线程会跳过。VENC 每路输出只能绑定一种下游消费者；UVC STREAMOFF 时若
+共享码流活跃，不能禁用整个 VI device 或同时销毁通道。配置变更时只改码率应原地
+`RK_MPI_VENC_SetChnAttr`；必须停/启最后一个 VI 通道时，要在其后复位 ISP/3A
+（`camera_control_stop/start`），否则 AWB/CCM/LSC 会掉到 OFF 导致画面发黄。完整部署/实测见
+[WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md)。
 
 ### 10.6 RGA（2D 缩放/裁剪/格式转换/合成）
 

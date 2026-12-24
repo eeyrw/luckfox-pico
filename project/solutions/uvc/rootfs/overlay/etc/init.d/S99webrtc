@@ -1,0 +1,67 @@
+#!/bin/sh
+# WebRTC share service for the UVC solution: attach to rk_mpi_uvc's background
+# H.264 share service (VI ch5 / VENC ch1) so browser and USB UVC can be used
+# simultaneously. UVC solution packages /usr/bin/rk_webrtc into rootfs.
+
+APP=/usr/bin/rk_webrtc
+LOG=/tmp/rk_webrtc.log
+PID=/tmp/rk_webrtc.pid
+
+start_app() {
+	if pidof rk_webrtc >/dev/null 2>&1; then
+		echo "webrtc: already running"
+		return 0
+	fi
+	[ -x "$APP" ] || {
+		echo "webrtc: missing $APP" >&2
+		return 1
+	}
+	rm -f "$LOG"
+	nohup "$APP" --socket /tmp/rk_cam_h264.sock \
+		--ctl-socket /tmp/rk_cam_h264_ctl.sock \
+		>"$LOG" 2>&1 </dev/null &
+	echo $! > "$PID"
+	echo "webrtc: started"
+}
+
+stop_app() {
+	if pidof rk_webrtc >/dev/null 2>&1; then
+		killall rk_webrtc 2>/dev/null || true
+		i=0
+		while pidof rk_webrtc >/dev/null 2>&1 && [ "$i" -lt 10 ]; do
+			sleep 1
+			i=$((i + 1))
+		done
+		if pidof rk_webrtc >/dev/null 2>&1; then
+			killall -9 rk_webrtc 2>/dev/null || true
+		fi
+	fi
+	rm -f "$PID"
+	echo "webrtc: stopped"
+}
+
+case "$1" in
+start)
+	start_app
+	;;
+stop)
+	stop_app
+	;;
+restart | reload)
+	stop_app
+	sleep 1
+	start_app
+	;;
+status)
+	if pidof rk_webrtc >/dev/null 2>&1; then
+		echo "webrtc: running"
+	else
+		echo "webrtc: stopped"
+		return 1
+	fi
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart|status}" >&2
+	exit 1
+	;;
+esac

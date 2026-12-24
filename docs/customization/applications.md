@@ -14,13 +14,12 @@
 ```text
 project/
 ├── solutions/
-│   ├── uvc/app/          # 原 project/app/uvc_app_tiny（UVC 应用）
+│   ├── uvc/app/          # UVC 应用 + rk_webrtc/（WebRTC 前端，随 solution 打包）
 │   ├── audio_rt/app/     # 原 project/app/fluidsynth_rt（RT 合成器）
 │   └── fastboot/         # Fastboot/Thunder Boot 方案资源
 └── app/
     ├── Makefile.param    # 应用包公共工具链/媒体库路径配置
     ├── rve_demo/         # RVE 其他算子独立 demo/smoke test（不随固件打包）
-    ├── rk_webrtc/        # WebRTC 浏览器实时摄像头后端（Go/Pion，独立部署到 rootfs）
     ├── rk_smart_door/    # 从 archive 移出的 Smart Door demo（调研/移植中）
     └── archive/          # 不再用于当前 SBC 板级流程的旧应用，仅作参考
         ├── component/
@@ -30,8 +29,8 @@ project/
         └── wifi_app/
 ```
 
-> `app.sh` 直接支持 `uvc_tiny`、`fluidsynth_rt`、`rk_webrtc`，也可以通过显式
-> `RK_APP_TYPE` 调用普通应用目录；归档源码保留仅供查阅，不保证与当前板级配置一致。
+> `app.sh` 直接支持 `uvc_tiny`、`fluidsynth_rt`，也可以通过显式 `RK_APP_TYPE`
+> 调用普通应用目录，`rk_webrtc` 源码位于 UVC solution 内（见下）；归档源码保留仅供查阅，不保证与当前板级配置一致。
 
 ## 1. 构建与部署
 
@@ -48,10 +47,15 @@ project/
 
 - `firmware` 阶段会调用 UVC 的 `project/solutions/uvc/hooks/pre-oem.sh` 编译
   `project/solutions/uvc/app`，把 `rk_mpi_uvc`、`rkuvc.ini`、`uvc_mpi_cfg.conf` 和
-  RockIVA 模型安装到 `stage/oem/usr`，随后打进 `oem.img`；
-- rootfs overlay 写入 `/etc/luckfox-usb-gadget.mode`（`uvc-ncm-adb`）和
-  `/etc/init.d/S99uvc`；上电时依次加载内核模块（S22）、建立 USB gadget（S50）、
-  启动 `rk_mpi_uvc`（S99），日志写到板端 `/tmp/app.log`。
+  RockIVA 模型安装到 `stage/oem/usr`，随后打进 `oem.img`；同一钩子还会编译
+  `project/solutions/uvc/app/rk_webrtc`（Go 1.24+，构建前把 Go 加入 PATH 或设置
+  `RK_WEBRTC_GO`），把静态二进制安装到 rootfs `stage/rootfs/usr/bin/rk_webrtc`；
+- rootfs overlay 写入 `/etc/luckfox-usb-gadget.mode`（`uvc-ncm-adb`）、
+  `/etc/init.d/S99uvc` 和 `/etc/init.d/S99webrtc`；上电时依次加载内核模块（S22）、
+  建立 USB gadget（S50）、启动 `rk_mpi_uvc`（S99uvc，日志 `/tmp/app.log`）、启动
+  `rk_webrtc`（S99webrtc，日志 `/tmp/rk_webrtc.log`）。`rk_mpi_uvc` 进程内同时
+  运行 UVC 主码流和 `webrtc share` 共享码流（VI ch0 直连 VENC ch1），因此 USB
+  UVC 与 WebRTC 浏览器可同时使用。
 
 ```bash
 ./build.sh --board BoardConfig-pro-max-nand-uvc.mk all
@@ -100,6 +104,9 @@ make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
 - 暴露 MJPEG/H264/H265 480p/720p/1080p@30fps，不暴露 YUYV；
 - 集成 RockIVA RV1106 PFP 人脸检测与分块 RGN OSD 人脸框叠加，模型安装到
   `/oem/usr/share/rockiva/object_detection_pfp.data`；
+- 进程内 `webrtc share` 服务使用 VI ch0 直连 VENC ch1 向 `/tmp/rk_cam_h264*.sock`
+  提供 H.264，供 `rk_webrtc` 浏览器预览；WebRTC 占用 ch0 时 UVC 的 RVE 统计/效果
+  跳过，人脸检测/OSD 仍可用；
 - 启动链中的内核模块加载和 USB gadget 由板级 overlay 脚本负责，应用不再携带
   `RkLunch.sh`/`usb_config.sh`。
 
@@ -117,20 +124,18 @@ make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
 - 详情与 1812 重负载、RT 对照数据见
   [FluidSynth 实时合成器](../topics/fluidsynth-rt.md)。
 
-### `rk_webrtc/`
+### `rk_webrtc/`（UVC solution 内置）
 
-- Go/Pion 静态 ARMv7 WebRTC 后端，内置 Chrome 页面；PC 浏览器打开
-  `http://172.32.0.93:8080/` 直接接收摄像头 H.264 实时画面；
-- `app.sh rk_webrtc build` 需要 Go 1.24+（可 `GO=/path/to/go` 指定）；部署路径是
-  **rootfs `/usr/bin/rk_webrtc`**（不是 `/oem/usr`，因为二进制约 11 MB、`/oem` 余量小）；
-- 启动 `rk_webrtc --stop-uvc` 会停 `S99uvc` 并拉起 `rk_mpi_uvc --tap` 编码子进程；
-  默认 1280×720@30、4000 kbps，支持 `RK_WEBCAM_WIDTH/HEIGHT/FPS/BITRATE` 或
-  `--width/--height/--fps/--bitrate`，网页上也可选 16:9 分辨率和码率；
-- 构建/部署/运行：`./project/scripts/debug/app.sh rk_webrtc all`，查看状态
-  `./project/scripts/debug/app.sh rk_webrtc status`，停止
-  `./project/scripts/debug/app.sh rk_webrtc stop`（恢复 UVC 执行
-  `/etc/init.d/S99uvc start`）；
-- 架构、信令、实测性能、限制和排错详见
+- 源码在 `project/solutions/uvc/app/rk_webrtc/`，Go/Pion 静态 ARMv7 前端，内置
+  Chrome 页面；跟随 UVC solution 构建到 rootfs `/usr/bin/rk_webrtc`，
+  `/etc/init.d/S99webrtc` 开机自启，与 `rk_mpi_uvc`（USB UVC）同时运行；
+- 浏览器打开 `http://192.168.10.93:8080/`（eth0）或 `http://172.32.0.93:8080/`
+  （USB NCM）；默认 1280×720@30、4000 kbps，网页可选 16:9 分辨率和码率；
+- `rk_webrtc` 只 attach `rk_mpi_uvc` 的共享 socket，不再启动/停止相机子进程；
+  `app.sh rk_webrtc run` 会确保 `S99uvc` 运行并重起前端，`stop` 只停前端；
+- 构建固件需 Go 1.24+；迭代可 `GO=/path/to/go ./project/scripts/debug/app.sh
+  rk_webrtc build/deploy/run/status`；
+- 架构、共享通道、`/config` API、实测性能与排错详见
   [WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md)。
 
 ### `rve_demo/`

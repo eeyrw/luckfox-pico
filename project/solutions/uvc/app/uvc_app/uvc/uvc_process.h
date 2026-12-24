@@ -43,6 +43,8 @@ extern "C" {
 }
 #endif
 
+int uvc_process_is_active(void);
+
 class UVCProcess {
 public:
   explicit UVCProcess();

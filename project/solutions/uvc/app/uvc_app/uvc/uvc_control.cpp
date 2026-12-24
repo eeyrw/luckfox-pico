@@ -38,6 +38,7 @@
 #include "uvc_log.h"
 #include "uvc_process_unit.h"
 #include "uvc_video.h"
+#include "uvc_share.h"
 #include <fcntl.h>
 #include <map>
 #include <pthread.h>
@@ -203,7 +204,7 @@ int uvc_control_loop(void) {
   unsigned int i;
   for (i = 0; i < CAM_MAX_NUM; i++) {
     if (uvc_ctrl[i].stop) {
-      if (camera_stop_callback)
+      if (camera_stop_callback && !uvc_share_camera_active())
         camera_stop_callback(i);
       uvc_ctrl[i].stop = false;
     }
@@ -385,7 +386,7 @@ void uvc_control_streamoff(int video_id) {
    * stream on"), which turned off GAMMA/CCM/LSC/BAY3D and produced a very
    * dark, noisy picture.
    */
-  if (was_running && camera_stop_callback) {
+  if (was_running && camera_stop_callback && !uvc_share_camera_active()) {
     for (unsigned int i = 0; i < CAM_MAX_NUM; i++) {
       if (uvc_ctrl[i].id == video_id) {
         camera_stop_callback(i);

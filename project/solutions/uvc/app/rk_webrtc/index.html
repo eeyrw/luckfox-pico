@@ -51,7 +51,7 @@
 </div>
 <main>
   <video id="video" autoplay muted playsinline></video>
-  <div class="hint">浏览器通过 WebRTC 直接接收板端 H.264 实时画面；切换分辨率/码率会重启板端编码管线并自动重连。</div>
+  <div class="hint">浏览器通过 WebRTC 直接接收板端 H.264 实时画面，可与 USB UVC 摄像头同时使用；切换分辨率/码率只重启 WebRTC 共享编码管线并自动重连。</div>
 </main>
 <script>
 const video = document.getElementById('video');

@@ -486,6 +486,10 @@ RK_S32 uvc_venc_config(UVC_MPI_CFG *uvcCfg) {
   return s32Ret;
 }
 
+RK_S32 uvc_venc_set_chn_attr(UVC_MPI_CFG uvcCfg) {
+  return config_venc_chn_attr(uvcCfg);
+}
+
 RK_S32 uvc_venc_start(UVC_MPI_CFG uvcCfg) {
   RK_S32 s32Ret = RK_FAILURE;
   VENC_RECV_PIC_PARAM_S stRecvParam;

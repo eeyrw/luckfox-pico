@@ -1,23 +1,20 @@
-ifeq ($(APP_PARAM),)
-APP_PARAM := ../Makefile.param
-include $(APP_PARAM)
-endif
-
 export LC_ALL=C
 SHELL := /bin/bash
 
 CURRENT_DIR := $(shell pwd)
 PKG_NAME := rk_webrtc
-PKG_BIN ?= out
-PKG_BUILD ?= build
 GO ?= go
+ifneq ($(strip $(RK_APP_OUTPUT)),)
+PKG_BIN := $(RK_APP_OUTPUT)
+else
+PKG_BIN ?= out
+endif
 RELEASE_BIN := $(PKG_BIN)/bin/rk_webrtc
 
 .PHONY: all clean distclean info
 
 all: $(RELEASE_BIN)
 	@echo "build $(PKG_NAME) done"
-	$(call MAROC_COPY_PKG_TO_APP_OUTPUT, $(RK_APP_OUTPUT), $(PKG_BIN))
 
 $(RELEASE_BIN): main.go index.html go.mod go.sum
 	@command -v "$(GO)" >/dev/null 2>&1 || { \
@@ -30,10 +27,10 @@ $(RELEASE_BIN): main.go index.html go.mod go.sum
 
 info:
 	@echo "GO: $(GO)"
-	@echo "RK_APP_OUTPUT: $(RK_APP_OUTPUT)"
 	@echo "Go toolchain: $(shell $(GO) version 2>/dev/null || echo 'not found')"
+	@echo "PKG_BIN: $(PKG_BIN)"
 
 clean:
-	rm -rf $(PKG_BIN) $(PKG_BUILD)
+	rm -rf out build
 
 distclean: clean

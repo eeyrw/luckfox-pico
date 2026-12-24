@@ -24,7 +24,7 @@
 | SPI NAND 上 UBIFS 只读/IO 错误/SFC timeout | 本文第 13 节 |
 | UVC 画面发暗、重复启停后 ISP 异常 | [UVC 应用试跑指南](../topics/uvc-app.md#5-图像发暗--噪点大--颜色异常)、本文第 14 节 |
 | UVC/ADB 热切换、DWC3 卡死、RGN OSD 异常 | 本文第 15 节 |
-| Chrome 打不开 WebRTC 页面/无画面、摄像头被 UVC 占用 | [WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md)、本文第 18 节 |
+| WebRTC 页面无画面、USB UVC 只有 5/15fps、RVE 统计在 WebRTC 下不显示 | [WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md)、本文第 18 节 |
 | `clean` 后状态异常、stage stamp/输出目录混乱 | 本文第 12/16 节、[在线调试与更新](../getting-started/debug-update.md) |
 | 板子标称 256M，`htop` 只看到约 180M | [内存布局与 CMA 预留](memory-layout.md)、本文第 1 节 |
 
@@ -392,19 +392,41 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
   `rve effect: started mode=...`。详见
   [UVC 应用试跑指南 §4.3](../topics/uvc-app.md)。
 
-## 18. WebRTC 浏览器实时预览（2026-12-24）
+## 18. WebRTC 浏览器实时预览与 USB UVC 并发（2026-12-24）
 
-- **WebRTC 浏览器实时预览（`rk_webrtc` + `rk_mpi_uvc --tap`）**：默认 1280×720@30、
-  4000 kbps 已验证 Chrome 通过 `http://172.32.0.93:8080/` 直接接收 H.264（DTLS-SRTP），
-  网页可选择 640×360/960×540/1280×720/1920×1080（均为 16:9）和 1/2/4/6/8/12 Mbps，
-  切换后自动重启 tap/重连；两个 Chrome 页签同时连接均约 30fps、丢包 0；服务部署在
-  rootfs `/usr/bin/rk_webrtc`，不占 `/oem`。SC3336 是 16:9（2304×1296），不要用
-  640×480 直接看，否则整幅画面会被压成 4:3。启动时必须先停 `S99uvc` 释放摄像头（`app.sh rk_webrtc run` 自动处理），
-  运行期间 `S99uvc status` 可能因看到 `rk_mpi_uvc --tap` 子进程而误报 running；停止
-  WebRTC 后再 `/etc/init.d/S99uvc start` 恢复 UVC。Chrome 页面走代理、PC 不在
-  `172.32.0.50/24` 或 `rk_webrtc.log` 有 `tap start failed` 时，先看
-  `/tmp/rk_webrtc.log`、`/tmp/rk_webrtc_tap.log` 与 `/healthz` 的 `frames` 是否增长；
-  排错细节见 [WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md#6-已知限制与排错)。
+- **UVC solution 已内置 WebRTC 并开机自启**：`pre-oem.sh` 同时构建 `rk_mpi_uvc`
+  （`/oem/usr`）和 `rk_webrtc`（rootfs `/usr/bin/rk_webrtc`），`S99uvc` + `S99webrtc`
+  自动启动。`rk_mpi_uvc` 进程内 `webrtc share` 使用 VI ch0 直连 VENC ch1，
+  USB UVC 主码流使用 VI ch1/VPSS grp0/VENC ch0，NN 检测使用 VI ch2；两路可同时
+  30fps（1280×720 MJPEG/H264 抓流与 WebRTC 同时实测）。Chrome 访问
+  `http://192.168.10.93:8080/` 或 `http://172.32.0.93:8080/`。
+- **USB UVC 只有 5fps / 15fps**：`/usr/sbin/luckfox-usb-gadget.sh` 的
+  `dwFrameInterval` 以前写入多行 `333333
+...`，configfs 只保留最后一项
+  （MJPEG/H264=2000000→5fps，HEVC=666666→15fps），还会经共享 ISP 拖慢 WebRTC。
+  现已改为单值 `333333`；用 `v4l2-ctl -d /dev/video0 --list-formats-ext` 应看到
+  MJPEG/H264/HEVC 都是 `0.033s (30.000 fps)`。
+- **网页应用码率/分辨率后画面发黄**：确认 `/proc/rkisp-vir0` 中
+  `AWBGAIN/CCM/LSC/GAMMA_OUT` 是否 `ON`。旧逻辑配置变化直接停/启 VI ch0 导致 ISP
+  3A/IQ 丢失（日志 `ANALYZER: stats/sof disorder`）；现在同分辨率改码率只更新 VENC
+  属性，分辨率变化时 UVC 空闲会调用 `camera_control_stop/start` 复位 ISP，UVC 活跃
+  则跳过复位。若仍发黄，可 `/etc/init.d/S99uvc restart`。
+- **没有 WebRTC 画面**：检查 `/etc/init.d/S99uvc status`、`/etc/init.d/S99webrtc status`；
+  `/tmp/app.log` 中应有 `webrtc share: listening ...`、`pipeline started ... VI chn=0
+  -> VENC chn=1` 和 `frames, 30.0 fps`；`/tmp/rk_webrtc.log` 应有
+  `share data connected`；`/healthz` 的 `frames` 应增长。S99uvc restart 后 Go 会自动
+  重试连接 `/tmp/rk_cam_h264*.sock`，无需重启 S99webrtc。若日志出现
+  `rve stats/rve effect`，WebRTC 启用时它们应被跳过（ch0 被 WebRTC 占用）。
+- **需要 RVE 统计/风格化效果**：`touch /tmp/uvc_webrtc_share_disable`，
+  `/etc/init.d/S99webrtc stop`，再 `/etc/init.d/S99uvc restart`，启动时跳过 share
+  服务并把 VI ch0 释放给 RVE；恢复时删除该文件并重启 S99uvc/S99webrtc。仅停
+  `S99webrtc` 不会释放 share 占用的 VI ch0。
+- **USB gadget 断连/画面异常**：不要 `kill -9 rk_mpi_uvc`；使用
+  `/etc/init.d/S99uvc restart`，必要时 `/usr/sbin/luckfox-usb-gadget.sh ncm-adb` 后
+  重启服务。WebRTC 与 UVC 共用摄像头/ISP 时若 UVC `STREAMOFF`，共享编码活跃会跳过
+  ISP 3A 复位与 VI device 关闭，避免打断浏览器流。
+- 详细架构、`/config` 切换分辨率/码率、实测数据见
+  [WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md)。
 
 ---
 

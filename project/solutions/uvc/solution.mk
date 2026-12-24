@@ -5,7 +5,8 @@
 #   - UVC gadget request tracking kernel patch
 #   - clean configfs gadget manager and boot init scripts
 #   - camera/ISP/MPP/NPU/RGA/rockit module loading order
-#   - rk_mpi_uvc application is built into /oem and auto-started at boot
+#   - rk_mpi_uvc is built into /oem, rk_webrtc into rootfs; both auto-start
+#     at boot and share the camera (UVC + WebRTC can be used simultaneously)
 
 solution_add_kernel_patch_dir "kernel/patches"
 solution_add_rootfs_overlay "rootfs/overlay"

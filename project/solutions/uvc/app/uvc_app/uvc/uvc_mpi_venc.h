@@ -44,6 +44,7 @@ typedef struct _uvcVencChnCtx {
 UVC_VENC_CHN_CTX_S uvc_get_venc_chn_ctx(UVC_MPI_CFG uvcCfg);
 
 RK_S32 uvc_venc_config(UVC_MPI_CFG *uvcCfg);
+RK_S32 uvc_venc_set_chn_attr(UVC_MPI_CFG uvcCfg);
 RK_S32 uvc_venc_start(UVC_MPI_CFG uvcCfg);
 RK_S32 uvc_venc_stop(UVC_MPI_CFG uvcCfg);
 

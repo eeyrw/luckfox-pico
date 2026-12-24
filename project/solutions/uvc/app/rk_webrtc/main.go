@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	_ "embed"
 	"encoding/binary"
@@ -13,7 +14,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"strconv"
 	"strings"
@@ -29,15 +29,13 @@ import (
 var indexHTML []byte
 
 type tapConfig struct {
-	bin      string
-	socket   string
-	logPath  string
-	width    int
-	height   int
-	fps      int
-	bitrate  int
-	stopUVC  bool
-	httpAddr string
+	socket    string
+	ctlSocket string
+	httpAddr  string
+	width     int
+	height    int
+	fps       int
+	bitrate   int
 }
 
 type tapSettings struct {
@@ -74,10 +72,9 @@ type h264Cache struct {
 	frameCnt uint64
 }
 
-type activeTap struct {
+type activeConn struct {
 	mu   sync.Mutex
 	conn net.Conn
-	cmd  *exec.Cmd
 }
 
 var globalCache = &h264Cache{}
@@ -92,14 +89,6 @@ func envInt(name string, def, min, max int) int {
 		return def
 	}
 	return n
-}
-
-func envBool(name string, def bool) bool {
-	v := strings.ToLower(strings.TrimSpace(os.Getenv(name)))
-	if v == "" {
-		return def
-	}
-	return v == "1" || v == "true" || v == "yes" || v == "on"
 }
 
 func defaultBitrate(width, height int) int {
@@ -130,33 +119,31 @@ func (c *runtimeConfig) snapshot() tapSettings {
 	return tapSettings{Width: c.width, Height: c.height, FPS: c.fps, Bitrate: c.bitrate}
 }
 
-func (c *runtimeConfig) update(width, height, fps, bitrate int) (bool, error) {
+func (c *runtimeConfig) candidate(width, height, fps, bitrate int) (tapSettings, bool, error) {
 	if !isAllowedResolution(width, height) {
-		return false, fmt.Errorf("unsupported resolution %dx%d (16:9 presets only)", width, height)
+		return tapSettings{}, false, fmt.Errorf("unsupported resolution %dx%d (16:9 presets only)", width, height)
 	}
-	c.mu.RLock()
-	cur := tapSettings{Width: c.width, Height: c.height, FPS: c.fps, Bitrate: c.bitrate}
-	c.mu.RUnlock()
+	cur := c.snapshot()
 	if fps == 0 {
 		fps = cur.FPS
 	}
 	if fps < 10 || fps > 60 {
-		return false, fmt.Errorf("fps must be 10..60")
+		return tapSettings{}, false, fmt.Errorf("fps must be 10..60")
 	}
 	if bitrate == 0 {
 		bitrate = defaultBitrate(width, height)
 	}
 	if bitrate < 200 || bitrate > 20000 {
-		return false, fmt.Errorf("bitrate must be 200..20000 kbps")
+		return tapSettings{}, false, fmt.Errorf("bitrate must be 200..20000 kbps")
 	}
 	next := tapSettings{Width: width, Height: height, FPS: fps, Bitrate: bitrate}
-	if next == cur {
-		return false, nil
-	}
+	return next, next != cur, nil
+}
+
+func (c *runtimeConfig) set(s tapSettings) {
 	c.mu.Lock()
-	c.width, c.height, c.fps, c.bitrate = width, height, fps, bitrate
+	c.width, c.height, c.fps, c.bitrate = s.Width, s.Height, s.FPS, s.Bitrate
 	c.mu.Unlock()
-	return true, nil
 }
 
 func h264Codec() webrtc.RTPCodecCapability {
@@ -186,39 +173,25 @@ func newAPI() *webrtc.API {
 
 func main() {
 	cfg := tapConfig{
-		bin:      getenvDefault("RK_WEBCAM_TAP_BIN", "/oem/usr/bin/rk_mpi_uvc"),
-		socket:   getenvDefault("RK_WEBCAM_SOCKET", "/tmp/rk_cam_h264.sock"),
-		logPath:  getenvDefault("RK_WEBCAM_TAP_LOG", "/tmp/rk_webrtc_tap.log"),
-		width:    envInt("RK_WEBCAM_WIDTH", 1280, 320, 1920),
-		height:   envInt("RK_WEBCAM_HEIGHT", 720, 240, 1080),
-		fps:      envInt("RK_WEBCAM_FPS", 30, 10, 60),
-		bitrate:  envInt("RK_WEBCAM_BITRATE", 0, 0, 20000),
-		stopUVC:  envBool("RK_WEBCAM_STOP_UVC", false),
-		httpAddr: getenvDefault("RK_WEBCAM_HTTP", ":8080"),
+		socket:    getenvDefault("RK_WEBCAM_SOCKET", "/tmp/rk_cam_h264.sock"),
+		ctlSocket: getenvDefault("RK_WEBCAM_CTL_SOCKET", "/tmp/rk_cam_h264_ctl.sock"),
+		httpAddr:  getenvDefault("RK_WEBCAM_HTTP", ":8080"),
+		width:     envInt("RK_WEBCAM_WIDTH", 1280, 320, 1920),
+		height:    envInt("RK_WEBCAM_HEIGHT", 720, 240, 1080),
+		fps:       envInt("RK_WEBCAM_FPS", 30, 10, 60),
+		bitrate:   envInt("RK_WEBCAM_BITRATE", 0, 0, 20000),
 	}
-	flag.StringVar(&cfg.bin, "tap-bin", cfg.bin, "rk_mpi_uvc binary path")
-	flag.StringVar(&cfg.socket, "socket", cfg.socket, "Unix socket for H264 tap")
-	flag.StringVar(&cfg.logPath, "tap-log", cfg.logPath, "tap child log file")
+	flag.StringVar(&cfg.socket, "socket", cfg.socket, "share data Unix socket")
+	flag.StringVar(&cfg.ctlSocket, "ctl-socket", cfg.ctlSocket, "share control Unix socket")
+	flag.StringVar(&cfg.httpAddr, "http", cfg.httpAddr, "HTTP listen address")
 	flag.IntVar(&cfg.width, "width", cfg.width, "camera width")
 	flag.IntVar(&cfg.height, "height", cfg.height, "camera height")
 	flag.IntVar(&cfg.fps, "fps", cfg.fps, "camera fps")
 	flag.IntVar(&cfg.bitrate, "bitrate", cfg.bitrate, "H264 bitrate in kbps (0=auto)")
-	flag.BoolVar(&cfg.stopUVC, "stop-uvc", cfg.stopUVC, "stop /etc/init.d/S99uvc before starting tap")
-	flag.StringVar(&cfg.httpAddr, "http", cfg.httpAddr, "HTTP listen address")
 	flag.Parse()
 
 	if cfg.bitrate == 0 {
 		cfg.bitrate = defaultBitrate(cfg.width, cfg.height)
-	}
-
-	if cfg.stopUVC {
-		log.Printf("stopping S99uvc to free camera")
-		cmd := exec.Command("/etc/init.d/S99uvc", "stop")
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
-			log.Printf("stop S99uvc failed: %v", err)
-		}
 	}
 
 	rc := &runtimeConfig{
@@ -234,17 +207,10 @@ func main() {
 	}
 	api := newAPI()
 
-	_ = os.Remove(cfg.logPath)
-	tapLog, err := os.OpenFile(cfg.logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		log.Fatalf("open tap log: %v", err)
-	}
-	defer tapLog.Close()
-
 	stop := make(chan struct{})
 	tapDone := make(chan struct{})
-	var active activeTap
-	go runTapSupervisor(cfg, rc, track, tapLog, stop, &active, tapDone)
+	var active activeConn
+	go runTapClient(cfg, rc, track, stop, &active, tapDone)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -265,7 +231,7 @@ func main() {
 			frames, cur.Width, cur.Height, cur.FPS, cur.Bitrate)
 	})
 	mux.HandleFunc("/config", func(w http.ResponseWriter, r *http.Request) {
-		handleConfig(w, r, rc, &active)
+		handleConfig(w, r, cfg, rc)
 	})
 	mux.HandleFunc("/offer", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -277,7 +243,7 @@ func main() {
 
 	srv := &http.Server{Addr: cfg.httpAddr, Handler: mux}
 	go func() {
-		log.Printf("HTTP/WebRTC server listening on %s", cfg.httpAddr)
+		log.Printf("HTTP/WebRTC server listening on %s (attach %s)", cfg.httpAddr, cfg.socket)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("http server: %v", err)
 		}
@@ -288,12 +254,103 @@ func main() {
 	<-sigCh
 	log.Printf("shutting down")
 	close(stop)
-	active.stop()
+	active.close()
 	_ = srv.Close()
 	select {
 	case <-tapDone:
-	case <-time.After(5 * time.Second):
-		log.Printf("timed out waiting for tap process")
+	case <-time.After(3 * time.Second):
+		log.Printf("timed out waiting for tap client")
+	}
+}
+
+func (a *activeConn) set(conn net.Conn) {
+	a.mu.Lock()
+	a.conn = conn
+	a.mu.Unlock()
+}
+
+func (a *activeConn) close() {
+	a.mu.Lock()
+	conn := a.conn
+	a.conn = nil
+	a.mu.Unlock()
+	if conn != nil {
+		_ = conn.Close()
+	}
+}
+
+func pushShareConfig(ctlSocket string, s tapSettings) error {
+	conn, err := net.DialTimeout("unix", ctlSocket, 500*time.Millisecond)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(1500 * time.Millisecond))
+	cmd := fmt.Sprintf("SET %d %d %d %d\n", s.Width, s.Height, s.FPS, s.Bitrate)
+	if _, err := io.WriteString(conn, cmd); err != nil {
+		return err
+	}
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		return err
+	}
+	line = strings.TrimSpace(line)
+	if !strings.HasPrefix(line, "OK ") {
+		return fmt.Errorf("share control: %s", line)
+	}
+	return nil
+}
+
+func waitOrStop(stop <-chan struct{}, d time.Duration) bool {
+	select {
+	case <-stop:
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+func runTapClient(cfg tapConfig, rc *runtimeConfig,
+	track *webrtc.TrackLocalStaticSample, stop <-chan struct{},
+	active *activeConn, done chan<- struct{}) {
+	defer close(done)
+	var lastErrLog time.Time
+	logRetry := func(format string, args ...any) {
+		if time.Since(lastErrLog) >= 5*time.Second {
+			log.Printf(format, args...)
+			lastErrLog = time.Now()
+		}
+	}
+	for {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		s := rc.snapshot()
+		if err := pushShareConfig(cfg.ctlSocket, s); err != nil {
+			logRetry("share control not ready (%s): %v", cfg.ctlSocket, err)
+			if !waitOrStop(stop, 200*time.Millisecond) {
+				return
+			}
+			continue
+		}
+		conn, err := net.DialTimeout("unix", cfg.socket, 300*time.Millisecond)
+		if err != nil {
+			logRetry("share data connect failed (%s): %v", cfg.socket, err)
+			if !waitOrStop(stop, 300*time.Millisecond) {
+				return
+			}
+			continue
+		}
+		active.set(conn)
+		log.Printf("share data connected %s", cfg.socket)
+		readTapFrames(conn, track, rc)
+		active.set(nil)
+		_ = conn.Close()
+		if !waitOrStop(stop, 300*time.Millisecond) {
+			return
+		}
 	}
 }
 
@@ -307,7 +364,8 @@ func writeJSONError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-func handleConfig(w http.ResponseWriter, r *http.Request, rc *runtimeConfig, active *activeTap) {
+func handleConfig(w http.ResponseWriter, r *http.Request, cfg tapConfig,
+	rc *runtimeConfig) {
 	switch r.Method {
 	case http.MethodGet:
 		writeJSON(w, http.StatusOK, rc.snapshot())
@@ -322,122 +380,24 @@ func handleConfig(w http.ResponseWriter, r *http.Request, rc *runtimeConfig, act
 			writeJSONError(w, http.StatusBadRequest, "bad json")
 			return
 		}
-		changed, err := rc.update(req.Width, req.Height, req.FPS, req.Bitrate)
+		next, changed, err := rc.candidate(req.Width, req.Height, req.FPS, req.Bitrate)
 		if err != nil {
 			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		cur := rc.snapshot()
 		if changed {
-			log.Printf("config changed: %dx%d@%d bitrate=%d kbps; restarting tap",
-				cur.Width, cur.Height, cur.FPS, cur.Bitrate)
-			active.stop()
+			if err := pushShareConfig(cfg.ctlSocket, next); err != nil {
+				writeJSONError(w, http.StatusBadGateway, "share control unavailable: "+err.Error())
+				return
+			}
+			rc.set(next)
+			log.Printf("config changed: %dx%d@%d bitrate=%d kbps",
+				next.Width, next.Height, next.FPS, next.Bitrate)
 		}
-		writeJSON(w, http.StatusOK, cur)
+		writeJSON(w, http.StatusOK, rc.snapshot())
 	default:
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
-}
-
-func (a *activeTap) set(conn net.Conn, cmd *exec.Cmd) {
-	a.mu.Lock()
-	a.conn = conn
-	a.cmd = cmd
-	a.mu.Unlock()
-}
-
-func (a *activeTap) stop() {
-	a.mu.Lock()
-	conn, cmd := a.conn, a.cmd
-	a.mu.Unlock()
-	if conn != nil {
-		_ = conn.Close()
-	}
-	if cmd != nil && cmd.Process != nil {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-	}
-}
-
-func runTapSupervisor(cfg tapConfig, rc *runtimeConfig,
-	track *webrtc.TrackLocalStaticSample, tapLog *os.File,
-	stop <-chan struct{}, active *activeTap, done chan<- struct{}) {
-	defer close(done)
-	for {
-		s := rc.snapshot()
-		conn, cmd, err := startTap(cfg, s, tapLog)
-		if err != nil {
-			log.Printf("tap start failed: %v", err)
-		} else {
-			active.set(conn, cmd)
-			readTapFrames(conn, track, s.FPS)
-			_ = conn.Close()
-			_ = cmd.Process.Signal(syscall.SIGTERM)
-			waitCh := make(chan error, 1)
-			go func() { waitCh <- cmd.Wait() }()
-			select {
-			case err := <-waitCh:
-				if err != nil {
-					log.Printf("tap process exited: %v", err)
-				}
-			case <-time.After(3 * time.Second):
-				_ = cmd.Process.Kill()
-				<-waitCh
-				log.Printf("tap process killed after timeout")
-			}
-			active.set(nil, nil)
-		}
-		select {
-		case <-stop:
-			return
-		case <-time.After(time.Second):
-		}
-	}
-}
-
-func startTap(cfg tapConfig, s tapSettings, tapLog *os.File) (net.Conn, *exec.Cmd, error) {
-	_ = os.Remove(cfg.socket)
-	cmd := exec.Command(cfg.bin, "--tap", "--tap-socket", cfg.socket)
-	env := os.Environ()
-	env = append(env,
-		"HOME=/oem",
-		"LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib",
-		"PATH=/oem/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-		"rk_mpi_uvc_log_level=2",
-		"RK_WEBCAM_SOCKET="+cfg.socket,
-		fmt.Sprintf("RK_WEBCAM_WIDTH=%d", s.Width),
-		fmt.Sprintf("RK_WEBCAM_HEIGHT=%d", s.Height),
-		fmt.Sprintf("RK_WEBCAM_FPS=%d", s.FPS),
-		fmt.Sprintf("RK_WEBCAM_BITRATE=%d", s.Bitrate),
-	)
-	cmd.Env = env
-	cmd.Stdout = tapLog
-	cmd.Stderr = tapLog
-	if err := cmd.Start(); err != nil {
-		return nil, nil, fmt.Errorf("start tap %s: %w", cfg.bin, err)
-	}
-	log.Printf("tap process started pid=%d %dx%d@%d bitrate=%d kbps socket=%s",
-		cmd.Process.Pid, s.Width, s.Height, s.FPS, s.Bitrate, cfg.socket)
-
-	var conn net.Conn
-	var dialErr error
-	for i := 0; i < 80; i++ {
-		conn, dialErr = net.DialTimeout("unix", cfg.socket, 200*time.Millisecond)
-		if dialErr == nil {
-			return conn, cmd, nil
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	_ = cmd.Process.Signal(syscall.SIGTERM)
-	waitCh := make(chan error, 1)
-	go func() { waitCh <- cmd.Wait() }()
-	select {
-	case <-waitCh:
-	case <-time.After(2 * time.Second):
-		_ = cmd.Process.Kill()
-		<-waitCh
-	}
-	return nil, nil, fmt.Errorf("connect tap socket %s: %v (see %s)",
-		cfg.socket, dialErr, cfg.logPath)
 }
 
 func getenvDefault(name, def string) string {
@@ -519,8 +479,10 @@ func handleOffer(w http.ResponseWriter, r *http.Request, api *webrtc.API,
 	log.Printf("offer answered (%dx%d@%d bitrate=%d)", cur.Width, cur.Height, cur.FPS, cur.Bitrate)
 }
 
-func readTapFrames(conn net.Conn, track *webrtc.TrackLocalStaticSample, fps int) {
-	duration := time.Second / time.Duration(fps)
+func readTapFrames(conn net.Conn, track *webrtc.TrackLocalStaticSample,
+	rc *runtimeConfig) {
+	var duration time.Duration
+	lastFPS := 0
 	for {
 		var hdr [4]byte
 		if _, err := io.ReadFull(conn, hdr[:]); err != nil {
@@ -531,6 +493,14 @@ func readTapFrames(conn net.Conn, track *webrtc.TrackLocalStaticSample, fps int)
 		if n == 0 || n > 16*1024*1024 {
 			log.Printf("invalid tap frame length %d", n)
 			return
+		}
+		fps := rc.snapshot().FPS
+		if fps != lastFPS {
+			if fps <= 0 {
+				fps = 30
+			}
+			duration = time.Second / time.Duration(fps)
+			lastFPS = fps
 		}
 		buf := make([]byte, n)
 		if _, err := io.ReadFull(conn, buf); err != nil {

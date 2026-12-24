@@ -130,7 +130,7 @@ configure_uvc_resolution_mjpeg() {
 	echo $((W * H * 20)) > "$DIR/dwMinBitRate"
 	echo $((W * H * 20)) > "$DIR/dwMaxBitRate"
 	echo $((W * H * 2)) > "$DIR/dwMaxVideoFrameBufferSize"
-	printf '333333\n666666\n1000000\n2000000\n' > "$DIR/dwFrameInterval"
+	echo 333333 > "$DIR/dwFrameInterval"
 }
 
 configure_uvc_resolution_h264() {
@@ -143,7 +143,7 @@ configure_uvc_resolution_h264() {
 	echo 333333 > "$DIR/dwDefaultFrameInterval"
 	echo $((W * H * 10)) > "$DIR/dwMinBitRate"
 	echo $((W * H * 10)) > "$DIR/dwMaxBitRate"
-	printf '333333\n400000\n500000\n666666\n1000000\n2000000\n' > "$DIR/dwFrameInterval"
+	echo 333333 > "$DIR/dwFrameInterval"
 	printf '\110\062\066\064\000\000\020\000\200\000\000\252\000\070\233\161' > "$UVC_F264_DIR/guidFormat"
 }
 
@@ -157,7 +157,7 @@ configure_uvc_resolution_h265() {
 	echo 333333 > "$DIR/dwDefaultFrameInterval"
 	echo $((W * H * 10)) > "$DIR/dwMinBitRate"
 	echo $((W * H * 10)) > "$DIR/dwMaxBitRate"
-	printf '333333\n400000\n500000\n666666\n' > "$DIR/dwFrameInterval"
+	echo 333333 > "$DIR/dwFrameInterval"
 	printf '\110\062\066\065\000\000\020\000\200\000\000\252\000\070\233\161' > "$UVC_F265_DIR/guidFormat"
 }
 

@@ -80,7 +80,7 @@
 这些文档是某个功能或硬件问题的深入记录，**不需要按顺序读**，做相关开发时再看：
 
 - [UVC 应用试跑指南](topics/uvc-app.md)
-- [WebRTC 浏览器实时摄像头](topics/webrtc-camera.md)
+- [WebRTC 浏览器实时摄像头](topics/webrtc-camera.md)：UVC solution 内置并自启，可与 USB UVC 同时使用。
 - [摄像头链路、ISP、MPP 与 SC3336](topics/camera-isp-mpp.md)
 - [音频栈、波束形成/AI 降噪与 ALSA](topics/audio.md)
 - [外部 I2S DAC（PCM5102A）](topics/external-i2s-pcm5102.md)

@@ -34,8 +34,12 @@ RVE 风格化效果（默认关闭，见 §4.3）。
    UVC + CDC-NCM + ADB 复合设备；保留 ADB，不创建 MTP/UMS/UAC/RNDIS/HID；
    `/usr/bin/usbdevice` 是 no-op stub，`S99usb0config` 配置 `usb0` 地址；
 3. `/etc/init.d/S99uvc`：启动 `/oem/usr/bin/rk_mpi_uvc -c /tmp/rkuvc.ini
-   -a /oem/usr/share/iqfiles`，日志写入 `/tmp/app.log`；不再经过 `RkLunch.sh` /
-   `RkLunch-stop.sh` / `usb_config.sh`。
+   -a /oem/usr/share/iqfiles`，日志写入 `/tmp/app.log`；进程内同时启动 `webrtc share`
+   后台服务（VI ch0/VENC ch1），不再经过 `RkLunch.sh` / `RkLunch-stop.sh` /
+   `usb_config.sh`；
+4. `/etc/init.d/S99webrtc`：启动 rootfs `/usr/bin/rk_webrtc` WebRTC 前端，attach 到
+   `rk_mpi_uvc` 的 `/tmp/rk_cam_h264*.sock`，`/tmp/rk_webrtc.log` 为日志；UVC 主机
+   同时使用同一摄像头，互不抢占。
 
 `rk_mpi_uvc` 由 solution 的 `hooks/pre-oem.sh` 在 `firmware` 阶段编译并安装到
 `/oem/usr/{bin,share}`（包含 `rkuvc.ini`、`uvc_mpi_cfg.conf` 和 RockIVA 模型）。
@@ -291,31 +295,37 @@ ISP/RKAIQ -> VI(UVC chn=1) -> VPSS -> VENC -> UVC（主码流保持原有 30fps 
 `rve effect: started mode=...`、`fps=... avg=..ms rve=..ms render=..ms errors=...`
 可在 `/tmp/app.log` 查看。
 
-## 4.4 WebRTC 浏览器实时预览（`rk_mpi_uvc --tap` + `rk_webrtc`）
+## 4.4 WebRTC 浏览器实时预览（UVC solution 内置，可与 USB UVC 同时使用）
 
-UVC solution 的 `rk_mpi_uvc` 新增了本地 `--tap [--tap-socket PATH]` 模式：不启动 UVC
-gadget，直接复用同一套 ISP/VI/VPSS/VENC 配置编码 H.264，并通过 Unix socket 输出
-`[4B BE len][Annex-B H.264 AU]`。配套的独立 Go/Pion 后端 `rk_webrtc` 消费该 socket，
-提供 HTTP 页面、`/offer` SDP 交换和 WebRTC H.264 推流，PC Chrome 打开
-`http://172.32.0.93:8080/` 即可实时观看，无需 UVC host `STREAMON`。
+UVC solution 的 `rk_mpi_uvc` 进程内新增 `webrtc share` 后台服务：复用同一摄像头/ISP
+会话，使用独立 VI ch0 直连 VENC ch1 编码 H.264，通过 Unix socket
+`/tmp/rk_cam_h264.sock` 输出，并通过 `/tmp/rk_cam_h264_ctl.sock` 接收分辨率/码率
+配置；USB UVC 主码流仍走 VI ch1 -> VPSS grp0 -> VENC ch0，因此主机抓 UVC 流与浏览器
+WebRTC 预览可以同时 30fps 运行。
+
+`solution/uvc` 的 `pre-oem` 钩子已经把 Go/Pion 前端 `rk_webrtc` 编译到 rootfs
+`/usr/bin/rk_webrtc`，并由 `/etc/init.d/S99webrtc` 开机自启（与 `S99uvc` 一起）。
 
 ```bash
 export BOARD_PASSWORD=luckfox
 ./project/scripts/debug/app.sh rk_webrtc build   # 需 Go 1.24+
-./project/scripts/debug/app.sh rk_webrtc deploy  # rootfs:/usr/bin/rk_webrtc
-./project/scripts/debug/app.sh rk_webrtc run     # 停 S99uvc，启动 tap + WebRTC :8080
+./project/scripts/debug/app.sh rk_webrtc deploy  # rootfs:/usr/bin/rk_webrtc + S99webrtc
+./project/scripts/debug/app.sh rk_webrtc run     # 确保 S99uvc 运行，重启 attach 前端
 ./project/scripts/debug/app.sh rk_webrtc status
-./project/scripts/debug/app.sh rk_webrtc stop    # 再 /etc/init.d/S99uvc start 可恢复 UVC
+./project/scripts/debug/app.sh rk_webrtc stop    # 只停前端，UVC 继续运行
 ```
 
-默认 1280×720@30、4000 kbps；网页顶部可直接选 16:9 分辨率
+默认 1280×720@30、4000 kbps；网页顶部可选 16:9 分辨率
 （640×360/960×540/1280×720/1920×1080）和码率（1/2/4/6/8/12 Mbps），应用后自动
-重启 tap 并重连。命令行/环境变量 `--width/--height/--fps/--bitrate` 或
-`RK_WEBCAM_WIDTH/HEIGHT/FPS/BITRATE` 可设启动默认值；tap 会关闭 NN/RVE/OSD 和
-`rve_effect`，把单核预算留给实时编码与 RTP。传感器的 2304×1296 画面是 16:9，
-WebRTC 不提供 640×480 等非 16:9 输出以免画面被压扁。完整架构、构建部署、`/config`
-信令 API、双客户端、各分辨率实测数据和排错见
-[WebRTC 浏览器实时摄像头](webrtc-camera.md)。
+重连；只改码率走 VENC 属性原地更新，不打断 ISP；改分辨率时 UVC 空闲则复位 ISP/3A
+以防画面发黄，UVC 正在推流则跳过复位以免打断 USB 抓流。浏览器打开 `http://192.168.10.93:8080/`（eth0）或
+`http://172.32.0.93:8080/`（USB NCM）。
+
+USB gadget 的帧间隔脚本也已修正为单值 `333333`（30fps）；之前多行写入会被
+`f_uvc` 只保留最后一行，导致主机协商到 MJPEG/H264 5fps、HEVC 15fps，并透过共享
+ISP 拖慢 WebRTC。注意 RV1106 实际只有 VI ch0/1/2 可用，WebRTC 占用 ch0 时 UVC 的
+RVE 统计/风格化效果会跳过（人脸检测与 OSD 人脸框仍正常）。完整架构、共享通道、
+`/config` API、实测数据和排错见 [WebRTC 浏览器实时摄像头](webrtc-camera.md)。
 
 ## 5. 图像发暗 / 噪点大 / 颜色异常
 

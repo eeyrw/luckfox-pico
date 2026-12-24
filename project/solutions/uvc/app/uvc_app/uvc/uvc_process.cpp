@@ -36,6 +36,7 @@
 #include "uvc_mpi_venc.h"
 #include "uvc_mpi_vi.h"
 #include "uvc_mpi_vpss.h"
+#include "uvc_share.h"
 #include "uvc_rve_effect.h"
 #include "uvc_rve_stats.h"
 #include "uvc_video.h"
@@ -58,6 +59,13 @@
 
 static pthread_mutex_t gUvcProcessLock = PTHREAD_MUTEX_INITIALIZER;
 static UVCProcess *gUvcProcess[CAM_MAX_NUM];
+static volatile int gUvcProcessActive;
+
+int uvc_process_is_active(void) { return gUvcProcessActive; }
+
+static int uvc_rve_effect_wanted(const UVC_MPI_CFG *cfg) {
+  return rve_effect_requested(cfg) && !uvc_share_vi_reserved();
+}
 
 typedef enum _UVC_FMT_TYPE {
   UVC_FMT_TYPE_DEBUG_YUYV_UVC = 0, // for debug
@@ -270,7 +278,7 @@ int UVCProcess::configVi() {
 #ifndef RK_ENABLE_FASTBOOT
   uvc_vi_config(&ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
   if (ctx->mUvcCfg.common_cfg.nn_enable &&
-      !rve_effect_requested(&ctx->mUvcCfg))
+      !uvc_rve_effect_wanted(&ctx->mUvcCfg))
     uvc_vi_config(&ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_NN);
 #endif
   ctx->viChnCtx = uvc_get_vi_chn_ctx(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
@@ -302,7 +310,7 @@ int UVCProcess::startVi() {
 #ifndef RK_ENABLE_FASTBOOT
   uvc_vi_start(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
   if (ctx->mUvcCfg.common_cfg.nn_enable &&
-      !rve_effect_requested(&ctx->mUvcCfg)) {
+      !uvc_rve_effect_wanted(&ctx->mUvcCfg)) {
     uvc_vi_start(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_NN);
     ctx->mNnViStarted = 1;
   }
@@ -318,7 +326,8 @@ int UVCProcess::stopVi() {
     uvc_vi_stop(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_NN);
     ctx->mNnViStarted = 0;
   }
-  uvc_vi_disable_dev(ctx->mUvcCfg);
+  if (!uvc_share_camera_active())
+    uvc_vi_disable_dev(ctx->mUvcCfg);
 #endif
   return 0;
 }
@@ -648,6 +657,7 @@ int UVCProcess::resetCtx() {
 int UVCProcess::startProcess() {
   RK_S32 s32Ret;
   UVCProcessCtx *ctx = getUVCProcessCtx(mCtx);
+  gUvcProcessActive = 1;
   ctx->mBuff =
       (UVCProcessBuff *)calloc(sizeof(UVCProcessBuff), ctx->mUvcBuffCount);
 
@@ -694,7 +704,9 @@ int UVCProcess::startProcess() {
   ctx->mThread = new std::thread(threadLoop, reinterpret_cast<void *>(this));
 
   int rve_effect_active = 0;
-  if (rve_effect_requested(&ctx->mUvcCfg)) {
+  if (rve_effect_requested(&ctx->mUvcCfg) && uvc_share_vi_reserved()) {
+    LOG_INFO("rve effect: skipped while WebRTC share owns VI ch0\n");
+  } else if (rve_effect_requested(&ctx->mUvcCfg)) {
     if (rve_effect_start(&ctx->mUvcCfg) == 0) {
       rve_effect_active = 1;
     } else {
@@ -711,7 +723,8 @@ int UVCProcess::startProcess() {
     if (ctx->mUvcCfg.osd_cfg.enable)
       osd_start(&ctx->mUvcCfg);
 
-    if (ctx->mUvcCfg.common_cfg.rve_stats_enable) {
+    if (ctx->mUvcCfg.common_cfg.rve_stats_enable &&
+        !uvc_share_vi_reserved()) {
       if (ctx->mUvcCfg.osd_cfg.enable) {
         if (rve_stats_start(&ctx->mUvcCfg) != 0)
           LOG_ERROR("rve stats: start failed\n");
@@ -779,6 +792,7 @@ int UVCProcess::stopProcess() {
     break;
   }
   resetCtx();
+  gUvcProcessActive = 0;
 
   return 0;
 }

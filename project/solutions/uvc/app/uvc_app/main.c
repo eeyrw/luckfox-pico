@@ -8,6 +8,7 @@
 #include "uvc_log.h"
 #include "uvc_video.h"
 #include "uvc_tap.h"
+#include "uvc_share.h"
 #include <getopt.h>
 #include <signal.h>
 #include <stdio.h>
@@ -194,6 +195,11 @@ int main(int argc, char *argv[]) {
   uvc_control_stop_setcallback(camera_control_stop);
   uevent_monitor_run(UVC_CONTROL_CAMERA);
   uvc_control_run(UVC_CONTROL_CAMERA);
+  if (access("/tmp/uvc_webrtc_share_disable", F_OK) == 0) {
+    LOG_INFO("uvc share: disabled by /tmp/uvc_webrtc_share_disable\n");
+  } else if (uvc_share_start() != 0) {
+    LOG_ERROR("uvc share: start failed\n");
+  }
 
 #ifdef COMPILE_FOR_UVC_UAC
   uac_app_log_level = LOG_DEBUG;
@@ -211,6 +217,7 @@ int main(int argc, char *argv[]) {
     usleep(100000);
   }
   uvc_video_id_exit_all();
+  uvc_share_stop();
   camera_control_deinit();
 #ifdef COMPILE_FOR_UVC_UAC
   if (rk_param_get_int("video.source:enable_uac", 0)) {

@@ -24,10 +24,10 @@ project/
 │   ├── uvc/
 │   │   ├── solution.mk
 │   │   ├── kernel/patches/           # UVC 专属 patch（0001）
-│   │   ├── hooks/pre-oem.sh          # 编译 rk_mpi_uvc 并安装到 /oem/usr
+│   │   ├── hooks/pre-oem.sh          # 编译 rk_mpi_uvc->/oem/usr、rk_webrtc->rootfs
 │   │   ├── modules/insmod_ko.sh      # 相机/ISP/MPP/NPU/RGA/rockit 加载顺序
-│   │   ├── rootfs/overlay/           # S22/S50/S99uvc、gadget 脚本、mode 文件
-│   │   └── app/                      # rk_mpi_uvc 源码、模型和 OSD
+│   │   ├── rootfs/overlay/           # S22/S50/S99uvc/S99webrtc、gadget 脚本
+│   │   └── app/                      # rk_mpi_uvc 源码与 rk_webrtc Go 前端
 │   ├── audio_rt/
 │   │   ├── solution.mk
 │   │   ├── kernel/patches/           # RT 0002/0003
