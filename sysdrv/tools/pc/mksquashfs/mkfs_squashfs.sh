@@ -18,13 +18,13 @@ err_handler() {
 }
 
 trap 'err_handler' ERR
-if [ -z "$2" -o ! -d "$src" ]; then
-	echo "command format: $(basename $0) <source> <dest image> <compression>"
-	echo "        <compression>   lz4|lzo|lzma|xz|gzip (default gzip)"
-	exit 0
+if [ -z "${2:-}" ] || [ ! -d "${src:-}" ]; then
+	echo "command format: $(basename "$0") <source> <dest image> <compression>" >&2
+	echo "        <compression>   lz4|lzo|lzma|xz|gzip (default xz)" >&2
+	exit 1
 fi
 
-case $SQUASHFS4_COMP in
+case ${SQUASHFS4_COMP:-} in
 lz4|lzo|lzma|xz|gzip)
 	squashfs_compression_args=$SQUASHFS4_COMP
 	;;
@@ -33,13 +33,13 @@ lz4|lzo|lzma|xz|gzip)
 	;;
 esac
 
-cwd=$(dirname $(readlink -f $0))
-export PATH=$cwd:$PATH
+cwd=$(dirname "$(readlink -f "$0")")
+export PATH="$cwd:$PATH"
 
 MKSQUASHFS_TOOL=mksquashfs
 
-rm -f $dst
-mkdir -p $(dirname $dst)
+rm -f "$dst"
+mkdir -p "$(dirname "$dst")"
 
 parallel_jobs=$((1 + `getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4`))
 

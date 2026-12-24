@@ -60,8 +60,8 @@ for fragment in "$@"; do
 		}
 	' "$fragment" "$tmp" >"${tmp}.next"
 	mv -f "${tmp}.next" "$tmp"
-	printf '\n# --- solution fragment: %s ---\n' "$(basename "$fragment")" >>"$tmp"
-	grep -v '^[[:space:]]*$' "$fragment" >>"$tmp"
+	printf '\n# --- fragment: %s ---\n' "$(basename "$fragment")" >>"$tmp"
+	grep -v '^[[:space:]]*$' "$fragment" >>"$tmp" || true
 done
 
 cp -f "$tmp" "$output"

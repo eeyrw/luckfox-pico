@@ -33,6 +33,10 @@ which arm-rockchip830-linux-uclibcgnueabihf-gcc
 arm-rockchip830-linux-uclibcgnueabihf-gcc --version
 ```
 
+常规 `./build.sh check` 可以检查宿主机依赖；`./build.sh tool` 会先生成/更新板级
+配置和输出布局，再把宿主机工具与 `project/scripts`/`sysdrv/tools/pc` 管理的脚本同步到
+板级 `build/work/sysdrv/bin/pc/`。
+
 缺少工具按 `check`/`info` 提示安装。工具链不在 PATH 时，根据 `info` 给出的路径进入
 `tools/linux/toolchain/arm-rockchip830-linux-uclibcgnueabihf/` 执行
 `source env_install_toolchain.sh`。板子当前保持外部 uClibc 工具链，不要切换 glibc/musl。
@@ -67,23 +71,34 @@ RK_JOBS=12 ./build.sh --board BoardConfig-pro-max-nand-uvc.mk media
 | 修改内容 | 最短操作 |
 | --- | --- |
 | Buildroot defconfig / rootfs overlay / solution rootfs hook | `./build.sh rootfs && ./build.sh firmware` |
-| 内核 defconfig / kernel fragment / kernel patch / DTS/DTSI | `./build.sh kernel && ./build.sh firmware` |
+| 内核 DTS/DTSI 或仅内核镜像调整 | `./build.sh kernel && ./build.sh firmware` |
+| 内核 defconfig / kernel fragment / kernel patch（可能影响模块 ABI） | `./build.sh kernel && ./build.sh modules && ./build.sh firmware` |
 | 内核模块配置 / `sysdrv/drv_ko` / 模块加载脚本 | `./build.sh modules && ./build.sh firmware`（改了 kernel 时先 `kernel`） |
 | U-Boot 配置 / DTS / patch | `./build.sh uboot && ./build.sh firmware` |
 | media 库或配置 | `./build.sh media && ./build.sh firmware` |
 | 分区表 / BoardConfig | 对应受影响阶段 + `firmware`；必要时 `./build.sh clean all && ./build.sh all` |
 | fastboot solution 的 boot/recovery/FIT 钩子 | `./build.sh rootfs && ./build.sh firmware`（recovery 需 `./build.sh recovery`） |
+| 只改了 `project/scripts/*` 或 `sysdrv/tools/pc/*/mkfs_*.sh` | 直接重跑对应阶段/`firmware` 即可，`ensure_pc_tools` 会自动同步板级 `pc/` 副本 |
 | 单个应用 | 独立构建/部署，不进固件，见 [applications.md](applications.md) |
 
 说明：
 
-- `firmware` 只做镜像组装/打包；打包前校验 `uboot`、`kernel`、`rootfs`、`media`
-  stage stamp。每个阶段按自己的配置变量和输入文件计算指纹，缺失或对应阶段变化会直接
-  失败并提示先重建对应阶段；只改 DTS 不会使 U-Boot/rootfs/media 失效。
+- `firmware` 只做镜像组装/打包；打包前校验 `uboot`、`kernel`、`driver`、`rootfs`、
+  `media` stage stamp（`RK_ENABLE_RECOVERY=y` 时加 `recovery`）。每个阶段按自己的配置
+  变量和输入文件计算指纹，缺失或对应阶段变化会直接失败并提示先重建对应阶段；
+  只改 DTS 不会使 U-Boot/rootfs/media 失效，改 U-Boot fragment 只影响 `uboot`。
+- `firmware` 打包失败时不会静默继续：stamp 校验失败会一次列出全部失效阶段；`clean`
+  会同步删除对应 stamp，避免清理后仍被当作可打包产物。
 - `rootfs` 阶段不再隐式编译内核模块；模块由独立的 `modules`（或 `driver`）阶段构建，
   firmware 打包时从 `build/work/sysdrv/kernel_drv_ko` 复制到 OEM。
 - 修改 Buildroot overlay 后必须重建 rootfs；只执行 `firmware` 不会重新应用 overlay。
+- media stage 目前只跟踪 Makefile/config 输入；如果直接修改 `media/` 下 C 源码/预编译
+  资源，请显式执行 `./build.sh media`（`firmware` 不会自动检测这类源码变化）。
 - 应用不进入基础固件，也不注册开机自启。
+- 清理命令：`./build.sh clean <uboot|kernel|rootfs|driver|sysdrv|media|recovery>`；
+  `clean kernel` 同时失效 `kernel`/`driver` stamp 并删除 `kernel_src` 工作树，
+  `clean sysdrv` 失效 sysdrv 相关阶段并清理 Buildroot 解压树；`clean all` 会删除
+  `.BoardConfig.mk` 和整个 `output/`（破坏性重置）。
 
 ## 4. 固件产物
 
@@ -140,6 +155,7 @@ lsusb
 ```bash
 ./rkflash.sh update
 # 等价于：upgrade_tool uf output/image/update.img
+# 不带参数执行 ./rkflash.sh 也等同 update（别名 all）
 ```
 
 SPI NAND 建议烧写完整 `update.img`，确保 loader、分区表、U-Boot、内核和 rootfs 一致；

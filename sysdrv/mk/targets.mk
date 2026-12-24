@@ -4,7 +4,7 @@
 ##    set task
 ################################################################################
 #clean: uboot_clean kernel_clean buildroot_clean busybox_clean pctools_clean boardtools_clean rootfs_clean drv_clean
-clean: uboot_clean kernel_clean $(LEGACY_ROOTFS_CLEAN_TARGETS) pctools_clean boardtools_clean rootfs_clean drv_clean
+clean: uboot_clean kernel_clean buildroot_clean $(LEGACY_ROOTFS_CLEAN_TARGETS) pctools_clean boardtools_clean rootfs_clean drv_clean
 
 distclean: clean out_clean
 

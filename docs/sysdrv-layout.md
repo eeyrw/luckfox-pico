@@ -171,7 +171,11 @@ sysdrv/
   `resource_tool`、`repack_bootimg.sh`、`update_dtb_bootargs.sh` 等
 
 这些工具在 `build.sh` 中通过 `RK_PROJECT_PATH_PC_TOOLS` 使用；`sysdrv/Makefile.param`
-也会把工具目录加入 `PATH`。
+也会把工具目录加入 `PATH`。`project/scripts/lib/build.sh` 维护
+`PC_MANAGED_SCRIPTS`/`PC_REQUIRED_TOOLS` 清单，`ensure_pc_tools` 会在打包/镜像生成前
+检查缺失并同步内容变化后的 `mk-fitimage.sh`、`compress_tool`、`mk-tftp_sd_update.sh`、
+`mkimage`、`mkenvimage` 与各 `mkfs_*.sh`，避免继续使用板级 `pc/` 中的旧副本。
+修改这些脚本后不需要手工清理 `build/work/sysdrv/bin/pc/`。
 
 ## 7. `sysdrv/cfg/` 与 legacy 路径
 
@@ -218,7 +222,19 @@ make -C sysdrv clean
 make -C sysdrv distclean
 ```
 
-`make -C sysdrv` 不带目标时只打印 `help`；旧 `all`/`env` 组合目标已移除。
+注意：
 
-注意：直接 `make -C sysdrv` 不会经过 `project/build.sh` 的配置选择与 `__PREPARE_BOARD_CFG`，
-因此需要先通过 `./build.sh lunch`（或 `./build.sh <cmd>`）生成 config 文件和目标板输出布局。
+- `make -C sysdrv` 不带目标时只打印 `help`；旧 `all`/`env` 组合目标已移除。
+- 直接 `make -C sysdrv` 不会经过 `project/build.sh` 的配置选择与 `__PREPARE_BOARD_CFG`，
+  因此需要先通过 `./build.sh lunch`（或 `./build.sh <cmd>`）生成 config 文件和目标板输出布局。
+- `uboot` 在 `scripts/kconfig/conf` 不存在时（例如刚执行过 `clean uboot`）会自动用
+  `sandbox_defconfig` 引导生成该宿主配置工具，再加载项目外部 defconfig/fragment；
+  U-Boot 2017.09 顶层没有单独的 `scripts/kconfig/conf` 目标，旧写法在清理后会失败。
+- `kernel_menuconfig`/`kernel_savedefconfig` 使用 `arch/$(ARCH)/configs`；当前板型都是
+  ARM32，ARM64 的镜像目标/DTB 目录等仍需后续统一泛化。
+- `config.mk` 的 rootfs 大小校验已改为 `filter` + growup 判断：`rootfs:-:...` 的 SD 卡
+  布局允许 `ROOTFS_PART_SIZE=FAIL`，真正缺少 rootfs 分区时才报错。
+- 清理会由 `./build.sh clean <stage>` 同时失效对应 stage stamp；为验证 Makefile 变量
+  请不要使用 `make -n -C sysdrv clean`（GNU Make 在 `-n` 下仍会执行含 `$(MAKE)` 的
+  递归清理行），改用 `printvars` 或 `./build.sh info`。
+- 审计记录与系统性问题修复见 [build-system-audit.md](build-system-audit.md)。

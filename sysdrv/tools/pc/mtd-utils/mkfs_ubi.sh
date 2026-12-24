@@ -81,7 +81,7 @@ function help_msg()
 	echo -e "           <fs type> is ubifs, support lzo|zlib"
 	echo -e "           <fs type> is squashfs, support lz4|lzo|lzma|xz|gzip"
 	echo -e "           <fs type> is erofs, support lz4|lz4hc (default lz4hc)"
-	exit 0
+	exit 1
 }
 
 function mk_ubi_image_fake()
@@ -131,7 +131,7 @@ function mk_ubi_image_fake()
 
 	ubifs_maxlebcnt=$(( $partition_size / $ubifs_lebsize ))
 
-	msg_info "ubifs_lebsize=$UBI_BLOCK_SIZE"
+	msg_info "ubifs_lebsize=$ubifs_lebsize"
 	msg_info "ubifs_miniosize=$UBI_PAGE_SIZE"
 	msg_info "ubifs_maxlebcnt=$ubifs_maxlebcnt"
 
@@ -221,26 +221,27 @@ function mk_ubi_image_fake()
 
 function get_partition_size()
 {
-	echo $PARAMETER
-	if [ ! -f $PARAMETER ];then
+	local IFS=,
+	local partitions=""
+	echo "$PARAMETER"
+	if [ ! -f "$PARAMETER" ];then
 		msg_warn "Not found partition file, skip ..."
 		return 0
 	fi
 
-	PARTITIONS_PREFIX=`echo -n "CMDLINE: mtdparts=rk29xxnand:"`
-	while read line
+	PARTITIONS_PREFIX="CMDLINE: mtdparts=rk29xxnand:"
+	while read -r line
 	do
 		if [[ $line =~ $PARTITIONS_PREFIX ]]
 		then
-			partitions=`echo $line | sed "s/$PARTITIONS_PREFIX//g"`
-			echo $partitions
+			partitions=${line//$PARTITIONS_PREFIX/}
+			echo "$partitions"
 			break
 		fi
-	done < $PARAMETER
+	done < "$PARAMETER"
 
-	[ -z $"partitions" ] && return
+	[ -z "$partitions" ] && return
 
-	IFS=,
 	for part in $partitions;
 	do
 		part_size=`echo $part | cut -d '@' -f1`

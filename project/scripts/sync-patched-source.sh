@@ -34,7 +34,7 @@ display_path() {
 	printf '%s' "${p#"$project_root"/}"
 }
 
-read -r -a patch_dirs <<<"$patch_dirs_arg"
+read -r -a patch_dirs <<<"$patch_dirs_arg" || true
 if [ "${#patch_dirs[@]}" -eq 0 ]; then
 	echo "$label: no patch directories specified" >&2
 	exit 1
@@ -64,7 +64,10 @@ for pf in "${patch_files[@]}"; do
 done
 
 overlay_roots=()
-read -r -a overlay_dirs <<<"$overlay_dirs_arg"
+overlay_dirs=()
+if [ -n "$overlay_dirs_arg" ]; then
+	read -r -a overlay_dirs <<<"$overlay_dirs_arg"
+fi
 for raw_dir in "${overlay_dirs[@]}"; do
 	[ -d "$raw_dir" ] || { echo "$label: kernel source overlay not found: $raw_dir" >&2; exit 1; }
 	overlay_roots+=("$(realpath "$raw_dir")")

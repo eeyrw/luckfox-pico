@@ -16,14 +16,15 @@ err_handler() {
 }
 
 trap 'err_handler' ERR
-if [ -z "$dst" -o ! -d "$src" ]; then
-	echo "command format: $(basename $0) <source> <dest image>"
-	exit 0
+if [ -z "${dst:-}" ] || [ ! -d "${src:-}" ]; then
+	echo "command format: $(basename "$0") <source> <dest image>" >&2
+	exit 1
 fi
 
-if ! which cpio; then
-	echo "$(basename $0) NOT found cpio"
-	echo "$(basename $0) Please install cpio firstly !!!"
+if ! command -v cpio >/dev/null 2>&1; then
+	echo "$(basename "$0") NOT found cpio" >&2
+	echo "$(basename "$0") Please install cpio firstly !!!" >&2
+	exit 1
 fi
 # package rootfs in cpio
-(cd $src; find . | cpio --quiet -o -H newc > $dst)
+(cd "$src" && find . | cpio --quiet -o -H newc >"$dst")

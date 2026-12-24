@@ -70,10 +70,7 @@ function build_recovery() {
 	stage_rootfs_tree "$tiny_rootfs_build" "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS"
 
 	# copy tools and recovery scripts
-	mkdir -p "$RK_PROJECT_PATH_PC_TOOLS"
-	if [ ! -f "$RK_PROJECT_PATH_PC_TOOLS/mk-fitimage.sh" -o ! -f "$RK_PROJECT_PATH_PC_TOOLS/mkimage" ]; then
-		build_tool
-	fi
+	ensure_pc_tools
 	cp -fa "$PROJECT_TOP_DIR/scripts/RkLunch-recovery.sh" "$RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS/usr/bin/RkLunch.sh"
 	cp -fa "$PROJECT_TOP_DIR/scripts/boot4recovery.its" "$RK_PROJECT_PATH_RAMDISK"
 
@@ -130,7 +127,7 @@ function build_recovery() {
 			"$RK_PROJECT_PATH_RAMDISK/resource.img" \
 			"$RK_PROJECT_OUTPUT_IMAGE/recovery.img" \
 			"$RK_ARCH" \
-			${fit_target_optional_param:-}
+			"${fit_target_optional_param:-}"
 		;;
 	*)
 		msg_error "build-recovery solution hook failed ($hook_rc)"

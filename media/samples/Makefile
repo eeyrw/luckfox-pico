@@ -4,25 +4,22 @@ ifeq ($(MEDIA_PARAM), )
     include $(MEDIA_PARAM)
 endif
 
-ifneq ($(findstring $(RK_ENABLE_SAMPLE),n y),)
-CONFIG_RK_SAMPLE=$(RK_ENABLE_SAMPLE)
+ifeq ($(RK_ENABLE_SAMPLE),n)
+CONFIG_RK_SAMPLE=n
 else
 CONFIG_RK_SAMPLE=y
 endif
 
 CURRENT_DIR := $(shell pwd)
 
+BUILD_STATIC_LINK=n
 ifeq ($(rk_static),1)
-export BUILD_STATIC_LINK=y
-else
-export BUILD_STATIC_LINK=n
+BUILD_STATIC_LINK=y
 endif
-
 ifeq ($(RK_MEDIA_SAMPLE_STATIC_LINK),y)
-export BUILD_STATIC_LINK=y
-else
-export BUILD_STATIC_LINK=n
+BUILD_STATIC_LINK=y
 endif
+export BUILD_STATIC_LINK
 
 PKG_NAME := sample
 PKG_BUILD ?= build

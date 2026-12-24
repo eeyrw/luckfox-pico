@@ -63,14 +63,19 @@ project/
 | `stages/rootfs.sh` | rootfs staging 与 overlay 再应用 |
 | `stages/payload.sh` | media 与 meta 载荷阶段 |
 | `stages/release.sh` | `sysdrv`/`all` 组合、`clean`、`save`、`allsave` |
-| `build.sh` | 宿主机工具构建辅助（`build_tool`） |
+| `build.sh` | 宿主机工具清单与同步辅助（`sync_pc_scripts`/`ensure_pc_tools`/`build_tool`） |
 
 关键约定：
 
 - 输出按 target 隔离在 `output/boards/<board-id>/{config,build,stage,image}`；
 - `info`/`check` 等只读命令不写生成的 config 文件、`.env.txt`、启动脚本或输出目录；
 - 各阶段成功后写 stage stamp（按阶段配置指纹 + 阶段输入文件摘要），`firmware` 打包前
-  逐阶段校验，详见 [build-flow.md](build-flow.md#6-stage-stamp-机制)。
+  逐阶段校验 `uboot/kernel/driver/rootfs/media`（启用 recovery 时加 `recovery`），
+  详见 [build-flow.md](build-flow.md#6-stage-stamp-机制)；
+- `clean <stage>` 会同步删除对应 stamp，避免清理后继续通过校验；
+- `clean all` 会删除 `.BoardConfig.mk` 与整个 `output/`，是重置操作；
+- 完整审计结果、系统性问题重构和已知限制见
+  [build-system-audit.md](build-system-audit.md)。
 
 ## 4. `project/scripts/{templates,debug}` 与静态资源
 

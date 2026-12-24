@@ -190,5 +190,9 @@ staging。详见 [media/README.md](../media/README.md) 与 [audio-notes.md](audi
   `pre-oem.sh`、共用 `post-build.sh` 位于 `solutions/fastboot/hooks/`，FIT 模板位于
   `solutions/fastboot/scripts/`；
 - solution 钩子未显式声明时按 `hooks/<phase>-<boot_medium>.sh` 再
-  `hooks/<phase>.sh` 自动发现，调用时只传入 `HOOK_*` 显式上下文（stage 目录、输出
-  目录、board id、boot medium 等）及旧兼容变量。
+  `hooks/<phase>.sh` 自动发现；调用时使用 `env -i` 隔离环境，自动继承已导出的
+  `RK_*`/`LF_*` 配置（包括 Wi-Fi 凭据，但凭据不写入 `inputs.mk`），并叠加
+  `HOOK_*` 显式上下文（stage 目录、输出目录、board id、boot medium 等）及旧兼容变量；
+  显式声明的 hook 文件缺失会直接使打包失败。
+- `LF_WIFI_SSID`/`LF_WIFI_PSK` 从本地环境传入时不会写入 `output/.../config/*.mk`；
+  `unset_board_config` 也会保留这两项，避免构建过程中丢失。

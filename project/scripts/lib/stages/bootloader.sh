@@ -17,10 +17,12 @@ function build_uboot() {
 	echo "TARGET_UBOOT_CONFIG=$RK_UBOOT_DEFCONFIG $RK_UBOOT_DEFCONFIG_FRAGMENT"
 	echo "========================================="
 
-	local uboot_rkbin_ini tempfile target_ini_dir
-	tempfile="$SDK_SYSDRV_DIR/source/uboot/rkbin/$RK_UBOOT_RKBIN_INI_OVERLAY"
-	if [ -f "$tempfile" ]; then
-		uboot_rkbin_ini=$tempfile
+	local uboot_rkbin_ini="" tempfile target_ini_dir
+	if [ -n "${RK_UBOOT_RKBIN_INI_OVERLAY:-}" ]; then
+		tempfile="$SDK_SYSDRV_DIR/source/uboot/rkbin/$RK_UBOOT_RKBIN_INI_OVERLAY"
+		if [ -f "$tempfile" ]; then
+			uboot_rkbin_ini=$tempfile
+		fi
 	fi
 
 	target_ini_dir=$SDK_SYSDRV_DIR/source/uboot/rkbin/RKBOOT/
@@ -55,9 +57,9 @@ function build_uboot() {
 		fi
 	fi
 
-	make uboot -C ${SDK_SYSDRV_DIR} UBOOT_CFG=${RK_UBOOT_DEFCONFIG} \
-		"UBOOT_CFG_FRAGMENT=${RK_UBOOT_DEFCONFIG_FRAGMENT}" \
-		SYSDRV_UBOOT_RKBIN_OVERLAY_INI=$uboot_rkbin_ini
+	make uboot -C "$SDK_SYSDRV_DIR" UBOOT_CFG="$RK_UBOOT_DEFCONFIG" \
+		"UBOOT_CFG_FRAGMENT=$RK_UBOOT_DEFCONFIG_FRAGMENT" \
+		"SYSDRV_UBOOT_RKBIN_OVERLAY_INI=$uboot_rkbin_ini"
 
 	finish_build
 }
@@ -115,15 +117,18 @@ function build_env() {
 	local env_cfg_img
 	env_cfg_img=$RK_PROJECT_OUTPUT_IMAGE/env.img
 
-	if [ ! -f "$RK_PROJECT_PATH_PC_TOOLS/mkenvimage" ]; then
-		build_tool
-	fi
+	ensure_pc_tools
 
-	echo "$SYS_BOOTARGS" >>$ENV_CFG_FILE
-	echo "sd_parts=mmcblk0:16K@512(env),512K@32K(idblock),4M(uboot)" >>$ENV_CFG_FILE
+	# Write the whole env file deterministically so repeated build_env calls
+	# cannot duplicate bootargs/sd_parts lines.
+	{
+		printf '%s\n' "$RK_PARTITION_ARGS"
+		printf '%s\n' "$SYS_BOOTARGS"
+		printf '%s\n' "sd_parts=mmcblk0:16K@512(env),512K@32K(idblock),4M(uboot)"
+	} >"$ENV_CFG_FILE"
 	# build env.img
-	$RK_PROJECT_PATH_PC_TOOLS/mkenvimage -s $ENV_SIZE -p 0x0 -o $env_cfg_img $ENV_CFG_FILE
-	chmod +r $env_cfg_img
+	"$RK_PROJECT_PATH_PC_TOOLS/mkenvimage" -s "$ENV_SIZE" -p 0x0 -o "$env_cfg_img" "$ENV_CFG_FILE"
+	chmod +r "$env_cfg_img"
 
 	finish_build
 }

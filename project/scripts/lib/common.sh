@@ -5,7 +5,14 @@ unset_board_config() {
 	local var
 	for var in $(compgen -e); do
 		case "$var" in
-		RK_* | LF_* | CONFIG_*) unset "$var" ;;
+		RK_* | LF_* | CONFIG_*)
+			# Deployment secrets may be supplied through the local environment;
+			# write_board_config_mk() deliberately never persists them.
+			case "$var" in
+			LF_WIFI_SSID | LF_WIFI_PSK) continue ;;
+			esac
+			unset "$var"
+			;;
 		esac
 	done
 }
@@ -106,51 +113,94 @@ function hash_stage_paths() {
 
 function stage_dependency_fingerprint() {
 	local stage=$1 project=${PROJECT_TOP_DIR:-${RK_SDK_PROJECT_DIR:-}}
-	local solution_kernel_paths=() solution_rootfs_paths=() s
+	local solution_kernel_paths=() solution_rootfs_paths=() solution_module_paths=() s
+	local kernel_config_paths=() paths=()
 	[ -n "$project" ] || project="$SDK_ROOT_DIR/project"
 
 	for s in ${RK_SOLUTION_NAMES:-}; do
 		solution_kernel_paths+=("$project/solutions/$s/kernel")
 		solution_rootfs_paths+=("$project/solutions/$s/rootfs" "$project/solutions/$s/modules" "$project/solutions/$s/hooks")
+		solution_module_paths+=("$project/solutions/$s/modules")
 		for extra in buildroot scripts; do
 			[ -d "$project/solutions/$s/$extra" ] && solution_rootfs_paths+=("$project/solutions/$s/$extra")
 		done
 	done
 
+	# Inputs shared by kernel and out-of-tree module builds.
+	kernel_config_paths=(
+		"$project"/boards/*/common/linux/config
+		"$project"/boards/*/*/linux/config
+		"$project"/patches/linux
+		"$project/scripts/sync-patched-source.sh"
+	)
+
 	case "$stage" in
 	uboot)
-		hash_stage_paths \
-			"$project"/boards/*/common/uboot \
-			"$project"/boards/*/*/uboot \
+		paths=(
+			"$project"/boards/*/common/uboot
+			"$project"/boards/*/*/uboot
 			"$project"/patches/uboot
+			"$project/scripts/build-dtb.sh"
+			"$project/scripts/sync-patched-source.sh"
+		)
 		;;
 	kernel)
-		hash_stage_paths \
-			"$project"/boards/*/common/dts \
-			"$project"/boards/*/*/dts \
-			"$project"/boards/*/common/linux/config \
-			"$project"/boards/*/*/linux/config \
-			"$project"/patches/linux \
+		paths=(
+			"$project"/boards/*/common/dts
+			"$project"/boards/*/*/dts
+			"${kernel_config_paths[@]}"
+			"$project/scripts/build-dtb.sh"
 			"${solution_kernel_paths[@]}"
+		)
 		;;
 	rootfs)
-		hash_stage_paths \
-			"$project"/buildroot \
-			"$project"/rootfs/overlays \
-			"$project"/patches/buildroot \
+		paths=(
+			"$project"/buildroot
+			"$project"/rootfs/overlays
+			"$project"/patches/buildroot
+			"$project/scripts/merge-buildroot-fragments.sh"
 			"${solution_rootfs_paths[@]}"
+		)
+		# Legacy BusyBox/fastboot/recovery targets also consume boardtools and
+		# the shared legacy rootfs skeleton.
+		if [ "${LF_TARGET_ROOTFS:-}" = "busybox" ]; then
+			paths+=(
+				"$SDK_ROOT_DIR"/sysdrv/tools/board
+				"$SDK_ROOT_DIR/sysdrv/legacy/rootfs.mk"
+			)
+		fi
 		;;
 	media)
-		hash_stage_paths \
-			"$SDK_ROOT_DIR"/media/Makefile \
-			"$SDK_ROOT_DIR"/media/Makefile.param \
-			"$SDK_ROOT_DIR"/media/cfg/cfg.mk \
+		paths=(
+			"$SDK_ROOT_DIR"/media/Makefile
+			"$SDK_ROOT_DIR"/media/Makefile.param
+			"$SDK_ROOT_DIR"/media/cfg/cfg.mk
 			"$SDK_ROOT_DIR"/media/*/Makefile
+		)
+		;;
+	driver)
+		paths=(
+			"${kernel_config_paths[@]}"
+			"${solution_kernel_paths[@]}"
+			"${solution_module_paths[@]}"
+			"$SDK_ROOT_DIR/sysdrv/drv_ko"
+		)
 		;;
 	*)
 		echo "none"
+		return 0
 		;;
 	esac
+	hash_stage_paths "${paths[@]}"
+}
+
+
+function remove_stage_stamps() {
+	local stage
+	[ -n "${RK_PROJECT_OUTPUT:-}" ] || return 0
+	for stage in "$@"; do
+		rm -f "$RK_PROJECT_OUTPUT/stamps/$stage.stamp"
+	done
 }
 
 
@@ -280,7 +330,7 @@ function finish_build() {
 	esac
 	[ -n "${_stage:-}" ] && write_stage_stamp "$_stage"
 	msg_info "Running ${_caller} succeeded."
-	cd $PROJECT_TOP_DIR
+	cd "$PROJECT_TOP_DIR"
 }
 
 

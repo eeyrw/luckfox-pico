@@ -420,8 +420,8 @@ hooks/pre-userdata.sh
 未设置对应 `RK_*_SCRIPT` 变量时，核心会按 `hooks/<phase>-<RK_BOOT_MEDIUM>.sh` 再
 `hooks/<phase>.sh` 顺序在各 solution 中自动发现；需要覆盖 profile 默认钩子时在
 `solution.mk` 中调用 `solution_set_hook <phase> <rel>`。钩子由
-`run_hook_script` / `run_solution_hook`（`project/scripts/lib/hooks.sh`）以最小环境
-调用，基础上下文变量为：
+`run_hook_script` / `run_solution_hook`（`project/scripts/lib/hooks.sh`）用 `env -i`
+隔离环境后调用：会继承已导出的 `RK_*`/`LF_*` 配置，并叠加以下基础上下文变量：
 
 - `HOOK_PHASE`：`pre-oem` / `post-build` / `pre-userdata` / `bootargs-extra` /
   `mkimg-boot` / `build-recovery`
@@ -436,8 +436,10 @@ hooks/pre-userdata.sh
   `bootargs-extra` 的 `HOOK_PARTITION_ARGS`）
 - 兼容旧钩子的 `RK_PROJECT_PACKAGE_*`、`RK_PROJECT_OUTPUT_IMAGE`、
   `RK_PROJECT_PATH_MEDIA`、`RK_PROJECT_PATH_SYSDRV`、`RK_BOARD_ID`、`RK_BOOT_MEDIUM`
+- 显式配置了 hook 路径但文件不存在时会直接报错（不再静默跳过）；未配置时仍按约定
+  查找/无钩子跳过。
 
-新钩子应只使用 `HOOK_*` 变量操作 staging，不要修改 vendor 源码或 SDK 配置目录。
+新钩子优先使用 `HOOK_*` 变量操作 staging，不要修改 vendor 源码或 SDK 配置目录。
 公共删除 helper `lf_rm`/`lf_rm_link` 在 `project/rootfs/scripts/hook-common.sh`，可 source 复用。
 
 ### 3.9 创建 target 文件
@@ -610,10 +612,12 @@ cd /home/yuan/luckfox-pico
 按修改内容选择最短重建路径见
 [build-and-flash.md](build-and-flash.md#3-编译) 的“按修改内容重跑必要阶段”表。
 
-`firmware` 打包前检查 `uboot`/`kernel`/`rootfs`/`media` 的 stage stamp：对应阶段的
-配置指纹或输入摘要（DTS、fragment、overlay、patch 等）不一致会直接失败，不会静默打包
-旧产物；无改动时只重新打包镜像。各阶段配置指纹只包含该阶段消费的变量，改 DTS 不会
-使 U-Boot/rootfs/media 失效。谨慎使用清理命令，`clean all` 会删除输出和生成文件。
+`firmware` 打包前检查 `uboot`/`kernel`/`driver`/`rootfs`/`media`（启用 recovery 时再加
+`recovery`）的 stage stamp：对应阶段的配置指纹或输入摘要（DTS、fragment、overlay、
+patch、模块源码等）不一致会直接失败，不会静默打包旧产物；无改动时只重新打包镜像。
+各阶段配置指纹只包含该阶段消费的变量，改 DTS 不会使 U-Boot/rootfs/media 失效。清理
+命令会同步删除对应 stamp；谨慎使用 `clean all`，它会删除 `.BoardConfig.mk`、输出和
+生成文件。完整审计见 [build-system-audit.md](build-system-audit.md)。
 
 ---
 

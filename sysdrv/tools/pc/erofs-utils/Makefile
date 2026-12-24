@@ -24,7 +24,7 @@ pkg-build:
 		./configure --prefix=$(CURRENT_DIR)/$(PKG_OUT) \
 			--disable-shared --enable-static --enable-lz4 \
 			--disable-fuse --without-selinux --without-uuid; \
-		make -j9 > /dev/null || exit -1; \
+		make $(if $(RK_JOBS),-j$(RK_JOBS)) > /dev/null || exit 1; \
 		make install-strip > /dev/null; \
 	);
 

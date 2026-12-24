@@ -58,8 +58,9 @@ BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filena
 │  └─ make -j$(RK_JOBS) -C media（组件共享 GNU Make jobserver）
 │
 └─ build_firmware
-   ├─ 检查 rootfs/media stage stamp
-   ├─ build_env（生成 env.img）
+   ├─ 检查 uboot/kernel/driver/rootfs/media stage stamp
+   │  （RK_ENABLE_RECOVERY=y 时额外检查 recovery）
+   ├─ build_env（确定性重写 .env.txt 并生成 env.img）
    ├─ [meta 分区或 RK_META_SIZE 非空时 build_meta]
    ├─ 组装 rootfs/oem/userdata 目录
    ├─ 生成 oem.img / rootfs.img / userdata.img
@@ -152,7 +153,8 @@ make -C sysdrv kernel
 - `RK_KERNEL_DTS`（`rv1106g-luckfox-pico-pro-max.dts`）
 - `sysdrv/source/kernel/boot.its`
 - `sysdrv/tools/pc/uboot_tools/mkimage`（显式 `MKIMAGE=` 传入）
-- `RK_KERNEL_CMDLINE_FRAGMENT`（当前含分区/bootargs 参数）
+- 启动参数：由分区/方案 hook 生成的 `SYS_BOOTARGS` 写入 `output/image/.env.txt`
+  （`env.img`）；`RK_KERNEL_CMDLINE_FRAGMENT` 目前只是兼容展示字段，不参与内核编译
 - 内核 out 目录：`<RK_WORK_DIR>/objs_kernel/`（`SYSDRV_KERNEL_OBJS_OUTPUT_DIR`）
   - recovery 构建时使用 `<RK_WORK_DIR>/objs_kernel_recovery/`
 - solution kernel source overlay（如 fastboot 的 `solutions/fastboot/kernel/prebuilt/`，
@@ -180,16 +182,17 @@ make -C sysdrv kernel
   - `arch/arm/boot/dts/rv1106g-luckfox-pico-pro-max.dtb`
   - `resource.img`
   - `boot.img`
-- `<RK_WORK_DIR>/sysdrv/image_<libc>_<chip>/boot.img`
+- `<RK_WORK_DIR>/sysdrv/image_<libc>_<chip>/`：
+  - `boot.img`（`SYSDRV_KERNEL_INSTALL_BOOTIMG=y` 时的内核 FIT）
 - `<RK_WORK_DIR>/sysdrv/bin/board_<libc>_<chip>/`：
-  - `Image`、`Image.gz`、`zImage`
-  - `rv1106g-luckfox-pico-pro-max.dtb`
-  - `resource.img`
-  - `vmlinux`
+  - `Image`、`Image.gz`、`zImage`、`resource.img`
+  - `rv1106g-luckfox-pico-pro-max.dtb`、`vmlinux`、`uboot.debug.tar.bz2`
+  - 单独构建 `recovery` 时使用 `objs_kernel_recovery/` 与 `build/work/.../ramdisk/`
 - 复制到：
   - `output/image/boot.img`
-  - `output/boards/<board-id>/stage/boot/`
-    - `Image`、`Image.gz`、`zImage`、`rv1106g-luckfox-pico-pro-max.dtb`、`resource.img`、`vmlinux`
+  - `output/boards/<board-id>/stage/boot/`：`vmlinux`、`<dts>.dtb`、
+    `uboot.debug.tar.bz2`（调试/保存用；普通内核镜像保留在板级 `board_*` 目录，
+    fastboot solution 则放入 `build/out/fastboot/` 供 hook 使用）
 - stage stamp：`output/boards/<board-id>/build/out/stamps/kernel.stamp`
 
 ### 3.4 sysdrv rootfs 与 Buildroot
@@ -434,8 +437,14 @@ legacy busybox:    rootfs_prepare  pctools  legacy_rootfs_base  busybox  boardto
 
 **前置检查**
 
-- `build_firmware` 检查 stage stamp：`uboot`、`kernel`、`rootfs`、`media`
-- stamp 记录当前板 `inputs.mk` + `paths.mk` 的 MD5 + 对应阶段输入摘要；缺失、配置变化或输入变化直接失败，提示先执行对应构建命令
+- `build_firmware` 检查 stage stamp：`uboot`、`kernel`、`driver`、`rootfs`、`media`；
+  `RK_ENABLE_RECOVERY=y` 时额外检查 `recovery`
+- 每个 stage stamp 记录该阶段筛选后的配置指纹 + 阶段输入文件内容摘要；缺失、配置
+  变化或输入变化直接失败，提示先执行对应构建命令。`clean <stage>` 会同步删除对应
+  stamp（`clean kernel` 同时删除 `kernel`/`driver` 的 stamp）
+- 工具脚本同步：打包/打包前会调用 `ensure_pc_tools`，如果板级 `pc/` 中工具缺失则
+  执行 `build_tool`，已存在则按内容同步 `project/scripts` 与 `sysdrv/tools/pc` 管理的
+  脚本，避免继续使用旧副本
 
 #### 3.9.1 env.img
 
@@ -443,8 +452,11 @@ legacy busybox:    rootfs_prepare  pctools  legacy_rootfs_base  busybox  boardto
 
 - `RK_PARTITION_CMD_IN_ENV`
 - `RK_PARTITION_FS_TYPE_CFG`
-- `RK_KERNEL_CMDLINE_FRAGMENT` / `SYS_BOOTARGS`
+- `SYS_BOOTARGS`（来自分区/方案 hook）与 `RK_DMA_HEAP_CMA` 对应的 `rk_dma_heap_cma`
 - `output/boards/<board-id>/build/work/sysdrv/bin/pc/mkenvimage`
+
+> `build_env` 按固定三行（`mtdparts...`、`sys_bootargs=...`、`sd_parts=...`）重写
+> `.env.txt`，重复执行不会重复追加。
 
 **输出**
 
@@ -488,7 +500,7 @@ legacy busybox:    rootfs_prepare  pctools  legacy_rootfs_base  busybox  boardto
 - 若 `RK_BUILD_APP_TO_OEM_PARTITION=y`：
   - 生成 `output/image/oem.img`
 - 否则先清理旧 `rootfs/oem`，再把本次 `stage/oem/` 合并回 `rootfs/oem`
-- `output/boards/<board-id>/stage/userdata/`：
+- `output/boards/<board-id>/stage/userdata/`（每次打包前清空重建，避免旧文件残留）：
   - 从 `output/boards/<board-id>/build/work/media/install_to_userdata` 复制
 - 分区镜像：
   - `output/image/rootfs.img`
@@ -621,16 +633,35 @@ output/
       与 solution kernel patch/overlay。
     - 其他阶段（`firmware`/`env`/`meta`/`recovery` 等）保留整份配置快照指纹；
       `RK_JOBS` 等派生路径/运行期状态不进入阶段配置指纹。
-  - 第二列为阶段输入文件内容摘要：`uboot` = U-Boot DTS/defconfig/fragment/patches，
-    `kernel` = DTS/DTSI/kernel config fragment/linux patches/solution kernel，
-    `rootfs` = Buildroot external/overlays/Buildroot patches/solution rootfs 目录，
-    `media` = media Makefile/Makefile.param/cfg/package Makefiles。
+  - 第二列为阶段输入文件内容摘要：
+    - `uboot` = U-Boot DTS/defconfig/fragment、`project/patches/uboot`、
+      `build-dtb.sh`/`sync-patched-source.sh`；
+    - `kernel` = DTS/DTSI、kernel config fragment、`project/patches/linux`、
+      solution kernel、`build-dtb.sh`/`sync-patched-source.sh`；
+    - `rootfs` = `project/buildroot`、`rootfs/overlays`、`patches/buildroot`、
+      fragment 合并脚本、solution rootfs/scripts；legacy BusyBox 时还包括
+      `sysdrv/tools/board` 与 `sysdrv/legacy/rootfs.mk`；
+    - `driver` = 内核配置/patch、solution kernel/modules、`sysdrv/drv_ko`；
+    - `media` = media Makefile/Makefile.param/cfg/package Makefiles（C 源码/预编译资源
+      不在摘要内，改源码后需显式重建 `./build.sh media`）。
 - `stage` 包括：
   `uboot`、`kernel`、`driver`（modules）、`rootfs`、`sysdrv`、`recovery`、`media`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
 - 板级输出目录统一在 `output/boards/<board-id>/`，旧格式目录不再迁移。
-- `build_firmware` 在打包前检查 `uboot`、`kernel`、`rootfs`、`media`：
+- `build_firmware` 在打包前检查 `uboot`、`kernel`、`driver`、`rootfs`、`media`
+  （`RK_ENABLE_RECOVERY=y` 时还包括 `recovery`）：
   - stamp 缺失：直接失败
-  - 对应阶段配置变量变化（例如修改 DTS 只使 `kernel` 失效；修改 overlay 只使 `rootfs` 失效；
-    修改 U-Boot fragment 只使 `uboot` 失效；修改 media `CONFIG_*` 只使 `media` 失效）：直接失败
-  - 阶段输入文件内容变化（例如直接修改 DTS、kernel fragment、overlay、patch）：直接失败
-  - 必须重建对应阶段（`./build.sh uboot|kernel|rootfs|media`）后再执行 `./build.sh firmware`。
+  - 对应阶段配置变量变化（例如修改 DTS 只使 `kernel` 失效；修改 overlay 只使 `rootfs`
+    失效；修改 U-Boot fragment 只使 `uboot` 失效；修改 media `CONFIG_*` 只使 `media`
+    失效）：直接失败
+  - 阶段输入文件内容变化（例如直接修改 DTS、kernel fragment、overlay、patch、
+    `sysdrv/drv_ko` 源码）：直接失败
+  - 必须重建对应阶段（`./build.sh uboot|kernel|modules|rootfs|media`）后再执行
+    `./build.sh firmware`。
+- `clean` 与 stamp 的关系：`./build.sh clean <stage>` 会在删除阶段产物的同时删除对应
+  stamp（`clean kernel` 同时失效 `kernel`/`driver`，`clean sysdrv` 失效 sysdrv 相关
+  main stages），避免清理后仍被当成可打包产物。
+- 钩子执行环境：`run_hook_script`/`run_solution_hook` 通过 `env -i` 隔离环境，但会
+  继承已导出的 `RK_*`/`LF_*` 配置并叠加固定 `HOOK_*` 上下文；显式指定但缺失的 hook
+  脚本会直接报错，不再静默跳过。
+- 已知限制与后续优化（依赖覆盖范围、并发构建锁、ARM64 泛化等）见
+  [build-system-audit.md](build-system-audit.md#5-当前仍存在的设计限制与后续建议)。

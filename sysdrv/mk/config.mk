@@ -62,7 +62,7 @@ UBOOT_CFG_FRAGMENT := $(RK_UBOOT_DEFCONFIG_FRAGMENT)
 endif
 
 ifneq ($(RK_NAND_PAGE_SIZE),)
-UBOOT_NAND_PAGE_SIZE := $(shell echo $$((RK_NAND_PAGE_SIZE)))
+UBOOT_NAND_PAGE_SIZE := $(shell echo $$(($(RK_NAND_PAGE_SIZE))))
 endif
 ifneq ($(RK_NAND_BLOCK_SIZE),)
 UBOOT_NAND_BLOCK_SIZE := $(shell echo $$(($(RK_NAND_BLOCK_SIZE) / 1024)))
@@ -142,9 +142,13 @@ ENV_PART_SIZE ?= $(shell $(SYSDRV_DIR)/tools/pc/toolkits/get_part_info.sh \
 ENV_PART_OFFSET ?= $(shell $(SYSDRV_DIR)/tools/pc/toolkits/get_part_info.sh \
 				   PART_OFFSET "$(CONFIG_SYSDRV_PARTITION)" env)
 
-ifneq ($(findstring ext4 ext2 jffs2 squashfs ubifs erofs,$(RK_PROJECT_ROOTFS_TYPE)),)
-ifneq ($(findstring FAIL,$(ROOTFS_PART_SIZE)),)
+ifneq ($(filter ext4 ext2 jffs2 squashfs ubifs erofs,$(RK_PROJECT_ROOTFS_TYPE)),)
+ifeq ($(ROOTFS_PART_SIZE),FAIL)
+# A growup ("-") rootfs partition legitimately reports FAIL for PART_SIZE;
+# only flag it when the partition is missing altogether.
+ifeq ($(ROOTFS_PART_NUM),FAIL)
 $(error ## ROOTFS_PART_SIZE is invalid)
+endif
 endif
 endif
 ifneq ($(findstring FAIL,$(ENV_PART_SIZE)),)

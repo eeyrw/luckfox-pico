@@ -1,172 +1,181 @@
 #!/bin/bash
+# Generate U-Boot TFTP and SD-card update command scripts from partition table
+# and images in IMAGE_DIRS.
+#
+# Usage: mk-tftp_sd_update.sh <normalized-partitions> <image-dir> <boot-medium>
+set -eo pipefail
 
-GLOBAL_PARTITIONS="$1"
-IMAGE_DIRS="$2"
-BOOT_MEDIUM="$3"
+if [ "$#" -lt 3 ]; then
+	echo "Usage: $0 <partitions> <image-dir> <boot-medium>" >&2
+	exit 1
+fi
 
-TFTP_FILE_NAME=$IMAGE_DIRS/"tftp_update.txt"
-SD_FILE_NAME=$IMAGE_DIRS/"sd_update.txt"
+GLOBAL_PARTITIONS=$1
+IMAGE_DIRS=$2
+BOOT_MEDIUM=$3
 
-function eraseddr(){
-	fileSize=$1
-	dstname=$2
-	echo -n "mw.b \${ramdisk_addr_r} 0xff $fileSize;" >> $dstname
+[ -n "$GLOBAL_PARTITIONS" ] || { echo "$0:error empty partition list" >&2; exit 1; }
+[ -n "$IMAGE_DIRS" ] || { echo "$0:error empty image directory" >&2; exit 1; }
+[ -n "$BOOT_MEDIUM" ] || { echo "$0:error empty boot medium" >&2; exit 1; }
+
+mkdir -p "$IMAGE_DIRS"
+TFTP_FILE_NAME="$IMAGE_DIRS/tftp_update.txt"
+SD_FILE_NAME="$IMAGE_DIRS/sd_update.txt"
+
+function eraseddr() {
+	local file_size=$1 dstname=$2
+	echo -n "mw.b \${ramdisk_addr_r} 0xff $file_size;" >>"$dstname"
 }
 
-function mktftp(){
-	fileName=$1
-	dstname=$2
-	echo -n " tftp \${ramdisk_addr_r} $fileName;" >> $dstname
+function mktftp() {
+	local file_name=$1 dstname=$2
+	echo -n " tftp \${ramdisk_addr_r} $file_name;" >>"$dstname"
 }
 
-function mkfatload(){
-	fileName=$1
-	dstname=$2
-	echo -n " fatload mmc 1 \${ramdisk_addr_r} $fileName;" >> $dstname
+function mkfatload() {
+	local file_name=$1 dstname=$2
+	echo -n " fatload mmc 1 \${ramdisk_addr_r} $file_name;" >>"$dstname"
 }
 
-function mkemmc(){
-	offset=$1
-	fileSectorCount=$2
-	dstname=$3
-	echo " mmc write \${ramdisk_addr_r} $offset $fileSectorCount;" >> $dstname
+function mkemmc() {
+	local offset=$1 sector_count=$2 dstname=$3
+	echo " mmc write \${ramdisk_addr_r} $offset $sector_count;" >>"$dstname"
 }
 
-function mkspinand(){
-	partitionOffset=$1
-	partitionSize=$2
-	dstname=$3
-	echo -n " mtd erase spi-nand0 $partitionOffset $partitionSize;" >> $dstname
-	echo " mtd write spi-nand0 \${ramdisk_addr_r} $partitionOffset ${fileSize};" >> $dstname
+function mkspinand() {
+	local partition_offset=$1 partition_size=$2 dstname=$3 file_size=$4
+	echo -n " mtd erase spi-nand0 $partition_offset $partition_size;" >>"$dstname"
+	echo " mtd write spi-nand0 \${ramdisk_addr_r} $partition_offset $file_size;" >>"$dstname"
 }
 
-function mkslcnand(){
-	partitionOffset=$1
-	partitionSize=$2
-	dstname=$3
-	echo -n " nand erase $partitionOffset $partitionSize;" >> $dstname
-	echo " nand write \${ramdisk_addr_r} $partitionOffset ${fileSize};" >> $dstname
+function mkslcnand() {
+	local partition_offset=$1 partition_size=$2 dstname=$3 file_size=$4
+	echo -n " nand erase $partition_offset $partition_size;" >>"$dstname"
+	echo " nand write \${ramdisk_addr_r} $partition_offset $file_size;" >>"$dstname"
 }
 
-function mkspinor(){
-	offset=$1
-	fileSectorCount=$2
-	dstname=$3
-	echo -n " mtd_blk dev 2;" >> $dstname
-	echo " mtd_blk write \${ramdisk_addr_r} $offset $fileSectorCount;" >> $dstname
+function mkspinor() {
+	local offset=$1 sector_count=$2 dstname=$3
+	echo -n " mtd_blk dev 2;" >>"$dstname"
+	echo " mtd_blk write \${ramdisk_addr_r} $offset $sector_count;" >>"$dstname"
 }
 
-function mkcmdline(){
-	fileName=$1
-	partitionOffsetSector=$2
-	partitionSizeSector=$3
-	fileSize=$4
+function mkcmdline() {
+	local file_name=$1
+	local partition_offset_sector=$2
+	local partition_size_sector=$3
+	local file_size_hex=$4
+	local partition_offset partition_size file_size_sector
+	local partition_offset_hex partition_size_hex file_size_sector_hex
 
-	partitionOffset=$(($partitionOffsetSector))
-	partitionOffset=$(($partitionOffset*512))
-	partitionOffset="0x`echo "obase=16;$partitionOffset"|bc`"
+	partition_offset=$((partition_offset_sector * 512))
+	partition_offset_hex=$(printf '0x%X' "$partition_offset")
 
-	partitionSize=$(($partitionSizeSector))
-	partitionSize=$(($partitionSize*512))
-	partitionSize="0x`echo "obase=16;$partitionSize"|bc`"
+	partition_size=$((partition_size_sector * 512))
+	partition_size_hex=$(printf '0x%X' "$partition_size")
 
-	fileSizeSector=$(($fileSize))
-	remainder=$(($fileSizeSector%512))
-	fileSizeSector=$(($fileSizeSector/512))
-	if [ $remainder -ne 0 ]; then
-		fileSizeSector=$(($fileSizeSector+1))
-	fi
-	fileSizeSector="0x`echo "obase=16;$fileSizeSector"|bc`"
+	file_size_sector=$(((file_size_hex + 511) / 512))
+	file_size_sector_hex=$(printf '0x%X' "$file_size_sector")
 
-	echo "#$fileName $partitionOffsetSector:$partitionOffset $partitionSizeSector:$partitionSize $fileSizeSector:$fileSize" >> $TFTP_FILE_NAME
-	eraseddr $fileSize $TFTP_FILE_NAME
-	mktftp $fileName $TFTP_FILE_NAME
+	echo "#$file_name $partition_offset_sector:$partition_offset_hex $partition_size_sector:$partition_size_hex $file_size_sector_hex:$file_size_hex" >>"$TFTP_FILE_NAME"
+	eraseddr "$file_size_hex" "$TFTP_FILE_NAME"
+	mktftp "$file_name" "$TFTP_FILE_NAME"
 
-	echo "#$fileName $partitionOffsetSector:$partitionOffset $partitionSizeSector:$partitionSize $fileSizeSector:$fileSize" >> $SD_FILE_NAME
-	eraseddr $fileSize $SD_FILE_NAME
-	mkfatload $fileName $SD_FILE_NAME
+	echo "#$file_name $partition_offset_sector:$partition_offset_hex $partition_size_sector:$partition_size_hex $file_size_sector_hex:$file_size_hex" >>"$SD_FILE_NAME"
+	eraseddr "$file_size_hex" "$SD_FILE_NAME"
+	mkfatload "$file_name" "$SD_FILE_NAME"
 
-	if [ "$BOOT_MEDIUM" == "emmc" ];then
-		mkemmc $partitionOffsetSector $fileSizeSector $TFTP_FILE_NAME
-		mkemmc $partitionOffsetSector $fileSizeSector $SD_FILE_NAME
-	elif [ "$BOOT_MEDIUM" == "spi_nand" ];then
-		mkspinand $partitionOffset $partitionSize $TFTP_FILE_NAME
-		mkspinand $partitionOffset $partitionSize $SD_FILE_NAME
-	elif [ "$BOOT_MEDIUM" == "slc_nand" ];then
-		mkslcnand $partitionOffset $partitionSize $TFTP_FILE_NAME
-		mkslcnand $partitionOffset $partitionSize $SD_FILE_NAME
-	elif [ "$BOOT_MEDIUM" == "spi_nor" ];then
-		mkspinor $partitionOffsetSector $fileSizeSector $TFTP_FILE_NAME
-		mkspinor $partitionOffsetSector $fileSizeSector $SD_FILE_NAME
-	else
-		echo "Not support storage medium type: $BOOT_MEDIUM"
+	case "$BOOT_MEDIUM" in
+	emmc)
+		mkemmc "$partition_offset_sector" "$file_size_sector_hex" "$TFTP_FILE_NAME"
+		mkemmc "$partition_offset_sector" "$file_size_sector_hex" "$SD_FILE_NAME"
+		;;
+	spi_nand)
+		mkspinand "$partition_offset_hex" "$partition_size_hex" "$TFTP_FILE_NAME" "$file_size_hex"
+		mkspinand "$partition_offset_hex" "$partition_size_hex" "$SD_FILE_NAME" "$file_size_hex"
+		;;
+	slc_nand)
+		mkslcnand "$partition_offset_hex" "$partition_size_hex" "$TFTP_FILE_NAME" "$file_size_hex"
+		mkslcnand "$partition_offset_hex" "$partition_size_hex" "$SD_FILE_NAME" "$file_size_hex"
+		;;
+	spi_nor)
+		mkspinor "$partition_offset_sector" "$file_size_sector_hex" "$TFTP_FILE_NAME"
+		mkspinor "$partition_offset_sector" "$file_size_sector_hex" "$SD_FILE_NAME"
+		;;
+	*)
+		echo "Not support storage medium type: $BOOT_MEDIUM" >&2
 		exit 1
-	fi
+		;;
+	esac
 
-	echo "" >> $TFTP_FILE_NAME
-	echo "" >> $SD_FILE_NAME
+	echo "" >>"$TFTP_FILE_NAME"
+	echo "" >>"$SD_FILE_NAME"
 }
 
-function list_partition(){
-	OLD_IFS=$IFS
-	IFS=$', \t\n'
-	for part in $GLOBAL_PARTITIONS;
-	do
-		part_size=`echo $part | cut -d '@' -f1`
-		part_offset=`echo $part | cut -d '(' -f1|cut -d '@' -f2`
-		part_name=`echo $part | cut -d '(' -f2|cut -d ')' -f1`
+function list_partition() {
+	local IFS=,
+	local part part_size part_offset part_name
+	local file_name image_path file_size
+	local partition_size partition_offset remainder
+	local partition_size_sector partition_offset_sector
+	local partition_offset_hex partition_size_hex file_size_hex
 
-		if [[ "$part_size" == "-" ]];then
+	for part in $GLOBAL_PARTITIONS; do
+		part_size=${part%%@*}
+		part_offset=${part#*@}
+		part_name=${part_offset#*(}
+		part_name=${part_name%)}
+		part_offset=${part_offset%%(*}
+
+		if [[ "$part_size" == "-" ]]; then
 			echo "$0: Partition Name ($part_name) is growup partiton, ignore!!!"
 			continue
 		fi
 
-		for fileName in `ls $IMAGE_DIRS/`
-		do
-			if [[ "${part_name%_[ab]}.img" == "$fileName" ]];then
+		for image_path in "$IMAGE_DIRS"/*; do
+			[ -f "$image_path" ] || continue
+			file_name=${image_path##*/}
+			if [[ "${part_name%_[ab]}.img" == "$file_name" ]]; then
 				[[ "${part_name%_[ab]}" == "idblock" ]] && [[ "$BOOT_MEDIUM" == "slc_nand" ]] && continue
-				fileSize=`realpath $IMAGE_DIRS/$fileName |xargs stat -c "%s"`
+				file_size=$(stat -c "%s" "$image_path")
 
-				#partition size (base 10)
-				partitionSize=$(($part_size))
-				remainder=$(($partitionSize%512))
-				#partition sector size (base 10)
-				partitionSizeSector=$(($partitionSize/512))
-				if [ $remainder -ne 0 ]; then
-					partitionSizeSector=$(($partitionSizeSector+1))
+				# partition size (base 10 bytes)
+				partition_size=$((part_size))
+				remainder=$((partition_size % 512))
+				partition_size_sector=$((partition_size / 512))
+				if [ "$remainder" -ne 0 ]; then
+					partition_size_sector=$((partition_size_sector + 1))
 				fi
 
-				#partition offset (base 10)
-				partitionOffset=$(($part_offset))
-				remainder=$(($partitionOffset%512))
-				#partition sector offset (base 10)
-				partitionOffsetSector=$(($partitionOffset/512))
-				if [ $remainder -ne 0 ]; then
-					partitionOffsetSector=$(($partitionOffsetSector+1))
+				# partition offset (base 10 bytes)
+				partition_offset=$((part_offset))
+				remainder=$((partition_offset % 512))
+				partition_offset_sector=$((partition_offset / 512))
+				if [ "$remainder" -ne 0 ]; then
+					partition_offset_sector=$((partition_offset_sector + 1))
 				fi
 
-				if [ $fileSize -gt $partitionSize ]; then
-					echo -e "\e[35mERROR:\e[0m The \e[35m$fileName\e[0m file size is larger than the partition size! \c"
-					echo -e "Please check the image size or the partition in BoardConfig."
-					exit -1
+				if [ "$file_size" -gt "$partition_size" ]; then
+					echo -e "\e[35mERROR:\e[0m The \e[35m$file_name\e[0m file size is larger than the partition size!" >&2
+					echo -e "Please check the image size or the partition in BoardConfig." >&2
+					exit 1
 				fi
 				# Convert base 10 to base 16
-				partitionOffsetSectorB16="0x`echo "obase=16;$partitionOffsetSector"|bc`"
-				partitionSizeSectorB16="0x`echo "obase=16;$partitionSizeSector"|bc`"
-				fileSizeB16="0x`echo "obase=16;$fileSize"|bc`"
-				mkcmdline $fileName $partitionOffsetSectorB16 $partitionSizeSectorB16 $fileSizeB16
+				partition_offset_hex=$(printf '0x%X' "$partition_offset_sector")
+				partition_size_hex=$(printf '0x%X' "$partition_size_sector")
+				file_size_hex=$(printf '0x%X' "$file_size")
+				mkcmdline "$file_name" "$partition_offset_hex" "$partition_size_hex" "$file_size_hex"
 			fi
 		done
 	done
-	IFS=$OLD_IFS
 }
 
-rm -rf $TFTP_FILE_NAME
-rm -rf $SD_FILE_NAME
+: >"$TFTP_FILE_NAME"
+: >"$SD_FILE_NAME"
 
 list_partition
 
-echo "reset" >> $TFTP_FILE_NAME
-# echo "reset" >> $SD_FILE_NAME
-echo "% <- this is end of file symbol" >> $SD_FILE_NAME
-echo "% <- this is end of file symbol" >> $TFTP_FILE_NAME
+echo "reset" >>"$TFTP_FILE_NAME"
+# echo "reset" >>"$SD_FILE_NAME"
+echo "% <- this is end of file symbol" >>"$SD_FILE_NAME"
+echo "% <- this is end of file symbol" >>"$TFTP_FILE_NAME"

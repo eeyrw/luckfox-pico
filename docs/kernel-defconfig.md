@@ -26,10 +26,12 @@ fragment 在板级工作区与 defconfig 合并，不修改 vendor configs；路
 ```
 
 流程：复制当前 defconfig 为内核 `.config` → 打开 Linux menuconfig → 保存退出 →
-savedefconfig 写回 `sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106_linux_defconfig`。
+savedefconfig 写回 `sysdrv/source/kernel/arch/$(ARCH)/configs/luckfox_rv1106_linux_defconfig`
+（当前板型 `ARCH=arm`，即上面的 `arch/arm/...` 路径）。
 
 每次 `kernelconfig` 都从基线 defconfig 开始；未走完保存流程的临时 `.config` 不会成为
-长期配置。
+长期配置。menuconfig 不会自动合并板级/方案 fragment，fragment 在正式 kernel 构建时再
+合并并可能覆盖 defconfig；两者有重叠选项时请同时维护。
 
 ## 3. 直接编辑或使用 fragment
 
@@ -49,7 +51,17 @@ CONFIG_CONFIGFS_FS=y
 ./build.sh firmware
 ```
 
-仅怀疑构建目录状态异常时再清理重建：
+如果修改的是内核 defconfig/fragment 或 kernel patch（可能影响内核模块 ABI），还需按
+`firmware` 的 stamp 提示重建模块：
+
+```bash
+./build.sh kernel
+./build.sh modules
+./build.sh firmware
+```
+
+仅怀疑构建目录状态异常时再清理重建（`clean kernel` 会同时删除 `kernel_src` 工作树、
+`objs_kernel`、模块输出并失效 `kernel`/`driver` stamp）：
 
 ```bash
 ./build.sh clean kernel

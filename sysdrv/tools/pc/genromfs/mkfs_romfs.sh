@@ -11,9 +11,9 @@ err_handler() {
 }
 
 trap 'err_handler' ERR
-if [ -z "$2" -o ! -d "$1" ]; then
-	echo "command format: $(basename $0) <source> <dest image>"
-	exit 0
+if [ -z "${2:-}" ] || [ ! -d "${1:-}" ]; then
+	echo "command format: $(basename "$0") <source> <dest image>" >&2
+	exit 1
 fi
 
-genromfs -d $1 -f $2
+genromfs -d "$1" -f "$2"

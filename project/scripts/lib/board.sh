@@ -276,14 +276,14 @@ function build_check() {
 
 __SHOW_ACTIVE_CONFIG() {
 	if [ -n "$RK_KERNEL_DTS" ]; then
-		local dts_path
+		local dts_path arch="${RK_ARCH:-arm}"
 		dts_path=$(find "$SDK_ROOT_DIR/project/boards" \
 			-path "*/dts/$RK_KERNEL_DTS" -print -quit 2>/dev/null)
-		[ -n "$dts_path" ] || dts_path="$KERNEL_PATH/arch/arm/boot/dts/$RK_KERNEL_DTS"
+		[ -n "$dts_path" ] || dts_path="$KERNEL_PATH/arch/$arch/boot/dts/$RK_KERNEL_DTS"
 		msg_info "Kernel DTS: ${dts_path}"
 	fi
 	if [ -n "$RK_KERNEL_DEFCONFIG" ]; then
-		msg_info "Kernel defconfig: ${KERNEL_PATH}/arch/arm/configs/$RK_KERNEL_DEFCONFIG"
+		msg_info "Kernel defconfig: ${KERNEL_PATH}/arch/${RK_ARCH:-arm}/configs/$RK_KERNEL_DEFCONFIG"
 	fi
 
 	if [ "$LF_TARGET_ROOTFS" = "buildroot" ] && [ -n "$RK_BUILDROOT_DEFCONFIG" ]; then

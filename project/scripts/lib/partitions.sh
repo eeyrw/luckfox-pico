@@ -3,7 +3,7 @@
 # Sourced by project/build.sh.
 
 function __MAKE_MOUNT_SCRIPT() {
-	echo "$1" >>$RK_PROJECT_FILE_ROOTFS_SCRIPT
+	printf '%s\n' "$1" >>"$RK_PROJECT_FILE_ROOTFS_SCRIPT"
 }
 
 
@@ -41,13 +41,14 @@ function parse_partition_file() {
 	export SYS_BOOTARGS
 	export RK_PARTITION_ARGS
 
+	fit_target_optional_param=""
 	if [ "$RK_ENABLE_RAMDISK_PARTITION" = "y" ]; then
 		ramdisk_boot=y
 	fi
 
 	parse_partition_env
 
-	mkdir -p $RK_PROJECT_OUTPUT_IMAGE
+	mkdir -p "$RK_PROJECT_OUTPUT_IMAGE"
 	case $RK_BOOT_MEDIUM in
 	emmc)
 		storage_dev_prefix=mmcblk0p
@@ -82,7 +83,7 @@ function parse_partition_file() {
 		exit 1
 		;;
 	esac
-	echo "${RK_PARTITION_ARGS}" >$ENV_CFG_FILE
+	echo "${RK_PARTITION_ARGS}" >"$ENV_CFG_FILE"
 
 	mkdir -p "$(dirname "$RK_PROJECT_FILE_ROOTFS_SCRIPT")"
 	cat >"$RK_PROJECT_FILE_ROOTFS_SCRIPT" <<EOF
@@ -117,7 +118,7 @@ EOF
 			fi
 		fi
 
-		if [[ ${part_name%_[a]} == "rootfs" || ${part_name%_[a]} == "system" ]]; then
+		if [[ ${part_name%_[ab]} == "rootfs" || ${part_name%_[ab]} == "system" ]]; then
 			case $RK_BOOT_MEDIUM in
 			emmc)
 				if [ "$ramdisk_boot" = "y" ]; then
@@ -151,7 +152,7 @@ EOF
 			esac
 		fi
 
-		echo "ln -sf /dev/${storage_dev_prefix}${part_num} ${part_name}" >>$RK_PROJECT_FILE_ROOTFS_SCRIPT
+		echo "ln -sf /dev/${storage_dev_prefix}${part_num} ${part_name}" >>"$RK_PROJECT_FILE_ROOTFS_SCRIPT"
 		part_num=$((part_num + 1))
 	done
 	case $RK_BOOT_MEDIUM in
@@ -167,19 +168,18 @@ EOF
 
 
 function get_partition_size() {
-	local target_part_name partitions
-	target_part_name=$1
-	partitions=${GLOBAL_PARTITIONS}
-	if [ -z "$target_part_name" -o -z "$partitions" ]; then
+	local target_part_name=$1 partitions=${GLOBAL_PARTITIONS:-}
+	local part part_size part_name part_size_bytes
+	local IFS=,
+
+	if [ -z "$target_part_name" ] || [ -z "$partitions" ]; then
 		msg_error "Invalid paramter, exit !!!"
 		exit 1
 	fi
 
-	IFS=,
-	local part_size part_name part_size_bytes
 	for part in $partitions; do
-		part_size=$(echo $part | cut -d '@' -f1)
-		part_name=$(echo $part | cut -d '(' -f2 | cut -d ')' -f1)
+		part_size=$(echo "$part" | cut -d '@' -f1)
+		part_name=$(echo "$part" | cut -d '(' -f2 | cut -d ')' -f1)
 
 		[[ $part_size =~ "-" ]] && continue
 
@@ -187,11 +187,9 @@ function get_partition_size() {
 
 		if [ "${part_name%_[ab]}" == "${target_part_name%_[ab]}" ]; then
 			echo "$part_size_bytes"
-			IFS=
 			return
 		fi
 	done
-	IFS=
 
 	echo "0"
 	return
@@ -199,24 +197,21 @@ function get_partition_size() {
 
 
 function is_growup_partition() {
-	local target_part_name partitions
-	target_part_name=$1
-	partitions=${GLOBAL_PARTITIONS}
-	if [ -z "$target_part_name" -o -z "$partitions" ]; then
+	local target_part_name=$1 partitions=${GLOBAL_PARTITIONS:-}
+	local part part_size part_name
+	local IFS=,
+
+	if [ -z "$target_part_name" ] || [ -z "$partitions" ]; then
 		return 1
 	fi
 
-	IFS=,
-	local part_size part_name
 	for part in $partitions; do
-		part_size=$(echo $part | cut -d '@' -f1)
-		part_name=$(echo $part | cut -d '(' -f2 | cut -d ')' -f1)
+		part_size=$(echo "$part" | cut -d '@' -f1)
+		part_name=$(echo "$part" | cut -d '(' -f2 | cut -d ')' -f1)
 		if [ "$part_size" = "-" -a "${part_name%_[ab]}" == "${target_part_name%_[ab]}" ]; then
-			IFS=
 			return 0
 		fi
 	done
-	IFS=
 	return 1
 }
 
@@ -229,8 +224,8 @@ function __GET_TARGET_PARTITION_FS_TYPE() {
 	__MAKE_MOUNT_SCRIPT "case "\$1" in start) linkdev;"
 
 	if [ "$RK_ENABLE_RECOVERY" = "y" ]; then
-		mkdir -p $(dirname $RK_PROJECT_FILE_RECOVERY_SCRIPT)
-		cp -fa $RK_PROJECT_FILE_ROOTFS_SCRIPT $RK_PROJECT_FILE_RECOVERY_SCRIPT
+		mkdir -p "$(dirname "$RK_PROJECT_FILE_RECOVERY_SCRIPT")"
+		cp -fa "$RK_PROJECT_FILE_ROOTFS_SCRIPT" "$RK_PROJECT_FILE_RECOVERY_SCRIPT"
 	fi
 
 	local part_fs_type part_name part_mountpoint
@@ -241,7 +236,7 @@ function __GET_TARGET_PARTITION_FS_TYPE() {
 		part_mountpoint=${part%@*}
 		part_mountpoint=${part_mountpoint##*@}
 
-		if echo $GLOBAL_PARTITIONS | grep -w $part_name &>/dev/null; then
+		if partition_name_exists "$part_name"; then
 			export "${part_name%_[ab]}${GLOBAL_FS_TYPE_SUFFIX}=${part_fs_type}"
 		else
 			msg_error "Not found $part_name from RK_PARTITION_CMD_IN_ENV in BoardConfig: $BOARD_CONFIG"
@@ -307,15 +302,15 @@ function __GET_TARGET_PARTITION_FS_TYPE() {
 		fi
 
 		if [ "$part_name" = "userdata" -a "$RK_ENABLE_RECOVERY" = "y" ]; then
-			echo "mount_part $part_name $part_mountpoint $part_fs_type ;" >>$RK_PROJECT_FILE_RECOVERY_SCRIPT
+			echo "mount_part $part_name $part_mountpoint $part_fs_type ;" >>"$RK_PROJECT_FILE_RECOVERY_SCRIPT"
 		fi
 
 		__MAKE_MOUNT_SCRIPT "mount_part $part_name $part_mountpoint $part_fs_type ;"
 	done
 
 	if [ "$RK_ENABLE_RECOVERY" = "y" ]; then
-		echo ";; stop) printf stop \$0 finished\n ;; *) echo Usage: \$0 {start|stop} exit 1 ;; esac" >>$RK_PROJECT_FILE_RECOVERY_SCRIPT
-		chmod a+x $RK_PROJECT_FILE_RECOVERY_SCRIPT
+		echo ";; stop) printf stop \$0 finished\n ;; *) echo Usage: \$0 {start|stop} exit 1 ;; esac" >>"$RK_PROJECT_FILE_RECOVERY_SCRIPT"
+		chmod a+x "$RK_PROJECT_FILE_RECOVERY_SCRIPT"
 	fi
 
 	__MAKE_MOUNT_SCRIPT ";; linkdev) linkdev ;"

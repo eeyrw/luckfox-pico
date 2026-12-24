@@ -64,8 +64,11 @@ UVC solution）。其他目标包括普通 Buildroot 板型、`pro-max-nand-audi
 ./build.sh clean all
 ```
 
-`firmware` 会校验 `uboot`、`kernel`、`rootfs`、`media` 的 stage stamp；修改对应输入后
-先重建该阶段再打包。执行 `./build.sh config` 生成板级配置后，也可以直接调用子系统：
+`firmware` 会校验 `uboot`、`kernel`、`driver`、`rootfs`、`media`（启用 recovery 时再加
+`recovery`）的 stage stamp；修改对应输入后先重建该阶段再打包。`clean <stage>` 会同步
+失效对应 stamp；`ensure_pc_tools` 会自动同步板级 `pc/` 中的宿主脚本。完整审计与已知
+限制见 [docs/build-system-audit.md](docs/build-system-audit.md)。执行 `./build.sh config`
+生成板级配置后，也可以直接调用子系统：
 
 ```bash
 make -C sysdrv info
@@ -94,6 +97,7 @@ export BOARD_PASSWORD=luckfox
 - [开发文档索引](docs/README.md)
 - [编译与烧写](docs/build-and-flash.md)
 - [板级/打包流程与输出目录](docs/build-flow.md)
+- [编译系统审计与修复记录](docs/build-system-audit.md)
 - [板级配置文件速查](docs/config-files-reference.md)
 - [新增板卡移植指南](docs/porting-new-board.md)
 - [project/ 目录说明](docs/project-layout.md) / [sysdrv/ 目录说明](docs/sysdrv-layout.md)

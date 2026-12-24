@@ -104,7 +104,7 @@ function chk_param()
 			msg_error "Not found file: $PARAM_DTB_PATH"
 		fi
 		msg_help
-		exit -1
+		exit 1
 	fi
 
 	if [ -z "$PARAM_CMDLINE" ];then
@@ -118,7 +118,7 @@ function chk_param()
 dtc --version &>/dev/null
 if [ "$?" -ne 0 ]; then
 	msg_error "No found dtc tool, please install it. (run \"sudo apt-get install device-tree-compile\")"
-	return
+	exit 1
 fi
 
 PARAM_DTB_PATH=""

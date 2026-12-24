@@ -66,9 +66,13 @@ Buildroot / UVC solution). Other targets include the plain Buildroot boards,
 ./build.sh clean all
 ```
 
-`firmware` checks stage stamps for `uboot`, `kernel`, `rootfs` and `media`; rebuild the
-affected stage before repackaging. Direct subsystem invocation is also supported after
-configuration is generated (`./build.sh config`):
+`firmware` checks stage stamps for `uboot`, `kernel`, `driver`, `rootfs` and `media`
+(plus `recovery` when enabled); rebuild the affected stage before repackaging.
+`clean <stage>` invalidates the matching stamps; `ensure_pc_tools` keeps board-local
+host scripts in sync with `project/scripts`/`sysdrv/tools/pc`. See
+[docs/build-system-audit.md](docs/build-system-audit.md) for the full audit and known
+limitations. Direct subsystem invocation is also supported after configuration is
+generated (`./build.sh config`):
 
 ```bash
 make -C sysdrv info
@@ -97,6 +101,7 @@ See [docs/applications.md](docs/applications.md) and
 - [Documentation index](docs/README.md)
 - [Build and flash](docs/build-and-flash.md)
 - [Build flow and output layout](docs/build-flow.md)
+- [Build system audit and fixes](docs/build-system-audit.md) (Chinese)
 - [Board configuration reference](docs/config-files-reference.md)
 - [Porting a new board](docs/porting-new-board.md)
 - [Project layout](docs/project-layout.md) / [sysdrv layout](docs/sysdrv-layout.md)

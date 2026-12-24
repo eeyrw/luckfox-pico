@@ -32,40 +32,47 @@ function build_clean() {
 	msg_info "clean ${param}"
 	case $param in
 	uboot)
-		make uboot_clean -C ${SDK_SYSDRV_DIR}
+		remove_stage_stamps uboot
+		make uboot_clean -C "${SDK_SYSDRV_DIR}"
 		;;
 	kernel)
-		make kernel_clean -C ${SDK_SYSDRV_DIR}
+		remove_stage_stamps kernel driver
+		make kernel_clean -C "${SDK_SYSDRV_DIR}"
 		;;
 	rootfs)
-		make rootfs_clean -C ${SDK_SYSDRV_DIR}
-		rm -rf $RK_PROJECT_PACKAGE_ROOTFS_DIR
+		remove_stage_stamps rootfs
+		make rootfs_clean -C "${SDK_SYSDRV_DIR}"
+		rm -rf "$RK_PROJECT_PACKAGE_ROOTFS_DIR"
 		;;
 	driver)
-		make drv_clean -C ${SDK_SYSDRV_DIR}
-		rm -rf $RK_PROJECT_PATH_SYSDRV/kernel_drv_ko
+		remove_stage_stamps driver
+		make drv_clean -C "${SDK_SYSDRV_DIR}"
+		rm -rf "${RK_PROJECT_PATH_SYSDRV}/kernel_drv_ko"
 		;;
 	sysdrv)
-		make distclean -C ${SDK_SYSDRV_DIR}
-		rm -rf $RK_PROJECT_PATH_SYSDRV
+		remove_stage_stamps uboot kernel driver rootfs sysdrv recovery
+		make distclean -C "${SDK_SYSDRV_DIR}"
+		rm -rf "$RK_PROJECT_PATH_SYSDRV"
 		;;
 	media)
-		make distclean -C ${SDK_MEDIA_DIR}
-		rm -rf $RK_PROJECT_PATH_MEDIA
+		remove_stage_stamps media
+		make distclean -C "${SDK_MEDIA_DIR}"
+		rm -rf "$RK_PROJECT_PATH_MEDIA"
 		;;
 	recovery)
-		make kernel_clean -C ${SDK_SYSDRV_DIR} SYSDRV_BUILD_RECOVERY=y
+		remove_stage_stamps recovery
+		make kernel_clean -C "${SDK_SYSDRV_DIR}" SYSDRV_BUILD_RECOVERY=y
 		;;
 	all)
-		make distclean -C ${SDK_SYSDRV_DIR}
-		make distclean -C ${SDK_MEDIA_DIR}
-		rm -rf ${SDK_ROOT_DIR}/output ${SDK_ROOT_DIR}/config
-		rm -rf ${BOARD_CONFIG}
+		make distclean -C "${SDK_SYSDRV_DIR}"
+		make distclean -C "${SDK_MEDIA_DIR}"
+		rm -rf "${SDK_ROOT_DIR}/output" "${SDK_ROOT_DIR}/config"
+		rm -f "${BOARD_CONFIG}"
 		rm -rf "${SDK_SYSDRV_DIR}/source/buildroot"
 		rm -rf "${SDK_SYSDRV_DIR}/source/busybox"
 		;;
 	*)
-		msg_warn "clean [$1] not support, ignore"
+		msg_warn "clean [$param] not support, ignore"
 		;;
 	esac
 

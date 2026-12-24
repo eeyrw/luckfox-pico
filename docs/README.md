@@ -25,6 +25,7 @@
 - [修改 Buildroot defconfig](buildroot-defconfig.md)
 - [Buildroot 体积分析工具](buildroot-size-profile.md)
 - [板级/打包流程与输出目录](build-flow.md)：阶段输入/输出、stage stamp、输出树。
+- [编译系统审计与修复记录](build-system-audit.md)：全链路审计、已修复问题、系统性问题重构与当前限制。
 - [project/ 目录说明](project-layout.md)
 - [sysdrv/ 目录说明](sysdrv-layout.md)
 - [media/ 媒体 SDK 说明](../media/README.md)：组件、Buildroot 依赖边界与输出

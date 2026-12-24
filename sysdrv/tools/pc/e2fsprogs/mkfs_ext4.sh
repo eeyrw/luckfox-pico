@@ -16,9 +16,9 @@ src=$1
 # generate image
 dst=$2
 
-if [ -z "$3" -o -z "$dst" -o ! -d "$src" ]; then
-	echo "command format: $(basename $0) <source> <dest image> <partition size>"
-	exit 0
+if [ -z "${3:-}" ] || [ -z "${dst:-}" ] || [ ! -d "${src:-}" ]; then
+	echo "command format: $(basename "$0") <source> <dest image> <partition size>" >&2
+	exit 1
 fi
 
 # the size of generate image, get info from parameter.txt
@@ -26,10 +26,10 @@ fi
 # calculate size fo rootfs partition: 0x00040000 * 512 = 128*0x100000 (Bytes)
 dst_size="$(( $3 / 1024 / 1024 ))M"
 
-cwd=$(dirname $(readlink -f $0))
-export PATH=$cwd:$PATH
+cwd=$(dirname "$(readlink -f "$0")")
+export PATH="$cwd:$PATH"
 
-rm -f $dst
+rm -f "$dst"
 
 bin_dir=./
 if [ -f $cwd/bin/mkfs.ext4 ];then

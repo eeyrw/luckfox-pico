@@ -40,7 +40,7 @@ endif
 media_libs: media_output_prepare $(media_src)
 
 media_output_prepare:
-	@rm -rf $(RK_MEDIA_OUTPUT)
+	@rm -rf "$(RK_MEDIA_OUTPUT)"
 
 $(media_src): media_output_prepare
 	$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $@

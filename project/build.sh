@@ -253,7 +253,9 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-build_check
+if [ "${command_name:-}" != "build_check" ]; then
+	build_check
+fi
 
 # Read-only commands must not create or migrate output directories. Build and
 # clean commands ensure the board-scoped layout and compatibility symlinks.
@@ -269,7 +271,7 @@ esac
 # startup scripts via __PREPARE_BOARD_CFG. Build commands also persist the
 # effective board config for direct subsystem make invocations.
 case "${command_name:-build_allsave}" in
-usage | build_check | build_info | build_tool | build_clean | build_save | build_ota | build_unpack_updateimg | build_factory)
+usage | build_check | build_info | build_clean | build_save | build_ota | build_unpack_updateimg | build_factory)
 	;;
 *)
 	__PREPARE_BOARD_CFG

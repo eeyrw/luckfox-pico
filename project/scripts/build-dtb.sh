@@ -132,6 +132,7 @@ if [ "$mode" = "kernel" ] && [ -n "${RK_SOLUTION_DTS_FRAGMENTS:-}" ]; then
 	dts_input=$combined_dts
 fi
 
+mkdir -p "$(dirname "$dtb")"
 pre="$tmp_dir/preprocessed.dts"
 preprocess "$pre"
 "$dtc_bin" "${dtc_flags[@]}" -O dtb -o "$dtb" -b 0 \

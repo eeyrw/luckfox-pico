@@ -6,15 +6,15 @@ kernel_prepare_src:
 		"$(KERNEL_PATCH_DIRS)" "$(KERNEL_PATCH_MANIFEST)" "$(SOLUTION_KERNEL_SOURCE_OVERLAYS)"
 
 kernel_menuconfig: kernel_prepare_src
-	cp  $(KERNEL_DIR)/arch/arm/configs/$(KERNEL_CFG)  $(KERNEL_DIR)/.config
+	cp "$(KERNEL_DIR)/arch/$(ARCH)/configs/$(KERNEL_CFG)" "$(KERNEL_DIR)/.config"
 	$(MAKE) -C $(KERNEL_DIR) ARCH=$(ARCH) menuconfig
 	$(MAKE) -C $(KERNEL_DIR) ARCH=$(ARCH) savedefconfig
 
 kernel_savedefconfig: kernel_prepare_src
-	cp  $(KERNEL_DIR)/defconfig $(KERNEL_DIR)/arch/arm/configs/$(KERNEL_CFG)
-	@if [ "$(KERNEL_DIR)" != "$(KERNEL_VENDOR_DIR)" ] && [ -f "$(KERNEL_DIR)/arch/arm/configs/$(KERNEL_CFG)" ]; then \
-		cp -fv "$(KERNEL_DIR)/arch/arm/configs/$(KERNEL_CFG)" \
-			"$(KERNEL_VENDOR_DIR)/arch/arm/configs/$(KERNEL_CFG)"; \
+	cp "$(KERNEL_DIR)/defconfig" "$(KERNEL_DIR)/arch/$(ARCH)/configs/$(KERNEL_CFG)"
+	@if [ "$(KERNEL_DIR)" != "$(KERNEL_VENDOR_DIR)" ] && [ -f "$(KERNEL_DIR)/arch/$(ARCH)/configs/$(KERNEL_CFG)" ]; then \
+		cp -fv "$(KERNEL_DIR)/arch/$(ARCH)/configs/$(KERNEL_CFG)" \
+			"$(KERNEL_VENDOR_DIR)/arch/$(ARCH)/configs/$(KERNEL_CFG)"; \
 	fi
 
 kernel: prepare kernel_prepare_src
@@ -58,9 +58,13 @@ endif
 
 kernel_clean:
 	@if [ -d "$(KERNEL_DIR)" ]; then \
-		$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) \
-			ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) distclean; \
+		$(MAKE) O="$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)" -C "$(KERNEL_DIR)" \
+			ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) distclean || true; \
 	fi
-	@-rm -rf $(SYSDRV_KERNEL_OBJS_BASE)/objs_*
-	@-rm -rf $(SYSDRV_KERNEL_MOD_PATH) $(KERNEL_DIR_DRV_KO)
+	@-rm -rf "$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)"
+# Remove the board-local patched source tree too so a damaged/partially
+# modified worktree cannot survive clean and fail the next build.
+ifneq ($(SYSDRV_BUILD_RECOVERY),y)
+	@-rm -rf "$(KERNEL_DIR)" "$(SYSDRV_KERNEL_MOD_PATH)" "$(KERNEL_DIR_DRV_KO)"
+endif
 

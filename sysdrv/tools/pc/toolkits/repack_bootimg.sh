@@ -126,7 +126,7 @@ function chk_param()
 			msg_error "Not found PARAM_KERNEL_IMAGE file: $PARAM_KERNEL_IMAGE"
 		fi
 		msg_help
-		exit -1
+		exit 1
 	fi
 
 }

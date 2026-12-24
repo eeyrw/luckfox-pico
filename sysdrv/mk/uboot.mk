@@ -19,7 +19,9 @@ uboot_prepare_src:
 uboot: prepare uboot_prepare_src
 	@echo -e "$(C_GREEN) ==sysdrv== build uboot  $(C_NORMAL)"
 	@test -f "$(UBOOT_CFG_SRC)" || { echo "U-Boot defconfig not found: $(UBOOT_CFG) ($(UBOOT_CFG_SRC))" >&2; exit 1; }
-	@$(MAKE) -C $(UBOOT_DIR) scripts/kconfig/conf || exit 1
+	@if [ ! -x "$(UBOOT_DIR)/scripts/kconfig/conf" ]; then \
+		$(MAKE) -C "$(UBOOT_DIR)" sandbox_defconfig >/dev/null || exit 1; \
+	fi
 	cd $(UBOOT_DIR) && ./scripts/kconfig/conf --defconfig="$(UBOOT_CFG_SRC)" Kconfig || exit 1
 ifneq ($(strip $(UBOOT_CFG_FRAGMENT_PATHS)),)
 	cd $(UBOOT_DIR) && ./scripts/kconfig/merge_config.sh -m .config \
@@ -63,8 +65,10 @@ endif
 
 uboot_clean:
 	@if [ -d "$(UBOOT_DIR)" ]; then \
-		rm -rf $(UBOOT_DIR)/fit $(UBOOT_DIR)/dts/dt.dtb \
-			$(UBOOT_DIR)/arch/arm/dts/rv1106-luckfox*.dtb; \
-		pushd $(UBOOT_DIR);$(MAKE) CROSS_COMPILE=$(CROSS_COMPILE) distclean >/dev/null;popd; \
+		rm -rf "$(UBOOT_DIR)/fit" "$(UBOOT_DIR)/dts/dt.dtb" \
+			"$(UBOOT_DIR)"/arch/arm/dts/rv1106-luckfox*.dtb; \
+		pushd "$(UBOOT_DIR)" >/dev/null; \
+		$(MAKE) CROSS_COMPILE=$(CROSS_COMPILE) distclean >/dev/null || true; \
+		popd >/dev/null; \
 	fi
 

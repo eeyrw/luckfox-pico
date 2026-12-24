@@ -289,3 +289,37 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
   -i /dev/video0 -t 3 -c:v copy out.avi`，取 `-ss 2` 帧检查白框/满屏验证，不要只看
   第一帧。当前 1280x720 实测 4 tile 全白覆盖 100%、测试框边缘位置正确；正常模式
   无人脸时 `face overlay: 0 face(s)` 不破坏画面。
+
+## 16. 编译系统审计后的注意事项（2026-12）
+
+完整问题清单和验证见 [build-system-audit.md](build-system-audit.md)，日常操作记住以下
+几点：
+
+- **不要手工依赖板级 `pc/` 旧副本**：`mk-fitimage.sh`、`compress_tool`、
+  `mk-tftp_sd_update.sh`、`mkimage`/`mkenvimage`、各 `mkfs_*.sh` 由
+  `project/scripts/lib/build.sh` 统一管理；`ensure_pc_tools` 会在镜像/打包命令前同步
+  内容变化。若怀疑工具脚本行为与源码不一致，直接运行 `./build.sh tool` 或检查
+  `cmp project/scripts/mk-fitimage.sh output/boards/<board>/build/work/sysdrv/bin/pc/mk-fitimage.sh`。
+- **`firmware` 会强制校验 `uboot/kernel/driver/rootfs/media`**（recovery 开启时加
+  `recovery`）。修改内核 defconfig/fragment/patch 可能同时使 `driver` 输入变化，需按提示
+  重建 `kernel`/`modules`；只改 DTS 不会失效 U-Boot/rootfs/media。清理阶段用
+  `./build.sh clean <stage>`，不要误以为旧 stamp 还能复用。
+- **`make -n clean` 有副作用**：GNU Make 在 dry-run 下仍会执行包含 `$(MAKE)` 的递归
+  清理命令行，曾导致 U-Boot 工作树 distclean、`scripts/kconfig/conf` 被清掉。检查变量
+  用 `make -C sysdrv printvars VARS=...`，不要用 `make -n clean` 做干跑；如果已清理
+  U-Boot，当前 `uboot.mk` 会自动用 `sandbox_defconfig` 重建 kconfig `conf` 工具。
+- **FIT 模板节点带缩进**：`mk-fitimage.sh` 用 `^[[:space:]]*<node>[[:space:]]*\{` 识别
+  `fdt/kernel/ramdisk/resource` 节点，`preload` 同样匹配缩进行；替换路径后会保持 ITS
+  其它内容，arm64 的 `sed` 已补上目标文件名。自定义 ITS 时保持 `node {` 单独一行结构。
+- **`.env.txt` 固定三行**：`build_env` 每次全量重写
+  `mtdparts=...`、`sys_bootargs=...`、`sd_parts=...`，重复执行不会追加重复环境行。
+- **hook 环境已扩展**：solution/board hook 除 `HOOK_*` 外会继承已导出的 `RK_*`/`LF_*`，
+  新增方案配置无需再改 `hooks.sh`；显式配置但缺失的 hook 文件会报错而非静默跳过。
+  凭据不写入 `config/*.mk`，但会传给本地可信 hook 脚本。
+- **退出码与清理**：`./build.sh clean all` 会删除 `.BoardConfig.mk` 和整个 `output/`；
+  `./rkflash.sh` 未知参数/缺失镜像/设备操作失败会返回非 0；`mkfs_*.sh` 参数错误不再
+  返回 0。
+- **已知限制**：`media` 源码变化不会自动使 `media.stamp` 失效，需显式
+  `./build.sh media`；`driver` 依赖散列整个 `sysdrv/drv_ko/`（约 600MB，约 0.7s）；
+  同一 board 并发构建无锁；ARM64 路径未完全泛化。详见
+  [build-system-audit.md](build-system-audit.md#5-当前仍存在的设计限制与后续建议)。

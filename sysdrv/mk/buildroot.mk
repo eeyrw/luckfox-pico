@@ -76,5 +76,5 @@ endif
 	tar xf $(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/images/rootfs.tar -C $(SYSDRV_DIR_OUT_ROOTFS)
 
 buildroot_clean:
-	$(AT)rm -rf $(BUILDROOT_DIR)/$(BUILDROOT_VER) 
+	$(AT)rm -rf "$(BUILDROOT_DIR)/$(BUILDROOT_VER)"
 

@@ -12,8 +12,10 @@ drv: prepare kernel_prepare_src
 		O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) \
 		modules_install INSTALL_MOD_STRIP=1 \
 		INSTALL_MOD_PATH=$(KERNEL_DIR_DRV_KO)
-	$(AT)find $(KERNEL_DIR_DRV_KO)/lib/modules/*/kernel \
-		-name "*.ko" -type f -exec cp -fav {} $(SYSDRV_KERNEL_MOD_PATH) \;
+	@if [ -d "$(KERNEL_DIR_DRV_KO)/lib/modules" ]; then \
+		find "$(KERNEL_DIR_DRV_KO)/lib/modules" -path '*/kernel/*' \
+			-name "*.ko" -type f -exec cp -fav {} "$(SYSDRV_KERNEL_MOD_PATH)/" \; ; \
+	fi
 	@test ! -d drv_ko || ($(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(SYSDRV_DIR)/drv_ko $(RK_MAKE_JOBS_FLAG) KERNEL_DRV_KO_INSTALL_PATH=$(SYSDRV_KERNEL_MOD_PATH))
 
 drv_clean:

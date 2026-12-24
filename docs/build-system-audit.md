@@ -1,0 +1,268 @@
+# 编译系统审计与修复记录
+
+本文记录对 Luckfox Pico SDK 构建系统的整体审计：范围、已确认并修复的问题、
+系统性问题对应的重构、验证方法，以及当前仍然存在但暂不处理的设计限制。
+
+适用基线：RV1106 / RV1103，SPI NAND / SPI NOR / eMMC / SD，Buildroot 与
+legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
+
+相关文档：
+
+- [build-flow.md](build-flow.md)：阶段输入、输出和目录结构
+- [build-and-flash.md](build-and-flash.md)：日常增量构建与烧写
+- [config-files-reference.md](config-files-reference.md)：配置分层与生成文件
+- [project-layout.md](project-layout.md) / [sysdrv-layout.md](sysdrv-layout.md)
+- [pitfalls.md](pitfalls.md)：踩坑记录
+
+## 1. 审计范围与方法
+
+覆盖范围：
+
+- 顶层入口：`project/build.sh`、`project/rkflash.sh`
+- 配置模型与公共库：`project/scripts/lib/{common,board,config_model,partitions,rootfs,mkimg,package,hooks,build}.sh`、`scripts/lib/stages/*.sh`
+- 宿主机脚本：`project/scripts/{mk-fitimage.sh,mk-tftp_sd_update.sh,build-dtb.sh,sync-patched-source.sh,merge-buildroot-fragments.sh}`、`sysdrv/tools/pc/**/mkfs_*.sh`、`sysdrv/tools/pc/**/Makefile`
+- `sysdrv` 构建编排：`sysdrv/Makefile.param`、`sysdrv/mk/*.mk`、`sysdrv/legacy/rootfs.mk`
+- `media` 编排：`media/Makefile`、`media/Makefile.param`、`media/samples/Makefile`
+- 打包/烧写/调试辅助：`project/scripts/debug/*.sh`、`project/scripts/debug/app.sh`
+
+方法：
+
+1. 静态通读脚本与 Makefile，检查参数校验、错误码、引用、全局状态（`IFS`、
+   临时变量、`cd`）、静默失败和阶段的输入/输出依赖。
+2. 用 16 个 `BoardConfig-*.mk` 做配置解析回归，检查只读命令副作用。
+3. 用脚本级夹具验证参数错误、输出格式、FIT 模板替换、TFTP/SD 命令生成。
+4. 对当前 UVC 目标重建 `uboot/kernel/modules/rootfs/media/firmware` 阶段，
+   验证 stage stamp、工具同步、`.env.txt`、分区镜像和最终 `update.img`。
+5. 使用 `bash -n`、`git diff --check` 做语法/格式检查。
+
+## 2. 已修复问题汇总
+
+### 2.1 配置与顶层入口
+
+| 问题 | 影响 | 修复 |
+| --- | --- | --- |
+| `unset_board_config` 清空所有 `LF_*`，包括 `LF_WIFI_SSID`/`LF_WIFI_PSK` | 与“Wi-Fi 凭据通过本地环境变量提供、不写入配置”的约定矛盾；后续需要凭据的流程拿不到值 | 清理时保留这两项；`write_board_config_mk` 仍绝不持久化它们 |
+| `./build.sh tool` 被列入“跳过生成 board.mk”的名单 | 新克隆/未生成配置时 `make pctools` 使用 `sysdrv/out` 默认路径，产物落错位置，后续仍找不到工具 | 让 `tool` 正常执行 `prepare_board_output_layout` / `__PREPARE_BOARD_CFG` / 写配置 |
+| `./build.sh check` 依赖检查执行两遍 | 构建日志重复且误导 | 只在非 `check` 命令时执行前置依赖扫描；`check` 命令自身执行一次 |
+| `__SHOW_ACTIVE_CONFIG` 内核路径硬编码 `arch/arm` | `ARCH=arm64` 显示错误路径 | 按 `RK_ARCH` 拼接 |
+| `rkflash.sh` 默认 `all` 分支不存在、未知参数静默成功、无 `set -e`、路径未引用 | 默认命令不烧写；失败可能返回 0；参数/镜像错误不明确 | 改为 `case` 分发，补 `set -euo pipefail`、镜像存在检查、未知类型/失败返回非 0；`all` 与 `update` 均走 `uf update.img` |
+
+### 2.2 公共库、stage stamp 与 hook
+
+| 问题 | 影响 | 修复 |
+| --- | --- | --- |
+| `stage_dependency_fingerprint` 缺少 `driver` 依赖（返回 `none`）、缺少 rootfs 的 legacy busybox 输入、缺少部分构建脚本 | 修改 `drv_ko`/内核 patch 或 legacy 输入后 `firmware` 不会发现旧产物 | 统一用路径数组维护依赖：`driver` 覆盖内核配置/patch、solution kernel、solution modules、`drv_ko`；`uboot/kernel` 纳入 `build-dtb.sh`/`sync-patched-source.sh`；`rootfs` 纳入 fragment 合并脚本，busybox 时纳入 boardtools 与 legacy rootfs |
+| `build_firmware` 只检查 `uboot/kernel/rootfs/media` | 未检查 `driver`，可能把旧模块/缺失模块打进 OEM；启用 recovery 时不检查 recovery 产物 | 必需 stage 增加 `driver`；`RK_ENABLE_RECOVERY=y` 时额外检查 `recovery` |
+| `clean <stage>` 不删除对应 stamp | `clean media`/`clean driver` 后 `firmware` 仍通过 stamp 校验，可能用缺失/旧产物打包 | 新增 `remove_stage_stamps`，clean 各阶段时同步失效相关 stamp（`clean kernel` 同时失效 `kernel`/`driver`） |
+| `build_firmware` 旧分支只对 `RK_ENABLE_RECOVERY/RK_ENABLE_OTA` 的非空判断不严谨 | 显式设置为 `n` 时 `build_ota` 仍可能执行 | 统一按 `= y` 显式判断 |
+| hook 环境手工白名单容易与新增配置漂移 | 新 `RK_*`/`LF_*` 变量不会自动传给 solution hook | hook 启动环境继承已导出的 `RK_*`/`LF_*`，再叠加固定 `HOOK_*` 上下文和调用参数；显式配置了缺失的 hook 文件直接报错 |
+| `finish_build` 中 `cd $PROJECT_TOP_DIR` 未引用 | 路径含空格时失败 | 改为 `cd "$PROJECT_TOP_DIR"` |
+
+### 2.3 分区、rootfs 组装与打包
+
+| 问题 | 影响 | 修复 |
+| --- | --- | --- |
+| `get_partition_size` / `is_growup_partition` 修改全局 `IFS` 为空 | 调用后同进程后续分词异常（growup 分区场景尤其隐蔽） | 改为函数内 `local IFS=,`，不再破坏调用者 `IFS` |
+| A/B 分区判断只处理 `_a` 后缀（`${part_name%_[a]}`） | `rootfs_b`/`system_b` 不识别 | 统一为 `${part_name%_[ab]}` |
+| 分区名查找依赖 `grep -w` 子串匹配 | 存在相似分区名时误匹配 | 改用 `partition_name_exists` 精确/去 A/B 后缀比较 |
+| `__PACKAGE_RESOURCES` 中多次修改全局 `IFS` 且恢复为空 | 后续函数分词异常 | 用 `read -ra` + 局部数组，移除全局 IFS 修改 |
+| `__COPY_FILES` 用 `cp $1/*` | 空目录/仅隐藏文件目录漏拷贝或失败 | 改为 `cp -a "$1"/. "$2"/` |
+| `__RELEASE_FILESYSTEM_FILES` 使用 `find | xargs rm` | 文件名空格/空结果不健壮 | 改为 `find -exec rm -rf {} +` |
+| userdata staging 每次只叠加拷贝 | 删除 `media/install_to_userdata` 文件后旧文件仍残留进镜像 | 每次打包前清空并重建 `stage/userdata` |
+| SPI NAND 镜像替换只判断 `-e` 并 `rm target; mv target` | 上次留下的真实文件会被当作 symlink 处理导致失败 | 只替换 symlink（`-L`），用临时文件安全物化，再清理剩余 `*.ubi` |
+| `sd_card` 打包依赖全局 `PACK_TOOL_PATH` 恰好由 `build_updateimg` 设置 | 某些配置下变量未定义 | 在 `build_firmware` 内显式定义打包工具路径 |
+| `PACK_TOOL_PATH` 的 unpack 未校验 `update.img` 存在 | 错误信息不直观 | 补齐输入检查与引用 |
+
+### 2.4 宿主机工具与镜像脚本
+
+| 问题 | 影响 | 修复 |
+| --- | --- | --- |
+| 板级 `pc/` 只检查脚本是否存在，不比较源脚本内容 | 修改 `mk-fitimage.sh`/`mk-tftp_sd_update.sh`/`mkfs_*.sh` 后实际仍执行旧副本 | 新增 `PC_MANAGED_SCRIPTS` + `sync_pc_scripts`/`ensure_pc_tools`；`build_tool` 和各调用点在缺失时构建，已存在时校验内容并同步 |
+| `mk-fitimage.sh` 对缩进的 FIT 节点用 `grep '^fdt'`/`^kernel`/`^ramdisk`/`^resource`/`^preload` 匹配 | 实际 ITS 模板节点带空格或 tab，路径替换/preload 跳过逻辑不生效，依赖旧工作树文件或失败 | 改用 `^[[:space:]]*<node>[[:space:]]*\{` 与 `preload` 正则；补参数数量、文件存在检查、debug 输出移除 |
+| `mk-fitimage.sh` 的 arm64 `sed -i` 缺少目标文件参数 | `arm64` 目标下 `sed` 无输入文件报错 | 补上 `"$target_its_file"`；同时参数与命令全面引用 |
+| `mk-fitimage.sh` 参数检查用 `-o` 连接 | 任意一个文件存在即可通过，缺失文件延迟到 mkimage 才报错 | 分别校验必填文件/目标路径/架构，允许 `NONE`/空 ramdisk |
+| `mk-tftp_sd_update.sh` 缺少 `set -e`，依赖 `bc`，函数读写全局 `fileSize`/`partitionSize`/`partitionOffset` | 中途失败可能留下半成品；无 `bc` 环境失败；变量状态共享受输入顺序影响 | 重构为局部变量（`local`），用 Bash 算术/`printf '0x%X'` 替代 `bc`，补参数校验/引用/失败返回；生成内容与原脚本逐字节一致 |
+| `mkfs_*.sh` 参数错误时 `exit 0`、`mkfs_erofs.sh` 忽略压缩参数并使用 `eval`、`mkfs_initramfs.sh` 缺 cpio 仍继续 | 非法调用被误判成功、EROFS 压缩配置无效 | 参数错误改 `exit 1`；EROFS 直接传 `-z$erofs_compression_args`；补 cpio 检查与路径引用 |
+| `sysdrv/tools/pc/erofs-utils/Makefile` 硬编码 `make -j9` | 与顶层并行度/jobserver 脱节 | 改为受 `RK_JOBS` 控制 |
+| `update_dtb_bootargs.sh` / `repack_bootimg.sh` 使用 `exit -1`/错误路径 `return` | 失败返回码不明确/脚本提前退出异常 | 改为 `exit 1`，补明确错误返回 |
+
+### 2.5 构建阶段与 Makefile
+
+| 问题 | 影响 | 修复 |
+| --- | --- | --- |
+| `sysdrv/mk/uboot.mk` 期望 `make -C u-boot scripts/kconfig/conf` 可用 | 该 U-Boot 2017.09 顶层没有此目标；执行 `clean uboot` 后 `scripts/kconfig/conf` 被清掉，后续 `uboot` 直接失败 | 仅在缺少 `scripts/kconfig/conf` 时用宿主可用的 `sandbox_defconfig` 目标 bootstrap conf 工具，再按原流程加载外部 defconfig/fragment |
+| `sysdrv/mk/kernel.mk` 的 `kernel_menuconfig`/`kernel_savedefconfig` 硬编码 `arch/arm/configs` | `ARCH=arm64` 下找不到/写错 defconfig | 改为 `arch/$(ARCH)/configs` |
+| `kernel_clean` 删除 `$(SYSDRV_KERNEL_OBJS_BASE)/objs_*` | `clean recovery` 会误删正常内核对象；`clean kernel` 范围过宽 | 只删除当前 `SYSDRV_KERNEL_OBJS_OUTPUT_DIR`；recovery clean 不再删除正常模块目录 |
+| `kernel_clean` 在受损工作树上执行 `distclean` 失败后直接退出 | `./build.sh clean kernel` 无法完成，旧 stamp 残留，后续构建也可能继续受损坏工作树影响 | 容忍 `distclean` 失败并始终删除 `objs_kernel`/模块输出/`kernel_src` 工作树（recovery clean 不删共享工作树）；`clean` 在删除产物前先移除对应 stamp |
+| `sysdrv/mk/buildroot.mk` 的 `buildroot_clean` 未纳入 `clean` | `clean sysdrv/distclean` 残留 Buildroot 解压/构建树 | 纳入 `clean` 目标并引用路径 |
+| `sysdrv/mk/config.mk` 对多值列表误用 `findstring`（`findstring ext4 ext2 ...,$(...)` 永远不会匹配多 token 字符串） | rootfs 分区大小时校验实际是死代码；`UBOOT_NAND_PAGE_SIZE` 通过 shell 变量间接展开，容易受环境影响 | 改用 `filter`；允许 growup 分区 `FAIL` 但分区不存在（`PART_NUM=FAIL`）时报错；NAND 参数改为显式 shell 算术展开 |
+| `sysdrv/mk/drv.mk` 直接 `find $(KERNEL_DIR_DRV_KO)/lib/modules/*/kernel` | 无模块/目录不存在时 make 失败或报错 | 先判断 `lib/modules` 目录存在再 find/copy，使用 `-exec ... +` |
+| `project/scripts/lib/stages/bootloader.sh` 每次追加 `.env.txt` | 同一进程/重复调用可能累积重复的 `sys_bootargs`/`sd_parts` | 改为一次性按固定三行重写 `.env.txt` |
+| `project/scripts/lib/mkimg.sh` 提示 `"ot found"`、未知架构仅打印不退出、命令/参数未引用 | 错误信息/异常分支不可靠 | 修正文案，未知架构 `exit 1`，补参数/路径引用与 arithmetic 判断 |
+| `project/scripts/build-dtb.sh` 未显式创建输出目录 | 自定义输出路径时 dtc 可能写失败 | 生成 dtb 前 `mkdir -p "$(dirname "$dtb")"` |
+| `project/scripts/merge-buildroot-fragments.sh` 对空白 fragment 的 `grep -v` 返回 1（`set -e` 下失败） | 空 fragment 会使 rootfs 构建失败 | 追加行改为 `grep ... || true` |
+| `project/scripts/sync-patched-source.sh` 空 overlay 数组在严格模式下的边界行为 | 极简环境/旧 Bash 下可能触发 unbound/参数展开问题 | 显式初始化空数组并仅在非空时 `read -ra` |
+| `media/samples/Makefile` 先设 `rk_static=1` 又被 `RK_MEDIA_SAMPLE_STATIC_LINK` 的 `else` 覆盖为 `n` | 旧参数 `rk_static=1` 失效 | 改为先默认 `n`，两个启用条件独立叠加 |
+
+### 2.6 本次审计中额外发现的运行时注意项
+
+- `make -n clean` 会打印并**实际执行**包含 `$(MAKE)` 的递归清理行（GNU Make 的已知
+  行为），因此不要用 `make -n -C sysdrv clean` 做无副作用的干跑；需要检查变量可以用
+  `make -C sysdrv printvars` 或 `./build.sh info`。已记入
+  [pitfalls.md](pitfalls.md)。
+- `clean all` 会删除根目录 `.BoardConfig.mk`、`output/` 和 `config/`，这是破坏性操作；
+  日常只清理某一阶段时使用 `./build.sh clean <stage>`（会同时失效对应 stage stamp）。
+
+## 3. 系统性问题与重构说明
+
+### 3.1 构建工具同步：单一来源
+
+旧设计在多个位置调用 `build_tool` 并只判断目标文件“是否存在”。这导致：
+
+- 修改 `project/scripts/mk-fitimage.sh` 后，已有板级 `pc/` 目录不会更新；
+- 修改 `sysdrv/tools/pc/*/mkfs_*.sh` 后，`firmware` 直接调用旧副本；
+- 新入口或恢复流程容易漏掉某一类工具检查。
+
+现在 `project/scripts/lib/build.sh` 定义 `PC_MANAGED_SCRIPTS` 与
+`PC_REQUIRED_TOOLS` 作为单一清单，`sync_pc_scripts` 用 `cmp -s` 判断内容变化并同步，
+`ensure_pc_tools` 负责“缺失则 `build_tool`，存在则同步脚本内容”。`mkimg`、
+`bootloader`、`kernel recovery`、`package` 都改为调用 `ensure_pc_tools`。
+
+### 3.2 Stage 依赖与配置指纹
+
+旧实现把各 stage 依赖散落在多个 `hash_stage_paths` 调用里，且 `driver` 没有依赖，
+`clean` 不失效 stamp。现在：
+
+- `stage_dependency_fingerprint` 使用统一的 `kernel_config_paths` 等数组组合各阶段路径；
+- `driver` stage 纳入 `drv_ko`、内核配置/patch、solution kernel/modules；
+- `rootfs` 针对 `LF_TARGET_ROOTFS=busybox` 额外纳入 boardtools 与 legacy rootfs；
+- `clean` 通过 `remove_stage_stamps` 失效对应 stamp；
+- `firmware` 前强制检查 `uboot/kernel/driver/rootfs/media`（有 recovery 时加 `recovery`）；
+- `configure` 之外的直接 `make -C sysdrv` 仍遵守 `output/config/board.mk` 的单一配置源。
+
+### 3.3 Hook 环境
+
+旧实现用 `env -i` 手工列举 `HOOK_*` 和少量 `RK_*`，每次增加方案配置都要改
+`hooks.sh`。现在继承所有已导出的 `RK_*`/`LF_*` 配置变量，再叠加固定 `HOOK_*` 上下文；
+显式配置的 hook 文件缺失不再静默跳过。注意：`LF_WIFI_SSID`/`LF_WIFI_PSK` 仍不会写入
+`config/*.mk`，但会随构建环境传给本地 hook 脚本（属于可信项目脚本）。
+
+### 3.4 错误处理与全局状态
+
+- `set -e` / 显式错误检查统一到脚本入口与工具脚本；
+- shell 函数不再无条件修改全局 `IFS`、不再使用未声明全局变量作为跨函数隐式参数；
+- 文件路径、数组参数统一引用，避免空格/空 glob；
+- 失败分支不再 `exit 0` 或 `exit -1`；
+- `mk-tftp_sd_update.sh`/`mk-fitimage.sh` 的固定格式输出有脚本级夹具回归。
+
+## 4. 验证记录
+
+以下为本次审计后实际执行的验证（时间：2026-12-24，主机 Linux）：
+
+1. **配置解析**：16 个 `project/targets/BoardConfig-*.mk` 均通过
+   `./build.sh --board <name> info`；生成配置中 `inputs/paths/board.mk/...` 正常。
+2. **语法/格式**：`bash -n` 覆盖 `project/build.sh`、`project/rkflash.sh`、
+   `project/scripts/**/*.sh`、`sysdrv/tools/pc/**/mkfs_*.sh`；`git diff --check` 通过。
+3. **配置校验/分区**：
+   - `BoardConfig-pico-sd.mk`（`rootfs:-:ext4` growup）配置解析成功，`ROOTFS_PART_SIZE=FAIL`
+     且 `ROOTFS_PART_NUM=5` 不再误报；
+   - `BoardConfig-pro-max-nand-uvc.mk`（SPI NAND/ubifs）得到
+     `ROOTFS_PART_SIZE=0xD200000`、`UBOOT_NAND_PAGE_SIZE`/`BLOCK_SIZE` 按输入展开；
+   - `get_partition_size`/`is_growup_partition` 调用后 `IFS` 保持原值。
+4. **工具脚本**：
+   - 用当前镜像目录生成 TFTP/SD 更新脚本，与修改前输出逐字节一致；
+   - `mk-fitimage.sh` 以缺失文件/缺失参数调用返回非 0；用带缩进节点的 FIT 模板 +
+     假 `mkimage` 验证 fdt/kernel/ramdisk/resource/preload 替换和 arm64 `arch` 替换正确；
+   - 6 个 `mkfs_*.sh` 无参数调用均返回 1；`mkfs_erofs.sh` 用 `lz4` 参数生成 EROFS
+     镜像经 `file` 确认为 LZ4 压缩。
+5. **工具同步与环境**：
+   - 修改源码后在板级 `pc/` 副本为旧内容的情况下执行 `./build.sh env`，确认
+     `mk-fitimage.sh`/`mk-tftp_sd_update.sh`/`mkfs_ext4.sh` 自动同步；
+   - `.env.txt` 运行后固定为 3 行（`mtdparts` / `sys_bootargs` / `sd_parts`），无重复；
+   - hook 环境测试脚本能看到导出的 `RK_*`/`LF_*` 与 `HOOK_*`/额外参数；
+   - `./build.sh --board BoardConfig-pico-sd.mk tool` 在缺少 `config/` 时成功生成配置并把
+     工具装到正确的板级工作目录。
+6. **Stage 失效与重建**：
+   - 在修改 stage 依赖/脚本后直接执行 `./build.sh firmware`，明确报告
+     `uboot/kernel/driver/rootfs/media` 输入变化并返回非 0，未打包旧产物；
+   - 随后按顺序重建 UVC 目标：`uboot`（约 9s）、`kernel`（约 25s）、`modules`
+     （约 35s）、`rootfs`（约 30s）、`media`（约 15s），全部成功；
+   - 再执行 `./build.sh --board BoardConfig-pro-max-nand-uvc.mk firmware` 成功生成
+     `output/boards/pro-max-nand-uvc/image/update.img`（约 66MB，与重建前大小一致），
+     `rootfs.img`/`oem.img`/`userdata.img` 为真实文件、无残留 `*.ubi`，`.env.txt`
+     为 3 行、`tftp_update.txt`/`sd_update.txt` 内容与旧版格式一致。
+7. **Fastboot/legacy 路径**：
+   - `BoardConfig-pro-max-nand-fastboot.mk rootfs`（legacy BusyBox）构建成功，验证了
+     legacy rootfs 输入纳入 stage 依赖后的重建；
+   - 用现有 fastboot DTB/Image/resource 产物直接调用 `mk-fitimage.sh` 生成
+     `rv1106-boot-tb.its` FIT 镜像成功，`mkimage -l` 确认 fdt/kernel/ramdisk/resource
+     四项数据大小/哈希正确，且 `preload_none` 跳过逻辑生效；`mkfs_erofs.sh` 压缩参数
+     已单独验证生成 LZ4 EROFS；
+   - 完整 `BoardConfig-pro-max-nand-fastboot.mk all` 在本机被缺失的 `scons`（U-Boot
+     MCU/rkbin 阶段前置，`build-depend-tools.txt` 已列出）阻塞，属于宿主机环境依赖，
+     不是本次脚本修改引入的失败；UVC 目标不依赖该步骤。
+7. **烧写脚本**：`./rkflash.sh bogus` 返回未知目标错误；`./rkflash.sh loader
+   /nonexistent` 返回镜像不存在；默认无设备时 `upgrade_tool` 失败返回非 0。
+8. **清理与 stamp 集成验证**：在 `BoardConfig-pico-sd.mk` 的板级输出中放入伪造的
+   `kernel.stamp`/`driver.stamp`/`media.stamp` 并执行
+   `./build.sh --board BoardConfig-pico-sd.mk clean kernel`：命令成功（此前因残留/损坏的
+   `kernel_src` 工作树会失败），`kernel.stamp`/`driver.stamp` 被删除，`media.stamp`
+   保留，`kernel_src` 工作树被清理；随后已恢复 UVC 配置兼容符号链接。本次未执行
+   破坏性 `clean all`，避免删除现有输出。
+
+> 说明：本次没有重新烧写板子；之前已烧写的 UVC 固件运行验证（CDC-NCM 固定 MAC、
+> 内核、Buildroot、ST7565、ADB、UVC 模块）仍有效。当前主机无 `scons`，只在
+> fastboot MCU 构建和 `check` 提示中体现，不影响 UVC 目标。
+
+## 5. 当前仍存在的设计限制与后续建议
+
+以下项目是本次审计确认的风险点，但为了保证改动可验证、范围可控，未在本次做
+破坏性改造，后续可按优先级处理：
+
+1. **并发构建没有板级锁**：同一 `<board-id>` 同时启动两个 `build.sh` 可能互相覆盖
+   `pc/`、staging 和 stamp。建议每次构建使用独立输出目录，或后续增加
+   `flock output/boards/<id>/.build.lock`。
+2. **stage 依赖覆盖范围与性能权衡**：
+   - `kernel`/`uboot` 依赖目前仍按 glob 包含全部板级 DTS/fragment（跨板修改会让所有
+     板 kernel stamp 失效，安全但偏保守）；
+   - `media` stage 只散列 `media/Makefile*`、`media/cfg/cfg.mk` 与组件 Makefile，不散列
+     `media/` 下全部 C 源码/预编译库；修改媒体源码后需要显式 `./build.sh media`
+     （不会自动被 `firmware` 检出）；
+   - `driver` 依赖散列整个 `sysdrv/drv_ko/`（约 600MB，含构建产物，约 0.7s），后续可
+     改为仅散列 git 跟踪源文件或显式源文件扩展名以降低开销；
+   - 解压后的 Buildroot 源码树内部修改不纳入散列（约定不要改解压树，使用
+     `project/buildroot` 与 `project/patches/buildroot`）；
+   - `hash_stage_paths` 按文件内容散列，不单独记录软链接目标元数据/权限变化。
+3. **架构支持仍以 32-bit ARM 为主**：`kernel_menuconfig` 路径已按 `ARCH` 修正，
+   但 `kernel.mk` 镜像目标（`zImage Image.gz`）、`build-dtb.sh` 的 U-Boot
+   `arch/arm` 路径、`recovery` 的 arm64 镜像名等仍是面向当前 `arm` 板型；
+   RV1106/RV1103 当前全部为 ARM32，新增 arm64 板前需要统一抽象。
+4. **内核 `menuconfig` 与 fragment 的关系**：`kernelconfig` 从基础 defconfig 开始并
+   写回 defconfig，不自动合并板级/方案 fragment；fragment 在正式 kernel 构建时合并并
+   可覆盖 defconfig。修改重叠选项时应同时检查 fragment。
+5. **Buildroot `buildrootconfig`**：与上类似，`buildrootconfig` 以基础 defconfig
+   为起点，fragment 在构建阶段合并；kernel 构建菜单外的选项不会自动写进 fragment。
+6. **遗留但未删除的显示/兼容变量**：`RK_KERNEL_CMDLINE_FRAGMENT` 仍由
+   `sysdrv/mk/config.mk`/`build.sh` 展示，但当前 `kernel.mk` 不消费它；实际启动参数由
+   `SYS_BOOTARGS` 写入 `env.img`/`.env.txt` 并经 U-Boot 传入。后续可清理或明确标注
+   为兼容显示字段。
+7. **vendor 打包工具**：`tools/linux/Linux_Pack_Firmware/mk-update_pack.sh` 等原厂脚本
+   带有自己的 `IFS` 全局使用和失败时交互等待逻辑；它们属于外部打包工具，本次只从
+   调用侧做输入/路径校验，未重写。
+8. **归档应用**：`project/app/archive/wifi_app/` 等历史应用仍引用旧的
+   `./build.sh app` / `RK_PROJECT_WIFI_CONFIG` 约定；它们不在当前板级构建链中，按
+   backlog 归档处理，不纳入本审计修复范围。
+
+## 6. 结论
+
+本次审计确认并修复了构建系统中影响正确性的主要问题，重点包括：
+
+- 工具脚本副本过期导致“源码已修复但构建仍用旧逻辑”的系统性风险；
+- stage stamp 漏检 `driver`/legacy rootfs、clean 后 stamp 残留导致旧产物打包；
+- Fit/TFTP/mkfs/partitions/rootfs 组装脚本的参数校验、引用、全局 `IFS` 和静默失败；
+- U-Boot kconfig 工具在清理后无法重建、内核/分区 Makefile 的死校验与清理范围错误；
+- env 文件重复追加、userdata 旧文件残留、SPI NAND 镜像物化、WiFi 环境变量清理等
+  实际打包/配置问题。
+
+修复后的脚本已通过静态检查、脚本夹具和 UVC 目标阶段重建验证；剩余限制主要属于
+性能优化、ARM64 泛化或历史遗留清理，已在第 5 节明确列出。
