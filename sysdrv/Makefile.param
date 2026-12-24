@@ -216,18 +216,5 @@ export SYSDRV_OPTS
 
 include $(CURRENT_DIR)/cfg/package.mk
 
-# Enable build i2c-tools
-CONFIG_SYSDRV_ENABLE_I2C_TOOLS=n
-$(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_I2C_TOOLS))
-
-# Enable build sysstat
-CONFIG_SYSDRV_ENABLE_SYSSTAT=n
-$(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_SYSSTAT))
-
-# Enable build fio
-CONFIG_SYSDRV_ENABLE_FIO=n
-$(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_FIO))
-
-# Enable build EXFATPROGS
-CONFIG_SYSDRV_ENABLE_EXFATPROGS=n
-$(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_EXFATPROGS))
+# Legacy boardtools optional Buildroot-only tools (i2c-tools, sysstat, fio,
+# exfatprogs) were removed; Buildroot selects them via config fragments.

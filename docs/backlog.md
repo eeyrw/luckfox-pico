@@ -419,7 +419,7 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
     中从未设置的 `RK_SPL_DEFCONFIG`/`RK_CFG_RECOVERY`/`RK_CFG_RAMBOOT` 输出；
     仍保留 `RK_*` -> sysdrv Make 别名的兼容生成。
 
-- [~] **P3.6 将 `sysdrv/tools/board` 通用工具迁移到 Buildroot package**
+- [x] **P3.6 将 `sysdrv/tools/board` 通用工具迁移到 Buildroot package**
   - 通用工具优先使用 Buildroot 包，不再由 `boardtools` 后置覆盖；Rockchip/Luckfox
     专属工具和脚本迁到 `project/buildroot/package/`（BR2_EXTERNAL）或 rootfs overlay；
     legacy BusyBox/fastboot/recovery 路径单独保留最小 `boardtools`，不再污染 Buildroot rootfs。
@@ -471,5 +471,30 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
       来自 Buildroot 且动态依赖完整；`rk_ota` 与 `idb_bootconfig` 已做启用态包构建
       （含 OpenSSL 3.5/uClibc 链接）验证，默认固件不启用。Buildroot 路径的
       `boardtools` 已跳过全部对应组件，仅 legacy BusyBox 构建保留旧路径。
-  - **P3.6.5** 收敛 busybox legacy/recovery 的 `rootfs_script.tar`/busybox init 依赖，
+  - **P3.6.5** [x] 收敛 busybox legacy/recovery 的 `rootfs_script.tar`/busybox init 依赖，
     删除 Buildroot 路径不再使用的 `boardtools` 组件及重复源码/补丁，更新文档并跑全组合回归。
+    - 已完成依赖收敛：Buildroot `ROOTFS_BUILD_ENV` 不再包含 `boardtools`，
+      Buildroot 模式 `rootfs_prepare` 仅清理/创建输出目录；删除 `buildroot.mk` 中已死的
+      `SYSDRV_BUILD_RAMDISK_FLAG` 分支（Buildroot 不再引用 `rootfs_script.tar`/
+      `busybox/init`）。legacy busybox 与 recovery 共用 `legacy_rootfs_base` 目标解压
+      `rootfs_script.tar`，legacy `rootfs_prepare` 只额外解压工具链 runtime；
+      `busybox` 目标统一安装 busybox 与 `busybox/init`，recovery 仍直接调用 `busybox`
+      生成 tiny rootfs。
+    - 已精简 `boardtools` 为 legacy 最小集合：`toolkits`（io/rk-reboot）、`gdb`、
+      `eudev`、`rndis`、`android-tools`（静态 adbd）、`e2fsprogs`、`dosfstools`、
+      `mtd-utils`；删除已迁 Buildroot 或 legacy 不再使用的
+      `memtester`/`stressapptest`/`sysstat`/`fio`/`strace`/`i2c-tools`/`exfatprogs`/
+      `rk_ota`/`rockchip_test`/`idb_bootconfig` 及旧 `buildroot/busybox`/字体残留，
+      并移除 `cfg/package.mk`/`Makefile.param` 中对应 legacy 开关别名。
+    - 已去重源码/脚本/补丁：legacy `toolkits` 直接编译
+      `project/buildroot/package/luckfox-toolkits/src/`；legacy `android-tools` 复用
+      `project/patches/buildroot/android-tools/.../0018-0020` 行为 patch 及 canonical
+      `S50usbdevice`/`S99usb0config`；legacy `eudev` 复用 canonical udev rules /
+      `usbdevice`；删除重复 patch 与脚本副本。
+    - 回归：16 target `config` 通过；Pro Max UVC `rootfs`/`firmware` 通过（Buildroot
+      路径不再调用 `boardtools`，`io`/`rk-reboot`/`adbd`/`stressapptest`/gdb 等仍完整）；
+      Pro Max SPI_NAND 与 Ultra eMMC 两个 legacy fastboot `rootfs` 通过（adbd 从共享
+      patch 重新构建、toolkits 从项目源码编译、eudev rules/usbdevice 与
+      `S50usbdevice`/`S99usb0config` 来自 canonical 定义、e2fsprogs/mtd-utils/
+      dosfstools 旧路径保留）；recovery tiny rootfs 经 `busybox` 直接生成验证 `init`/
+      `rootfs_script.tar` 骨架/`S99usb0config` 正常。

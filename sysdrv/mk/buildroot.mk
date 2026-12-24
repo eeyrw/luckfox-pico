@@ -8,7 +8,9 @@ rootfs_prepare: prepare
 ifeq ($(TARGET_ROOTFS),buildroot)
 	@echo -e "$(C_GREEN) ==sysdrv== buildroot rootfs: base files provided by Buildroot + external rootfs overlay $(C_NORMAL)"
 else
-	tar xf $(SYSDRV_DIR)/tools/board/rootfs_script.tar -C $(SYSDRV_DIR_OUT_ROOTFS)
+	# Legacy BusyBox rootfs base skeleton; recovery extracts the same base
+	# through legacy_rootfs_base when invoking busybox directly.
+	$(MAKE) -C $(SYSDRV_DIR) legacy_rootfs_base
 	tar xjf $(TOOLCHAIN_DIR)/$(TOOLCHAIN_RUNTIME_LIB)/$(TOOLCHAIN_RUNTIME_LIB_C) -C $(SYSDRV_DIR_OUT_ROOTFS)
 	pushd $(SYSDRV_DIR_OUT_ROOTFS)/lib/ ; mv -fv \
 		libasan_preinit.o \
@@ -71,20 +73,7 @@ endif
 	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) source -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
 	$(MAKE) BR2_EXTERNAL=$(BUILDROOT_EXTERNAL) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) $(RK_MAKE_JOBS_FLAG) -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)
 
-ifeq ($(SYSDRV_BUILD_RAMDISK_FLAG),YES)
-	tar xf $(SYSDRV_DIR)/tools/board/rootfs_script.tar -C $(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/target
-ifneq ($(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR),)
-	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(OUTPUT_SYSDRV_RAMDISK_TINY_ROOTFS_DIR), \
-		$(SYSDRV_DIR)/tools/board/busybox/init \
-		$(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/target)
-else
-	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(SYSDRV_DIR_OUT_ROOTFS), \
-		$(SYSDRV_DIR)/tools/board/busybox/init \
-		$(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/target)
-endif
-else
 	tar xf $(BUILDROOT_DIR)/$(BUILDROOT_VER)/output/images/rootfs.tar -C $(SYSDRV_DIR_OUT_ROOTFS)
-endif
 
 buildroot_clean:
 	$(AT)rm -rf $(BUILDROOT_DIR)/$(BUILDROOT_VER) 

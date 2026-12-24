@@ -8,7 +8,7 @@ patches/
 ├── linux/5.10.160/               # 公共 kernel patch（所有方案都应用）
 ├── uboot/2017.09/                # U-Boot 项目 patch（当前无 delta）
 ├── buildroot/<pkg>/<ver>/        # Buildroot 全局 patch（BR2_GLOBAL_PATCH_DIR）
-└── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd）
+└── packages/android-tools/4.2.2/ # legacy sysdrv 静态 adbd 兼容 patch
 ```
 
 方案专属 kernel patch 与 kernel source overlay 位于
@@ -40,9 +40,10 @@ media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot
 
 Buildroot 上游 `android-tools` 包已经自带 out-of-tree 构建、非 Ubuntu services、
 uclibc `b64_pton`/base64、头文件兼容以及动态链接 OpenSSL/zlib 所需的 patch，
-因此原 vendor `packages/android-tools` 的 0001/0002/0003/0005 不再重复迁移；
-只保留上述 3 个行为修正。`project/patches/packages/android-tools/4.2.2/` 仍用于
-legacy BusyBox/fastboot `boardtools` 静态 adbd 构建。
+因此 Buildroot 不重复引入原 vendor 的 0001/0002/0003/0005，只保留上述 3 个行为修正；
+`project/patches/packages/android-tools/4.2.2/` 只保留 legacy BusyBox/fastboot 静态 adbd
+需要的 0001/0002/0003/0005 兼容 patch，并通过 Makefile 复用这里的 0018-0020，
+不保存第二份行为 patch 副本。
 
 已移除（不再需要）：
 
@@ -89,9 +90,9 @@ legacy BusyBox/fastboot `boardtools` 静态 adbd 构建。
 | `0002-Fix-adbd-for-non-Ubuntu-systems.patch` | 去掉 Ubuntu glib/Unity/dbus/sudo 依赖，改用直接 `/bin/sh` |
 | `0003-Fix-build-issue-with-uclibc.patch` | uClibc 无 `__b64_pton`，改标准 `b64_pton` |
 | `0005-fix-static-link-zlib.patch` | 静态 adbd 链接顺序：`-lcrypto` 在 `-lz` 前，避免 zlib 符号未定义 |
-| `0009-fix-adb-can-t-ctrl-c.patch` | `adb shell` 交互 SIGINT 处理 |
-| `0011-package-android-tools-fix-adb-forward-bug.patch` | `adb forward` 使用 abstract socket namespace 的兼容修复（RKNN toolkit 需要） |
-| `0014-Specify-login-shell-in-standard-way.patch` | 使 `adb shell` 以 `/bin/sh -l` 启动，兼容 BusyBox ash/dash |
+
+上述 3 个 adbd 行为 patch（`buildroot/android-tools/.../0018-0020` 或 legacy 复制后的
+`0018-0020` 文件名）为 Buildroot 与 legacy 静态 adbd 共用，原因见上表。
 
 已移除（原因）：
 

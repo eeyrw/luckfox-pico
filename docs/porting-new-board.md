@@ -540,23 +540,27 @@ output/boards/<board-id>/build/work/sysdrv/uboot_patches.list
 
 ### 4.2 板级工具包 patch
 
-sysdrv 板级工具包只保留当前构建/功能确实需要的 patch（目前仅 `android-tools/4.2.2`），
-统一在：
+sysdrv legacy 板级工具包（Buildroot 目标已全面迁到 Buildroot package / BR2_EXTERNAL）
+目前仅保留 `android-tools/4.2.2` 的静态 adbd 构建兼容 patch，统一在：
 
 ```text
 project/patches/packages/<pkg>/<version>/
 ```
 
-对应 Makefile 通过 `PKG_PATCHES_*` 引用，构建时复制到包工作区应用；不要放回
-`sysdrv/tools/board/<pkg>/` 源码目录。能用新版本或标准配置解决的（如 BusyBox 中文显示
-改用 `CONFIG_UNICODE_SUPPORT`、`reboot loader` 改用独立 `rk-reboot`）不再保留 patch。
-完整清点见 `project/patches/README.md`。
+其中与 Buildroot 共用的 3 个 adbd 行为 patch（SIGINT、abstract socket、login shell）
+唯一保存在 `project/patches/buildroot/android-tools/4.2.2+git20130218/0018-0020`，
+legacy Makefile 复制并复用，不再维护第二份副本。对应 Makefile 通过 `PKG_PATCHES_*`
+引用，构建时复制到包工作区应用；不要放回 `sysdrv/tools/board/<pkg>/` 源码目录。
+能用新版本或标准配置解决的（如 BusyBox 中文显示改用 `CONFIG_UNICODE_SUPPORT`、
+`reboot loader` 改用独立 `rk-reboot`）不再保留 patch。完整清点见
+`project/patches/README.md`。
 
 ### 4.3 Buildroot / media patch
 
 - Buildroot 全局 patch：`project/patches/buildroot/<pkg>/<version>/*.patch`
-  - 通过 `BR2_GLOBAL_PATCH_DIR` 生效；当前只保留 uClibc/旧工具链无法绕过的最小兼容 patch
-    （bluez5_utils、mpv、pppd、procps-ng）；
+  - 通过 `BR2_GLOBAL_PATCH_DIR` 生效；当前保留 uClibc/旧工具链无法绕过的最小兼容
+    patch（bluez5_utils、mpv、pppd、procps-ng）以及 android-tools adbd 行为 patch
+    （0018-0020，legacy 静态 adbd 复用同一份）；
 - media/ 公共库与 patch 策略：通用库（`alsa-lib`/`libdrm`/`libv4l` 等）由 Buildroot
   package 提供，media 构建通过 Buildroot staging sysroot 获取依赖，不再维护
   `media/alsa-lib`、`media/libdrm`、`media/libv4l` 或 `project/patches/media`。详见

@@ -30,6 +30,7 @@ PKG_TARBALL_UTIL_LINUX := util-linux-2.37.2.tar.xz
 PKG_NAME_UTIL_LINUX := util-linux-2.37.2
 
 PKG_BIN := out
+LUCKFOX_ROOTFS_OVERLAY := $(abspath $(CURRENT_DIR)/../../../../project/buildroot/board/luckfox/rootfs-overlay)
 
 PKG_CONF_OPTS += $(SYSDRV_CROSS_CFLAGS) $(SYSDRV_OPTS) -Os -I$(CURRENT_DIR)/$(PKG_BIN)/include -L$(CURRENT_DIR)/$(PKG_BIN)/lib
 
@@ -74,11 +75,13 @@ all: kmod util-linux
 		rm -f lib/udev/collect ;\
 		rm -f lib/udev/cdrom_id ;\
 	popd;
-	@cp -f $(CURRENT_DIR)/rules/* $(CURRENT_DIR)/$(PKG_BIN)/lib/udev/rules.d/ ;
+	@cp -f $(LUCKFOX_ROOTFS_OVERLAY)/lib/udev/rules.d/61-sd-cards-auto-mount.rules \
+		$(LUCKFOX_ROOTFS_OVERLAY)/lib/udev/rules.d/61-usbdevice.rules \
+		$(CURRENT_DIR)/$(PKG_BIN)/lib/udev/rules.d/ ;
 	@mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/etc/init.d ;
 	@cp -f S10udev $(CURRENT_DIR)/$(PKG_BIN)/etc/init.d ;
 	@mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/usr/bin ;
-	@cp -f usbdevice $(CURRENT_DIR)/$(PKG_BIN)/usr/bin ;
+	@cp -f $(LUCKFOX_ROOTFS_OVERLAY)/usr/bin/usbdevice $(CURRENT_DIR)/$(PKG_BIN)/usr/bin ;
 	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(SYSDRV_DIR_OUT_ROOTFS), $(CURRENT_DIR)/$(PKG_BIN))
 
 kmod:

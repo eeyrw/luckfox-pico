@@ -201,7 +201,8 @@ make -C sysdrv kernel
 **前置依赖**
 
 ```text
-rootfs_prepare  pctools  buildroot/busybox  boardtools
+Buildroot rootfs:  rootfs_prepare  pctools  buildroot
+legacy busybox:    rootfs_prepare  pctools  legacy_rootfs_base  busybox  boardtools
 ```
 
 > rootfs 阶段不再编译内核模块；模块由独立的 `./build.sh modules`（或 `driver`）
@@ -210,8 +211,13 @@ rootfs_prepare  pctools  buildroot/busybox  boardtools
 #### 3.4.1 rootfs_prepare
 
 - 输入：无（Buildroot 模式下只清理并创建 `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`）
-- 输出：空的 `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
-- legacy `busybox` 模式才会额外解压 legacy rootfs/toolchain runtime（`custom` 路径已移除）
+- 输出：`<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
+- Buildroot 模式不再解压 legacy `rootfs_script.tar`/toolchain runtime，也不再引用
+  `busybox/init`；Buildroot 基础文件由 Buildroot 自身与公共 rootfs overlay 提供
+- legacy `busybox` 模式通过 `legacy_rootfs_base`（定义在 `sysdrv/legacy/rootfs.mk`）
+  解压 `rootfs_script.tar`，随后由 `rootfs_prepare` 解压工具链 runtime；
+  recovery tiny rootfs 直接调用 `busybox` 时使用同一 `legacy_rootfs_base` 目标，
+  并在 `busybox` 目标内统一安装 BusyBox 与 `busybox/init`（`custom` 路径已移除）
 
 #### 3.4.2 Buildroot
 
@@ -249,12 +255,13 @@ rootfs_prepare  pctools  buildroot/busybox  boardtools
 - 之后 `sysdrv/Makefile` 将 `rootfs.tar` 解压到
   `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
 
-#### 3.4.3 boardtools
+#### 3.4.3 boardtools（legacy busybox/fastboot/recovery only）
 
 **输入**
 
-- Buildroot 路径不再使用 `sysdrv/tools/board` 安装任何通用/vendor 工具，全部由
-  Buildroot package 或 rootfs overlay 提供：
+- Buildroot 路径不执行 `boardtools`（`ROOTFS_BUILD_ENV` 不包含它，直接调用
+  `make boardtools` 也为 no-op）；所有通用/vendor 工具由 Buildroot package 或
+  `project/buildroot/board/luckfox/rootfs-overlay/` 提供：
   - 标准包：`eudev`、`dosfstools`、`mtd-utils`、`gdb`/`gdbserver`、`android-tools`
     （adbd）、`memtester`、`e2fsprogs` 及可选 `sysstat`/`fio`/`i2c-tools`/`strace`/
     `exfatprogs`
@@ -264,8 +271,11 @@ rootfs_prepare  pctools  buildroot/busybox  boardtools
 - 项目包与标准包由 `base-tools.config`、`mtd-utils.config`、`gdb.config`、
   `android-tools.config`、`memtester.config`、`rockchip-test.config`、
   `rk-ota.config`、`idb-bootconfig.config` 及可选 fragment 选择
-- **legacy BusyBox/fastboot/recovery** 仍通过 `boardtools` 构建旧工具集，
-  且 `Makefile.tools.board.mk` 中相关组件均以 `TARGET_ROOTFS=busybox` 限制
+- **legacy BusyBox/fastboot/recovery** 仍通过 `boardtools` 构建最小旧工具集：
+  `toolkits`（io/rk-reboot）、`gdb`、`eudev`、`rndis`、`android-tools`（静态 adbd）、
+  `e2fsprogs`（emmc）、`dosfstools`、`mtd-utils`（NAND/NOR）；其余已迁 Buildroot
+  或 legacy 不用的组件（memtester/stressapptest/sysstat/fio/strace/i2c-tools/
+  exfatprogs/rk_ota/rockchip_test/idb_bootconfig）已从 `boardtools` 删除
 
 **输出**
 
@@ -278,8 +288,10 @@ rootfs_prepare  pctools  buildroot/busybox  boardtools
     `/etc/init.d/S80idb_bootconfig`
 - 公共 overlay 提供 `/usr/bin/flash_eraseall` 兼容包装、`/usr/bin/usbdevice`、
   `S50usbdevice` 及自定义 udev rules
-- legacy BusyBox 的旧 `boardtools` 产物仍安装到
-  `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
+- legacy BusyBox 的最小 `boardtools` 产物仍安装到
+  `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`；legacy `toolkits` 复用
+  `project/buildroot/package/luckfox-toolkits/src/`，legacy `android-tools`/`eudev`
+  复用公共行为 patch、`S50usbdevice`/`S99usb0config` 及 udev rules/usbdevice
 
 #### 3.4.4 drv / modules（独立内核模块阶段）
 

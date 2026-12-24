@@ -17,6 +17,8 @@ CURRENT_DIR := $(shell pwd)
 PKG_TARBALL_ANDROID_TOOLS := android-tools_4.2.2+git20130218.orig.tar.xz
 PKG_NAME_ANDROID_TOOLS:= android-tools
 PKG_PATCHES_ANDROID_TOOLS := ../../../../project/patches/packages/android-tools/4.2.2
+PKG_BEHAVIOR_PATCHES_ANDROID_TOOLS := ../../../../project/patches/buildroot/android-tools/4.2.2+git20130218
+PKG_INIT_SCRIPTS := ../../../../project/buildroot/board/luckfox/rootfs-overlay/etc/init.d
 
 PKG_TARBALL_DEBIAN := android-tools_4.2.2+git20130218-3ubuntu41.debian.tar.gz
 
@@ -44,6 +46,7 @@ all: dep-openssl
 	mkdir -p $(PKG_INSTALL_BIN_DIR); \
 	pushd $(CURRENT_DIR)/$(PKG_NAME_ANDROID_TOOLS)/; \
 		cp -af $(CURRENT_DIR)/$(PKG_PATCHES_ANDROID_TOOLS)/* ./; \
+		cp -af $(CURRENT_DIR)/$(PKG_BEHAVIOR_PATCHES_ANDROID_TOOLS)/*.patch ./; \
 		for item in `cat ./debian/patches/series`; do \
 			patch -p1 < ./debian/patches/$$item; \
 		done; \
@@ -58,7 +61,7 @@ all: dep-openssl
 	popd; )
 	$(SYSDRV_CROSS)-strip -s $(PKG_INSTALL_BIN_DIR)/adbd ;
 	@mkdir -p $(PKG_BIN)/etc/init.d;
-	@cp -fa $(CURRENT_DIR)/S50usbdevice $(PKG_BIN)/etc/init.d;
+	@cp -fa $(CURRENT_DIR)/$(PKG_INIT_SCRIPTS)/S50usbdevice $(PKG_BIN)/etc/init.d;
 	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(SYSDRV_DIR_OUT_ROOTFS), $(CURRENT_DIR)/$(PKG_BIN))
 
 dep-openssl:

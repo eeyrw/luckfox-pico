@@ -49,9 +49,9 @@
 - `ubiformat`、`ubiattach`、`ubidetach`、`ubimkvol`、`ubirmvol`、`ubirename`、`ubirsvol`、`ubiblock`
 
 **当前未安装**：`ubiupdatevol`、`mtdinfo`、`fw_printenv/fw_setenv`、`rk_ota`。
-`rk_ota` 的 Buildroot 包位于 `project/buildroot/package/luckfox-rk-ota/`（legacy 路径仍有
-`sysdrv/tools/board/rk_ota/`），当前 BoardConfig 未设置 `RK_ENABLE_OTA=y`；
-且 `rk_ota` 主要面向带 `misc` + A/B 分区的方案，当前单 rootfs UBI 布局没有 `_a/_b` 分区，
+`rk_ota` 的 Buildroot 包位于 `project/buildroot/package/luckfox-rk-ota/`，当前 BoardConfig
+未设置 `RK_ENABLE_OTA=y`；且 `rk_ota` 主要面向带 `misc` + A/B 分区的方案，当前单 rootfs
+UBI 布局没有 `_a/_b` 分区，
 不能直接用于当前板子的在线 rootfs 更新。
 
 ## 2. 快速更新内核（在线写 `boot` 分区）

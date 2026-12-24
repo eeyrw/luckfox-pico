@@ -108,7 +108,7 @@ else
 endif
 
 ifeq ($(TARGET_ROOTFS),buildroot)
-   ROOTFS_BUILD_ENV := rootfs_prepare pctools buildroot boardtools
+   ROOTFS_BUILD_ENV := rootfs_prepare pctools buildroot
 else ifeq ($(TARGET_ROOTFS),busybox)
    # Legacy busybox rootfs, kept for the two FASTBOOT BoardConfigs.
    ROOTFS_BUILD_ENV := rootfs_prepare pctools busybox boardtools

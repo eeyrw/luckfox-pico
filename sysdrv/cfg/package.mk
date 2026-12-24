@@ -18,9 +18,8 @@ $(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_GDB))
 CONFIG_SYSDRV_ENABLE_WIFI=n
 $(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_WIFI))
 
-# Enable rockchip test
-CONFIG_SYSDRV_ENABLE_ROCKCHIP_TEST=n
-$(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_ROCKCHIP_TEST))
+# Delete build-only options that no longer have a legacy boardtools path.
+# Buildroot targets still consume RK_ENABLE_* through config_model fragments.
 
 # Enable build motor
 CONFIG_SYSDRV_ENABLE_MOTOR=n
@@ -29,11 +28,3 @@ $(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_MOTOR))
 # Enable build rndis
 CONFIG_SYSDRV_ENABLE_RNDIS=n
 $(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_RNDIS))
-
-# Enable build rk_ota
-CONFIG_SYSDRV_ENABLE_OTA=n
-$(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_OTA))
-
-# Enable build strace
-CONFIG_SYSDRV_ENABLE_STRACE=n
-$(eval $(call MACRO_CHECK_ENABLE_PKG, RK_ENABLE_STRACE))
