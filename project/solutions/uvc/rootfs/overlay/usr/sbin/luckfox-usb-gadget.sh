@@ -196,6 +196,25 @@ setup_uvc() {
 
 setup_ncm() {
 	ensure_dir "$NCM_DIR"
+
+	# Keep both sides of the CDC-NCM link stable across boots.  Derive the
+	# lower 5 bytes from the SoC serial and use locally administered unicast
+	# prefixes: 02 for the gadget side (usb0), 06 for the host side.
+	serial=$(awk '/^Serial[[:space:]]*:/{print $3; exit}' /proc/cpuinfo 2>/dev/null)
+	serial=$(printf '%s' "$serial" | tr 'A-F' 'a-f')
+	case "$serial" in
+	"" | *[!0-9a-f]*)
+		serial="1a7dda7113"
+		;;
+	esac
+	[ "${#serial}" -ge 10 ] || serial="1a7dda7113"
+	mac_body=$(printf '%s' "$serial" | tail -c 10 | sed 's/\(..\)/\1:/g; s/:$//')
+	if [ -n "$mac_body" ]; then
+		printf '02:%s\n' "$mac_body" > "$NCM_DIR/dev_addr" 2>/dev/null || \
+			echo "luckfox-usb-gadget: failed to set ncm dev_addr" >&2
+		printf '06:%s\n' "$mac_body" > "$NCM_DIR/host_addr" 2>/dev/null || \
+			echo "luckfox-usb-gadget: failed to set ncm host_addr" >&2
+	fi
 }
 
 prepare_adb() {
