@@ -419,7 +419,7 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
     中从未设置的 `RK_SPL_DEFCONFIG`/`RK_CFG_RECOVERY`/`RK_CFG_RAMBOOT` 输出；
     仍保留 `RK_*` -> sysdrv Make 别名的兼容生成。
 
-- [~] **P3.6 将 `sysdrv/tools/board` 通用工具迁移到 Buildroot package**
+- [x] **P3.6 将 `sysdrv/tools/board` 通用工具迁移到 Buildroot package**
   - 通用工具优先使用 Buildroot 包，不再由 `boardtools` 后置覆盖；Rockchip/Luckfox
     专属工具和脚本迁到 `project/buildroot/package/`（BR2_EXTERNAL）或 rootfs overlay；
     legacy BusyBox/fastboot/recovery 路径单独保留最小 `boardtools`，不再污染 Buildroot rootfs。
@@ -439,7 +439,7 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
       `udev.conf`；`boardtools` 仅 legacy busybox 路径继续构建三者。Pro Max UVC SPI NAND
       `./build.sh rootfs` 通过，stage rootfs 60M，已核对 udev/udevd/udevadm、dosfstools、
       mtd/ubi 工具及动态库依赖完整。
-  - **P3.6.3** [~] 第二批通用包迁移：`gdb`/`gdbserver`、`memtester`、`sysstat`、`fio`、
+  - **P3.6.3** [x] 第二批通用包迁移：`gdb`/`gdbserver`、`memtester`、`sysstat`、`fio`、
     `strace`、`i2c-tools`、`exfatprogs`；核对 uClibc 构建、路径、体积和开关映射。
     - 已完成默认启用项：`gdb.config`（Buildroot gdb 14.2 + gdbserver + full debugger +
       expat）与 `memtester.config`；Pro Max UVC SPI_NAND `./build.sh rootfs` 通过，stage
@@ -449,7 +449,14 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
       Buildroot 路径不再运行 `boardtools/e2fsprogs`（emmc 仅 legacy 保留）。
     - 已为 `RK_ENABLE_SYSSTAT/FIO/I2C_TOOLS/STRACE/EXFATPROGS` 建立可选 fragment 映射
       （`sysstat.config`、`fio.config`、`i2c-tools.config`、`strace.config`、
-      `exfatprogs.config`）；当前默认固件均不启用，尚未做启用态 uClibc 构建回归。
+      `exfatprogs.config`）；当前默认固件均不启用。
+    - 已完成启用态 uClibc 构建回归（Pro Max UVC Buildroot 临时启用全部 5 个 fragment）：
+      `sysstat` 12.7.5（`/usr/bin/{sar,sadf,mpstat,iostat,pidstat,tapestat,cifsiostat}`、
+      `/usr/lib/sa/`）、`fio` 3.38（`/usr/bin/fio`）、`i2c-tools` 4.4
+      （`/usr/sbin/i2c*`、`/usr/lib/libi2c.so.0`）、`strace` 6.13（`/usr/bin/strace`）、
+      `exfatprogs` 1.2.5（`/usr/sbin/{mkfs,fsck,tune}.exfat` 等）均编译安装成功，
+      动态库依赖完整；恢复默认 fragment 后重新 `rootfs`/`firmware` 通过，stage rootfs
+      64M，无可选包残留。
   - **P3.6.4** [x] vendor 工具收敛：`android-tools`/adbd、`toolkits`（`io`/`rk-reboot`）、
     `rockchip_test`、`rk_ota`、`idb_bootconfig`。`rndis` 不再迁移：当前方案使用
     CDC-NCM，`boardtools/rndis` 仅作为 legacy 残留清理。

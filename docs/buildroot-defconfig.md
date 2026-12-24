@@ -77,6 +77,9 @@ project/buildroot/configs/fragments/{sysstat,fio,i2c-tools,strace,exfatprogs}.co
                                                         # RK_ENABLE_* 可选工具
 ```
 
+可选工具 fragment 均已在 uClibc 外部工具链下完成启用态构建验证（`sysstat`/`fio`/
+`i2c-tools`/`strace`/`exfatprogs`）；默认固件不启用。
+
 项目自定义工具放在 `project/buildroot/package/`（BR2_EXTERNAL package）：
 
 ```text
