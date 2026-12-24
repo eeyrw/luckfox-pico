@@ -36,6 +36,7 @@
 #include "uvc_mpi_venc.h"
 #include "uvc_mpi_vi.h"
 #include "uvc_mpi_vpss.h"
+#include "uvc_rve_effect.h"
 #include "uvc_rve_stats.h"
 #include "uvc_video.h"
 
@@ -96,6 +97,8 @@ typedef struct _UVC_PROCESS_CTX {
   UVCDegbuFileInfo mUvcDebug;
   int mUvcBuffCount;
   bool mStart;
+  int mNnViStarted;
+  int mFaceDetectStarted;
   std::thread *mThread;
   pthread_cond_t mCond;
   pthread_mutex_t mCondMutex;
@@ -266,7 +269,8 @@ int UVCProcess::configVi() {
   UVCProcessCtx *ctx = getUVCProcessCtx(mCtx);
 #ifndef RK_ENABLE_FASTBOOT
   uvc_vi_config(&ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
-  if (ctx->mUvcCfg.common_cfg.nn_enable)
+  if (ctx->mUvcCfg.common_cfg.nn_enable &&
+      !rve_effect_requested(&ctx->mUvcCfg))
     uvc_vi_config(&ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_NN);
 #endif
   ctx->viChnCtx = uvc_get_vi_chn_ctx(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
@@ -297,8 +301,11 @@ int UVCProcess::startVi() {
   UVCProcessCtx *ctx = getUVCProcessCtx(mCtx);
 #ifndef RK_ENABLE_FASTBOOT
   uvc_vi_start(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
-  if (ctx->mUvcCfg.common_cfg.nn_enable)
+  if (ctx->mUvcCfg.common_cfg.nn_enable &&
+      !rve_effect_requested(&ctx->mUvcCfg)) {
     uvc_vi_start(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_NN);
+    ctx->mNnViStarted = 1;
+  }
 #endif
   return 0;
 }
@@ -307,8 +314,10 @@ int UVCProcess::stopVi() {
   UVCProcessCtx *ctx = getUVCProcessCtx(mCtx);
 #ifndef RK_ENABLE_FASTBOOT
   uvc_vi_stop(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_UVC);
-  if (ctx->mUvcCfg.common_cfg.nn_enable)
+  if (ctx->mNnViStarted) {
     uvc_vi_stop(ctx->mUvcCfg, MPI_VI_CHANNEL_TYPE_NN);
+    ctx->mNnViStarted = 0;
+  }
   uvc_vi_disable_dev(ctx->mUvcCfg);
 #endif
   return 0;
@@ -480,6 +489,11 @@ int UVCProcess::configProcess(UVC_CTRL_INFO uvcCtrlInfo) {
     const char *rve_stats_env = getenv("UVC_RVE_STATS");
     if (rve_stats_env && rve_stats_env[0])
       ctx->mUvcCfg.common_cfg.rve_stats_enable = atoi(rve_stats_env) != 0;
+    const char *rve_effect_env = getenv("UVC_RVE_EFFECT");
+    if (rve_effect_env && rve_effect_env[0])
+      snprintf(ctx->mUvcCfg.common_cfg.rve_effect,
+               sizeof(ctx->mUvcCfg.common_cfg.rve_effect), "%s",
+               rve_effect_env);
     clock_gettime(CLOCK_MONOTONIC, &now_tm);
     now_time_us = now_tm.tv_sec * 1000000LL + now_tm.tv_nsec / 1000; // us
     use_time_us = now_time_us - last_time_us;
@@ -625,6 +639,8 @@ int UVCProcess::resetCtx() {
   ctx->vencTempInfo.recvCnt = 0;
   ctx->getBufCnt = 0;
   ctx->releaseBufCnt = 0;
+  ctx->mNnViStarted = 0;
+  ctx->mFaceDetectStarted = 0;
 
   return 0;
 }
@@ -674,20 +690,34 @@ int UVCProcess::startProcess() {
   }
 
   ctx->mStart = true;
-  if (ctx->mUvcCfg.common_cfg.nn_enable)
-    face_detect_start(&ctx->mUvcCfg);
   // if use one thread do uvc. do not call this thread
   ctx->mThread = new std::thread(threadLoop, reinterpret_cast<void *>(this));
 
-  if (ctx->mUvcCfg.osd_cfg.enable)
-    osd_start(&ctx->mUvcCfg);
-
-  if (ctx->mUvcCfg.common_cfg.rve_stats_enable) {
-    if (ctx->mUvcCfg.osd_cfg.enable) {
-      if (rve_stats_start(&ctx->mUvcCfg) != 0)
-        LOG_ERROR("rve stats: start failed\n");
+  int rve_effect_active = 0;
+  if (rve_effect_requested(&ctx->mUvcCfg)) {
+    if (rve_effect_start(&ctx->mUvcCfg) == 0) {
+      rve_effect_active = 1;
     } else {
-      LOG_WARN("rve stats: osd_cfg.enable is off, skip stats overlay\n");
+      LOG_ERROR("rve effect: start failed, fallback to osd/stats\n");
+    }
+  }
+
+  if (!rve_effect_active) {
+    if (ctx->mUvcCfg.common_cfg.nn_enable &&
+        ctx->mNnViStarted) {
+      face_detect_start(&ctx->mUvcCfg);
+      ctx->mFaceDetectStarted = 1;
+    }
+    if (ctx->mUvcCfg.osd_cfg.enable)
+      osd_start(&ctx->mUvcCfg);
+
+    if (ctx->mUvcCfg.common_cfg.rve_stats_enable) {
+      if (ctx->mUvcCfg.osd_cfg.enable) {
+        if (rve_stats_start(&ctx->mUvcCfg) != 0)
+          LOG_ERROR("rve stats: start failed\n");
+      } else {
+        LOG_WARN("rve stats: osd_cfg.enable is off, skip stats overlay\n");
+      }
     }
   }
 
@@ -704,8 +734,12 @@ int UVCProcess::stopProcess() {
     ctx->mThread = nullptr;
   }
 
-  if (ctx->mUvcCfg.common_cfg.nn_enable)
+  if (ctx->mFaceDetectStarted) {
     face_detect_stop();
+    ctx->mFaceDetectStarted = 0;
+  }
+
+  rve_effect_stop();
 
   if (ctx->mUvcCfg.common_cfg.rve_stats_enable)
     rve_stats_stop();

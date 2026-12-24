@@ -8,7 +8,8 @@
 使用。**UVC solution 固件已经包含 `rk_mpi_uvc` 并会在上电时自动启动**：应用二进制、
 配置和 RockIVA 模型随 `firmware` 打进 `/oem/usr`，通过 `/etc/init.d/S99uvc` 启动，
 日志写在 `/tmp/app.log`。`uvc_app_tiny` 暴露 MJPEG/H264/H265（480p/720p/1080p@30），
-并在 UVC 输出上叠加 RockIVA 人脸检测框。
+并在 UVC 输出上叠加 RockIVA 人脸检测框；还可通过 `rve_effect` 在实时摄像头上叠加
+RVE 风格化效果（默认关闭，见 §4.3）。
 
 - 编译、部署、启停命令见 [应用开发与部署](../customization/applications.md#1-构建与部署)；
 - 摄像头数据流、ISP/HDR、SC3336、增益/曝光和 MPP 能力见
@@ -204,6 +205,69 @@ VI 小分辨率统计通道 (320×180 NV12, 2 buffer)
 - 驱动/算子能力与寄存器注意事项见 [RKIVE / RVE 调研与实测记录](ive-rve.md)；
   SoC 加速器统一选型、内存与实时性最佳实践见
   [SoC 加速器选型与最佳实践](../reference/soc-acceleration-best-practices.md)。
+
+## 4.3 实时 RVE 相机图像效果（`rve_effect`，默认关闭）
+
+除 §4.2 的 RVE 直方图面板外，`rk_mpi_uvc` 还支持把 **实时摄像头画面** 经 RVE 算子链
+处理后铺满 UVC 输出，用于直观演示这些算子的实时效果。实现位于
+`uvc/uvc_rve_effect.cpp/.h`，配置项为 `uvc_mpi_cfg.conf` 的
+`common_cfg.property.param_init.rve_effect`（环境变量 `UVC_RVE_EFFECT` 可临时覆盖）：
+
+```text
+"rve_effect": "off"       # 默认：保持原摄像机画面 + 人脸框 + RVE 统计面板
+"rve_effect": "sketch"    # Canny -> Dilate -> Map 反色 -> 铅笔线稿/纸面配色
+"rve_effect": "neon"      # Canny -> Dilate -> Filter 模糊 -> Add -> 青色霓虹描边
+"rve_effect": "comic"     # Canny/Dilate 描边 + OrdStat 中值 -> Map 6 级海报色块
+"rve_effect": "thermal"   # OrdStat 中值 -> EqualizeHist -> 铁红/热成像配色
+"rve_effect": "dream"     # Filter 方框模糊 -> 与原图 Add -> Map 提亮 -> 柔和粉彩
+"rve_effect": "cycle"     # 每 5 秒依次切换上面 5 种效果
+```
+
+修改板端 `/oem/usr/share/uvc_mpi_cfg.conf` 后执行 `/etc/init.d/S99uvc restart`，
+主机侧重新打开 UVC 流（STREAMON）生效；也可在启动进程环境设置
+`UVC_RVE_EFFECT=cycle` 覆盖配置。打包默认 `"off"`，不改变原有 UVC 功能。
+
+### 数据流与 OSD 行为
+
+```text
+ISP/RKAIQ -> VI(UVC chn=1) -> VPSS -> VENC -> UVC（主码流保持原有 30fps 链路）
+                    └─ 空闲 VI 通道 0（与输出分辨率一致 NV12）
+                         └─ 取 Y 平面（零拷贝物理地址）-> RVE 算子链
+                              └─ 8bit/组合结果 CPU 映射调色板
+                                   └─ 2~4 个 RGBA RGN overlay tile（不透明，铺满画面）
+                                        └─ attach 到 VENC 输出，覆盖原画面
+```
+
+- 效果启用时，`startProcess()` 不再创建 `osd.c` 的人脸/统计 overlay，也不再启动
+  `rve_stats.cpp` 的 Hist 统计线程；同时跳过 NN VI 通道配置/启动和
+  `face_detect_start()`（RockIVA 线程不运行），避免无效 CPU/NPU/ISP 通道开销。
+  效果设为 `off` 时自动恢复原有人脸检测、分块 OSD 与直方图统计路径。
+- 效果 tile 仍遵循 1080p 限制：640×480 为 2 个 `640×368` tile（第二块 `640×112`），
+  1280×720 为 4 个 `640×368` tile，1920×1080 为 4 个 `960×544` tile；所有 canvas
+  先写好再连续 `RK_MPI_RGN_UpdateCanvas()`，避免 tile 边界撕裂。
+- `RK_FMT_RGBA8888` 在该 overlay 路径按 little-endian 字节 **R,G,B,A** 解释，即
+  `uint32` 字为 `0xFF000000 | (B<<16) | (G<<8) | R`（可写作 `AABBGGRR`）；按
+  `AARRGGBB` 写会红蓝互换（纯灰度面板看不出来，彩色调色板会明显偏蓝/偏红）。
+- RVE 输入取自 VI 帧 Y 平面，调用前 `RK_MPI_SYS_MmzFlushCache(blk, RK_TRUE)`；
+  RVE 输出由 CPU 读取前对输出 MMZ 做 `RK_MPI_SYS_MmzFlushCache(out, RK_TRUE)`，
+  与 §4.2/`project/app/rve_demo` 的 cache 约定一致。
+- `OrdStatFilter` 沿用实测 raw `enMode=1` 为 3×3 中值的映射（当前 `librve.so` 与
+  `rk_ive.h` 枚举名顺序不同，见 [RVE 调研实测](ive-rve.md) §3.6）。
+
+### 实测性能（320/640 级小图算子，板端 UVC 并发）
+
+| 输出分辨率 | tile | 效果线程帧率 | 单帧平均耗时 | 说明 |
+| --- | --- | --- | --- | --- |
+| 640×480 | 2 | 约 30.0 fps | 约 7–12 ms（sketch 10 / neon 11 / comic 12 / thermal 8 / dream 7 ms） | 推荐配置；UVC 主码流 30fps，与源帧率匹配 |
+| 1280×720 | 4 | 约 15.0 fps（sketch） | 约 34 ms | 关掉 NN/人脸前约 14.4fps/36ms；主码流仍 30fps，但效果画面更新较慢 |
+| 1920×1080 | 4 (`960×544`) | 约 10 fps | 约 50 ms 级 | 可用但非流畅实时；建议 640×480 演示 |
+
+以上测试期间 `S99uvc` 保持运行，`pd_ref=0`、无 RVE timeout/error，`errors=0`。
+关闭 NN/人脸识别对 640×480 的帧率提升不明显（已经达到 30fps 源上限），主要收益是
+释放单核 CPU/NPU、去掉无用 640×360 VI 通道并降低系统负载；720p 有小幅提升。
+若主机选择 1080p/720p，效果线程自然降帧，但 UVC 编码/传输仍是 30fps。
+若需固定某一种效果而非轮播，把 `rve_effect` 设为对应模式名即可；日志
+`rve effect: started mode=...`、`fps=...`、`errors=...` 可在 `/tmp/app.log` 查看。
 
 ## 5. 图像发暗 / 噪点大 / 颜色异常
 

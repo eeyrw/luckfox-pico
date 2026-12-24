@@ -205,7 +205,14 @@ static int parse_check_uvc_common_cfg(cJSON *root, UVC_MPI_CFG *mpiCfg,
             strstr(child_item->valuestring, "on") ? 1 : 0;
         commonCfg->change |= MPI_UVC_COMMON_CFG_RVE_STATS_ENABLE;
       }
-      LOG_INFO("uvc common change:0x%x\n", commonCfg->change);
+      child_item = cJSON_GetObjectItem(child_property_param, "rve_effect");
+      if (child_item && child_item->valuestring) {
+        snprintf(commonCfg->rve_effect, sizeof(commonCfg->rve_effect), "%s",
+                 child_item->valuestring);
+        commonCfg->change |= MPI_UVC_COMMON_CFG_RVE_EFFECT;
+      }
+      LOG_INFO("uvc common change:0x%x rve_effect=%s\n", commonCfg->change,
+               commonCfg->rve_effect);
     }
   }
 
@@ -1514,6 +1521,8 @@ void uvc_mpi_cfg_set_default(UVC_MPI_CFG *mpiCfg) {
   mpiCfg->common_cfg.geometric_output_num = 1;
   mpiCfg->common_cfg.uvc_enable_vpss = 0;
   mpiCfg->common_cfg.rve_stats_enable = 0;
+  snprintf(mpiCfg->common_cfg.rve_effect,
+           sizeof(mpiCfg->common_cfg.rve_effect), "off");
   // vi_cfg uvc
   mpiCfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].change = MPI_VI_CFG_CHANGE_ALL;
   mpiCfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].dev_id = 0;

@@ -379,6 +379,14 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
   `RK_MPI_IVE_Hist`。
 - 独立 demo 与完整逐项实测见
   [RKIVE / RVE 调研与实测 §3.6](../topics/ive-rve.md)（`project/app/rve_demo/`）。
+- **UVC 实时相机效果（`rve_effect`）**：默认配置 `"off"`，设为 `sketch/neon/comic/
+  thermal/dream/cycle` 并重启 `S99uvc`、主机重新 STREAMON 后生效；开启时自动跳过
+  NN 人脸通道/RockIVA 线程和 face/stats OSD。640×480 约 30fps，720p/1080p 效果线程
+  会降到约 15/10fps（主码流仍 30fps）。若彩色 overlay 红蓝互换，检查
+  `RK_FMT_RGBA8888` 的 `uint32` 字节序应按 `0xFF000000 | (B<<16) | (G<<8) | R`
+  填写；若画面仍带人脸框/直方图，确认主机已重新打开流且 `/tmp/app.log` 有
+  `rve effect: started mode=...`。详见
+  [UVC 应用试跑指南 §4.3](../topics/uvc-app.md)。
 
 ---
 

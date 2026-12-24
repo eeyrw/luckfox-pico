@@ -14,6 +14,9 @@
   验证了 DMA、Filter、Thresh、Dilate/Erode、Map、OrdStat、LBP、Integral、
   EqualizeHist、CSC、Canny、MagAndAng、SAD、逻辑运算、Add/Sub、8BitTo8Bit、NCC、
   CCL 共 25 项（320×180 每项约 0.2–0.8 ms）全部通过，详见 §3.6。
+- **实时相机效果（2026-12-24）**：UVC solution 新增 `rve_effect`（`uvc_rve_effect.cpp`），
+  用 Canny/Dilate/Filter/Add/OrdStat/EqualizeHist/Map 等算子链在 640×480 实时相机流上
+  实现 sketch/neon/comic/thermal/dream 五种效果并轮播，30fps 稳定运行，详见 §3.7。
 - **2026-12-22 的历史记录**：当时同一块板子的旧固件/旧启动状态下，所有有效算子都在
   约 34ms 后报 timeout，且 `pd_ref` 泄漏。该现象在后续构建并重新烧写、重新上电的
   固件上没有复现；旧的“本板 RVE 永久不可用”结论已作废，仅作为排查历史保留在本文
@@ -327,6 +330,53 @@ ssh root@172.32.0.93 /oem/usr/bin/rve_demo
 7. **CCL 的 `s8LabelStatus=-1` 语义**：规范中 `-1` 表示个别区域可能被分裂/合并成多个
    连通标记，但外接矩形信息仍可用；干净的两个矩形输入在本板得到
    `status=0, regions=2`，矩形边框/面积与输入完全一致。
+
+### 3.7 实时相机效果 demo（`uvc/uvc_rve_effect.cpp`，2026-12-24）
+
+在 UVC solution 中新增实时 RVE 效果路径，**不是独立离线 demo，而是直接作用于 UVC
+实时摄像头画面**：空闲 VI 通道 0 按当前 UVC 分辨率输出 NV12，取 Y 平面（物理地址）
+送入 RVE 算子链，结果在 CPU 侧用 256 项调色板转成 RGBA，写入 attach 到 VENC 的
+RGBA RGN tile 铺满画面。效果开启时跳过 NN VI 通道/人脸检测线程、`osd.c` 人脸框和
+`rve_stats` 直方图，主 `ISP -> VI -> VPSS -> VENC` 链路保持原有零拷贝 30fps 编码；
+关闭效果（配置 `"rve_effect": "off"`）即恢复原相机、人脸框和直方图叠加。
+
+| 模式 | RVE 算子链 | 视觉结果 |
+| --- | --- | --- |
+| `sketch` | Canny 3×3 -> Dilate 5×5 -> Map 反色 | 米白纸面 + 墨色线稿 |
+| `neon` | Canny -> Dilate -> Filter 5×5 高斯模糊 -> Add(0.55/0.45) | 黑底青色霓虹描边 + 光晕 |
+| `comic` | Canny -> Dilate 描边；OrdStat(raw=1 中值) -> Map 6 级海报色 | 美式卡通色块 + 粗黑轮廓 |
+| `thermal` | OrdStat(raw=1 中值) -> EqualizeHist | 铁红/热成像伪彩色 |
+| `dream` | Filter 5×5 方框模糊 -> Add(0.45 原图/0.55 模糊) -> Map 提亮 | 柔和粉彩梦幻效果 |
+| `cycle` | 每 5 s 循环上面 5 种效果 | 实时轮播演示 |
+
+配置与运行：
+
+```bash
+# 板端 /oem/usr/share/uvc_mpi_cfg.conf
+#   "rve_effect": "cycle"    # 或 sketch/neon/comic/thermal/dream/off
+/etc/init.d/S99uvc restart
+# 主机用 640x480 打开 UVC 流（ffmpeg/guvcview/ffplay）
+ffmpeg -f v4l2 -input_format mjpeg -video_size 640x480 -framerate 30 \
+  -i /dev/video0 -t 5 -f null -
+# 日志确认
+grep 'rve effect' /tmp/app.log | tail -20
+```
+
+实测（板端 `S99uvc` 运行，主机 640×480 MJPEG 30fps 抓流，`errors=0`）：
+
+- 640×480（2 个 RGN tile）：效果线程约 30.0fps，单帧平均 sketch 10ms / neon 11ms /
+  comic 12ms / thermal 8ms / dream 7ms；`/proc/rve/scheduler_status` `pd_ref=0`，
+  dmesg 无 RVE timeout/error。
+- 1280×720（4 tile）：sketch 约 15.0fps、平均 34ms（关闭 NN/人脸前约 14.4fps/36ms）；
+  1920×1080（4×`960×544` tile）：约 10fps、平均约 50ms 级；均可用但建议 640×480
+  做实时 30fps 演示。
+- 自动关闭 NN/人脸路径（不配置/启动 NN VI 通道、不启动 RockIVA face 线程、不创建
+  face/stats OSD）对 640×480 没有额外帧率收益（源已 30fps 封顶），但释放了单核
+  CPU/NPU 并减少一个 VI 通道；720p 约有 1–2ms/帧改善。
+- 注意 `RK_FMT_RGBA8888` 在此路径的 little-endian 内存字节序为 R,G,B,A，C 里
+  `uint32` 应写成 `0xFF000000 | (B<<16) | (G<<8) | R`（`AABBGGRR`），不能直接按
+  `AARRGGBB` 填彩色调色板，否则红蓝互换；纯灰度 OSD 看不出来。细节见
+  [UVC 试跑指南 §4.3](uvc-app.md) 和 [排错 §17](../reference/troubleshooting.md)。
 
 ## 4. 历史记录：2026-12-22 的超时排查
 

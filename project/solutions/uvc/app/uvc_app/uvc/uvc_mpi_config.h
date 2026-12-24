@@ -43,6 +43,7 @@ extern "C" {
 
 #define UVC_MPI_CFG_CHANGE_BIT(x) (1 << x)
 #define UVC_MPI_STREAM_SAVE_FILE_LEN 32
+#define UVC_RVE_EFFECT_NAME_LEN 24
 #define VPSS_MAX_CHN 1 // now only support one chn.
 
 typedef enum _MpiUvcCommonCfgChange {
@@ -57,6 +58,7 @@ typedef enum _MpiUvcCommonCfgChange {
   MPI_UVC_COMMON_CFG_NN_DEBUG_FILE_CNT = UVC_MPI_CFG_CHANGE_BIT(8),
   MPI_UVC_COMMON_CFG_UVC_ENABLE_VPSS = UVC_MPI_CFG_CHANGE_BIT(9),
   MPI_UVC_COMMON_CFG_RVE_STATS_ENABLE = UVC_MPI_CFG_CHANGE_BIT(10),
+  MPI_UVC_COMMON_CFG_RVE_EFFECT = UVC_MPI_CFG_CHANGE_BIT(11),
   MPI_UVC_COMMON_CFG_CHANGE_ALL = (0xffffffff),
 } MpiUvcCommonCfgChange;
 
@@ -321,6 +323,7 @@ typedef struct {
   RK_U32 geometric_output_den;
   RK_U32 uvc_enable_vpss;
   RK_U32 rve_stats_enable;
+  RK_CHAR rve_effect[UVC_RVE_EFFECT_NAME_LEN];
   RK_U32 eptz_enable;
   RK_U32 eptz_enable_boot;
   RK_CHAR uvc_debug_file[UVC_MPI_STREAM_SAVE_FILE_LEN];
