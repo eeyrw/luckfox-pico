@@ -10,6 +10,10 @@
 - **2026-12-24 当前结论：RVE 可用。** 在当前 UVC solution 固件上，
   `rk_rve_sample_test` 的 HIST 样例连续通过，object tracking 路径中的
   `STCandiCorner`、`STCorner`、`NCC` 也连续运行成功。
+- **追加实测（2026-12-24）**：独立 demo `project/app/rve_demo` 在板端 UVC 并发运行下
+  验证了 DMA、Filter、Thresh、Dilate/Erode、Map、OrdStat、LBP、Integral、
+  EqualizeHist、CSC、Canny、MagAndAng、SAD、逻辑运算、Add/Sub、8BitTo8Bit、NCC、
+  CCL 共 25 项（320×180 每项约 0.2–0.8 ms）全部通过，详见 §3.6。
 - **2026-12-22 的历史记录**：当时同一块板子的旧固件/旧启动状态下，所有有效算子都在
   约 34ms 后报 timeout，且 `pd_ref` 泄漏。该现象在后续构建并重新烧写、重新上电的
   固件上没有复现；旧的“本板 RVE 永久不可用”结论已作废，仅作为排查历史保留在本文
@@ -241,6 +245,9 @@ rm -f /root/data/stream/rocker_640x360_f300.yuv \
   UVC 应用已接入小分辨率 VI 通道 + RVE Hist 统计 + OSD 直方图叠加（默认开启，
   320×180 统计约 0–5 ms/次，约 12 fps 刷新快照），详见
   [UVC 应用试跑指南的 RVE 统计叠加一节](uvc-app.md)。
+  其他固定功能算子（DMA/Filter/Thresh/Morph/Map/OrdStat/LBP/Integral/
+  EqualizeHist/CSC/Canny/MagAndAng/SAD/逻辑运算/Add/Sub/Cast/NCC/CCL）已由
+  `project/app/rve_demo` 在小图上逐项实测通过，见 §3.6。
   更复杂的实时链路是否值得放到 RVE，仍需按场景测延迟、DDR 带宽与 CPU 占用；
   与其他 SoC 加速器的分工与性能/内存规范见
   [SoC 加速器选型与最佳实践](../reference/soc-acceleration-best-practices.md)。
@@ -250,6 +257,76 @@ rm -f /root/data/stream/rocker_640x360_f300.yuv \
 - 如果运行时报 `can't load library 'librockit.so'`，先修正 `LD_LIBRARY_PATH`。
 - 仍不建议在未确认寄存器含义前手工写 `SWCFG7_DDR_CTRL`、`SWCFG5_CTRL`、
   SGRF/firewall 或 CRU 复位寄存器；详见下面的历史记录和安全备注。
+
+### 3.6 其他算子 demo 与逐项实测（`project/app/rve_demo`，2026-12-24）
+
+在 `rk_rve_sample_test` 之外新增独立 app `project/app/rve_demo/`（不随默认固件打包），
+用 320×180 确定性灰度图（渐变 + 亮块 + 棋盘噪块）和 `RK_MPI_MMZ_Alloc` CMA 缓冲，
+在 `S99uvc` 和 RVE Hist 统计线程继续运行时执行 25 项算子测试。测试前填写 CPU 输入或
+测试后读取 RVE 输出都显式做 `RK_MPI_SYS_MmzFlushCache()`，并与 CPU 参考结果/属性核对：
+
+| 测试项 | 验证方式 | 实测结果（单次，温启动） |
+| --- | --- | --- |
+| DMA direct copy | 逐字节等于源图 | PASS，约 0.35 ms |
+| DMA set-8byte | `u64Val=0x1122334455667788` 写出小端 `88 77 66 55 44 33 22 11` 重复模式 | PASS，约 0.22 ms |
+| Filter 5×5 blur | mask 归一化滤波，输出有效且非原图 | PASS，约 0.36 ms |
+| Thresh binary | 阈值 100，逐像素等于 CPU 二值结果 | PASS，约 0.36 ms |
+| Dilate 5×5 cross | 二值膨胀，白点计数只增不减、输出仅 0/255 | PASS，约 0.34 ms |
+| Erode 5×5 cross | 二值腐蚀，白点计数只减不增、输出仅 0/255 | PASS，约 0.35 ms |
+| Map invert LUT | 256 项反色 LUT，逐像素等于 `255-v` | PASS，约 0.31 ms |
+| OrdStat 3×3 min/median/max | 与 CPU 3×3 逐像素参考核对（内部区域） | 3 项 PASS，约 0.33–0.35 ms |
+| LBP normal | 输出非原图且存在有效 LBP 值 | PASS，约 0.36 ms |
+| Integral sum U32 | 右下角累积和 = CPU 总和 `7594240` | PASS，约 0.38 ms |
+| EqualizeHist | 输出改变且灰度覆盖 0..255 | PASS，约 0.77 ms |
+| CSC NV12→RGB601 | `YUV420SP → U8C3_PACKAGE`，U=V=128 时逐像素核对 RGB 转换值（±2） | PASS，约 0.36 ms |
+| Canny 3×3 | mask 3×3、阈值 50/150，输出 1557 个边缘点 | PASS，约 0.73 ms |
+| MagAndAng 5×5 | U16 幅值 + U8 角度；幅值非零 51328 像素，max=16976 | PASS，约 0.72 ms |
+| SAD 8×8 8-bit | 320×176 反相图，输出 40×22 块 SAD 全非零（max=58） | PASS，约 0.36 ms |
+| Logic And/Or/Xor | 二值图与膨胀图逐像素按位核对 | 3 项 PASS，约 0.25–0.28 ms |
+| Add 0.5A+0.5A | `u0q16X=u0q16Y=0x8000`，与输入最大差 0 | PASS，约 0.26 ms |
+| Sub ABS | `abs(v-(255-v))` 逐像素核对 | PASS，约 0.28 ms |
+| 8BitTo8Bit scale | `128/255` 线性缩放，与 CPU 四舍五入最大差 0 | PASS，约 0.45 ms |
+| NCC self | 同图 NCC，`r=1.000000` | PASS，约 0.35 ms |
+| CCL 8-connected | 两个干净矩形（40×30、24×20），`regions=2,status=0`，外接矩形/面积精确 | PASS，约 0.29 ms |
+
+构建/部署/运行命令：
+
+```bash
+export BOARD_PASSWORD=luckfox
+RK_APP_TYPE=RVE_DEMO ./project/scripts/debug/app.sh rve_demo build
+RK_APP_TYPE=RVE_DEMO ./project/scripts/debug/app.sh rve_demo deploy
+ssh root@172.32.0.93 /oem/usr/bin/rve_demo
+```
+
+关键注意事项（demo 中已处理，接入 UVC/NPU 旁路时同样适用）：
+
+1. **CPU/RVE cache 同步是必须的**：即使 `RK_MPI_MMZ_Alloc` 带
+   `RK_MMZ_ALLOC_UNCACHEABLE`，当前用户态库映射下 CPU 写缓存与 RVE DMA 仍可能不一致。
+   CPU 填写输入后、RVE 读取前调用 `RK_MPI_SYS_MmzFlushCache(blk, RK_FALSE)`；
+   RVE 写完输出后、CPU 读取前调用 `RK_MPI_SYS_MmzFlushCache(blk, RK_TRUE)`。
+   漏掉时曾看到首行更新而后续行为旧 0 的“半张图”，会误判 DMA/Thresh/Map/Integral
+   等失败。
+2. **`OrdStatFilter` 的 raw `enMode` 与头文件枚举命名不一致**：当前 `librve.so`
+   实测 raw `0/1/2` 分别为 3×3 **min / median / max**（与 CPU 3×3 逐像素核对通过）；
+   而 `rk_ive.h` 中枚举写的是 `MEDIAN=0, MAX=1, MIN=2`。使用该算子时必须以本板
+   实测/CPU 参考校准，必要时直接按 raw 值调用并注释原因。
+3. **`CSC` 的 packed RGB 输出格式需要完整平面字段**：
+   `IVE_IMAGE_TYPE_U8C3_PACKAGE` 需像 `sample_comm_rve.c` 那样设置
+   `au64VirAddr[1]=base+1`、`au64VirAddr[2]=base+2`（及对应物理地址）和
+   `au32Stride[1/2]=stride`，否则输出错误/缺行。模式语义实测：
+   `IVE_CSC_MODE_LIMIT_BT601_YUV2RGB(0)` 输出 RGB 限幅 `[16,235]`（Y=0→16、255→235）；
+   `IVE_CSC_MODE_FULL_BT601_YUV2RGB(2)` 按视频转全范围 `(Y-16)*255/219` 展开
+   （Y=0→0、16→0、100→98、235→255），与 YUV2RGB 标准公式一致。
+4. **`Integral` 必须提供 `ctrl.stMem` 暂存区**：至少 `w*h*6` 字节，否则库报
+   `at least (w * h * 6) bytes of staging memory needed for integral` 且输出为 0。
+5. **`Canny` 输入 stride 要求 64 像素对齐**：320 宽满足；`ctrl.stMem` 至少 `w*h` 字节
+   （SDK 样例传 `pstStack=NULL` 也可工作）。MagAndAng 需要 `w*h*4` 字节 `stMem`。
+6. **`EqualizeHist` 的 `u32HistMem` 更像内部工作区**：调用后该 256×U32 缓冲仍为 0
+   属于正常现象，不要拿它当直方图结果；需要直方图请单独调用 `RK_MPI_IVE_Hist`，
+   均衡化结果看输出图像。
+7. **CCL 的 `s8LabelStatus=-1` 语义**：规范中 `-1` 表示个别区域可能被分裂/合并成多个
+   连通标记，但外接矩形信息仍可用；干净的两个矩形输入在本板得到
+   `status=0, regions=2`，矩形边框/面积与输入完全一致。
 
 ## 4. 历史记录：2026-12-22 的超时排查
 

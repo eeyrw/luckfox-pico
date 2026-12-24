@@ -41,7 +41,7 @@ SC3336 摄像头、SPI NAND、Buildroot、非 RT 5.10.160 内核、UVC solution�
 | **VPSS** | `rockit` / `rk_mpi_vpss.h` | 主链路缩放、裁剪、帧率转换、分组输出；与 VENC 直接绑定 | 绑定给 VENC 时 `u32Depth=0`，应用再 `GetChnFrame` 会拿不到帧；用户态取帧时不要同时绑定下游 | UVC 主路径 `VI -> VPSS -> VENC` 绑定已验证 |
 | **MPP/VENC** | `mpp_vcodec.ko` / `rk_mpi_venc.h` | H.264/H.265/MJPEG 硬件编码、码率控制、GOP、QP/ROI、镜像/旋转、输出码流 MB | 不是滤镜/图像处理库；不要重复编码或把大帧反复 memcpy | 1080p30 MJPEG/H264/H265 UVC 已验证 |
 | **RGA** | `rga3.ko`（`CONFIG_ROCKCHIP_MULTI_RGA=m`）/ `librga` | 2D 缩放、裁剪、旋转/翻转、YUV/RGB 格式转换、alpha 混合、图层合成、矩形填充、小图后处理 | 不适合复杂卷积/风格化滤镜；RGA 与 VPSS/RGN 职责有重叠，主链路上优先不增加额外拷贝 | 当前 UVC 主链路未直接接入 RGA；库/驱动已随固件提供 |
-| **RVE / RKIVE** | `rve.ko` / `librve` / `rk_mpi_ive.h` | 固定功能 CV 算子：直方图、Sobel/Canny/纹理、ST 角点、NCC、SAD、光流、GMM、CCL、阈值/滤波等；适合小分辨率灰度图 | 多数算子只接 `U8C1` 或特定格式；输出常是 S16/U16/binary，接回 NV12 仍需 CPU/RGA 转换；不是 1080p 通用滤镜 | HIST、Sobel、STCandiCorner、STCorner、NCC 已实测；其他算子按需逐个验证 |
+| **RVE / RKIVE** | `rve.ko` / `librve` / `rk_mpi_ive.h` | 固定功能 CV 算子：直方图、Sobel/Canny/纹理、ST 角点、NCC、SAD、光流、GMM、CCL、阈值/滤波等；适合小分辨率灰度图 | 多数算子只接 `U8C1` 或特定格式；输出常是 S16/U16/binary，接回 NV12 仍需 CPU/RGA 转换；不是 1080p 通用滤镜；CPU/MMZ 访问必须做 cache 同步 | HIST/Sobel/STCandiCorner/STCorner/NCC 已实测；DMA/Filter/Thresh/Morph/Map/OrdStat/LBP/Integral/EqualizeHist/CSC/Canny/MagAndAng/SAD/Logic/Add/Sub/8BitTo8Bit/CCL 已由 `project/app/rve_demo` 小图逐项验证；GMM/光流等仍待验证 |
 | **NPU / RKNPU + RockIVA** | `rknpu.ko` / `librknnmrt` / `librockiva` | 人脸/目标检测、分类、分割等模型推理；RockIVA PFP 模型在 640×360 上约 10 fps | 不要把 1080p 每帧都送推理；模型、runtime、驱动版本要匹配；推理是异步回调，结果通过快照共享 | RockIVA 640×360 人脸推理 + OSD 已验证；自定义 RKNN 模型未在本文验证 |
 | **RGN / OSD** | `rk_mpi_rgn.h` / `osd.c` | 在 VENC 输出上叠加 RGBA 图层：文字、logo、边框、简单统计图形、报警区域 | 不是图像算法加速器；RV1106 大画布 RGN 有 vendor 限制，本仓采用小 tile 分块（720p 4×640×368，1080p 4×960×544）；`u32Layer` 仅 0..7，不要生成 9 个 tile；更新 canvas 要由单线程负责 | 人脸框分块 OSD + 1080p 4-tile 统计面板已验证 |
 | **CPU / NEON** | Cortex-A7 / GCC/OpenCV/自研 | 控制面、小图/ROI 逐像素处理、统计汇总、协议/UI、音频 NEON 算法 | 单核 A7 上 1080p 全帧逐像素循环会吃掉实时预算；不要把 DSP/编码任务塞到 CPU | 音频 BF/合成器已有 NEON 实践；UVC 端到端 CPU 预算需自测 |
@@ -143,7 +143,10 @@ SC3336 -> MIPI D-PHY -> CSI2 -> RKCIF -> ISP/RKAIQ -> MPP VI
   16 像素对齐。RVE 输入多数是 `U8C1`，NV12 帧做统计/边缘通常只取 Y 平面。
 - 小图 RVE/NPU 输出可用 `RK_MMZ_ALLOC_UNCACHEABLE` 或显式同步，避免 CPU 读写
   看见旧 cache；大帧输入若是 cached 缓冲，CPU 写后喂 DMA 前要 clean，DMA 写后
-  CPU 读前要 invalidate（`RK_MPI_SYS_MmzFlushCache` / `RK_MPI_MMZ_FlushCache*`）。
+  CPU 读前要 invalidate。当前板端实测必须先调用
+  `RK_MPI_SYS_MmzFlushCache(blk, RK_FALSE)`（CPU 写后、设备读前）和
+  `RK_MPI_SYS_MmzFlushCache(blk, RK_TRUE)`（设备写后、CPU 读前），否则会出现“只更新
+  前几行、其余行为旧 0”的假失败；`project/app/rve_demo` 可作为最小参考。
 - 错误路径要逆序释放：后处理线程 `join` → 解绑 → 停止通道 → 释放 MMZ/MB/pool →
   销毁 RGN。VENC 清理时注意示例里的 `RK_MPI_SYS_WaitFreeMB()`；反复推流/停流后
   对比 `CmaAllocated` 和 `MemAvailable`，确认没有泄漏。
@@ -318,15 +321,19 @@ cat /proc/rkisp-vir0 | grep -E 'AWBGAIN|CCM|LSC|GAMMA_OUT|BAY3D'
 - ISP/RKAIQ + SC3336 摄像头链路，UVC MJPEG/H264/H265 到 1080p30；
 - VI→VPSS→VENC 硬件绑定零拷贝；
 - RockIVA 640×360 人脸检测 + 分块 RGN OSD；
-- RVE HIST、Sobel、STCandiCorner、STCorner、NCC；
+- RVE HIST、Sobel、STCandiCorner、STCorner、NCC；以及 `project/app/rve_demo`
+  （320×180）验证的 DMA/Filter/Thresh/Dilate/Erode/Map/OrdStat/LBP/Integral/
+  EqualizeHist/CSC/Canny/MagAndAng/SAD/Logic/Add/Sub/8BitTo8Bit/CCL 共 25 项；
+  注意 `OrdStatFilter` raw `enMode` 在本板实测为 `0=min,1=median,2=max`（与头文件
+  枚举命名不一致），CSC `U8C3_PACKAGE` 需显式设置 plane2/plane3 指针；
 - VI 小分辨率统计通道 + RVE HIST + OSD 直方图叠加（320×180、约 12 fps，640/720/1080p 主码流并发已验证）；
 - 旧 RVE Sobel+CPU 合成实验基准（未接入 UVC）：640×480 约 6–10 ms/帧，1280×720 约
   17–25 ms/帧，1920×1080 约 50–70 ms/帧（瓶颈在 CPU 合成）。
 
-API/驱动存在但**尚未在本板逐项验证**：RVE Canny、CCL、GMM/GMM2、SAD、LK 光流/
-Pyramid、LBP、CSC、Filter、OrdStatFilter，RGA 在本 UVC 链路中的具体集成，以及自定义
-RKNN 模型。使用前按本文建议先做小规模单算子/单通道验证，再接入 UVC 主链路并补充
-实测文档。
+API/驱动存在但**尚未在本板逐项验证**：RVE GMM/GMM2、MatchBgModel/UpdateBgModel、
+LK 光流/Pyramid、NormGrad、16BitTo8Bit、DMA 间隔拷贝等，RGA 在本 UVC 链路中的具体
+集成，以及自定义 RKNN 模型。使用前按本文建议先做小规模单算子/单通道验证，再接入
+UVC 主链路并补充实测文档。
 
 ---
 

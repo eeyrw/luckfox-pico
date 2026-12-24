@@ -361,6 +361,25 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
   同一 board 并发构建无锁；ARM64 路径未完全泛化。详见
   [编译系统审计与修复记录](../history/build-system-audit.md#5-当前仍存在的设计限制与后续建议)。
 
+## 17. RVE 算子独立 demo/旁路的常见误判（2026-12-24）
+
+- **看到“只更新前几行/后半张还是 0”**：先检查 CPU 与 RVE 之间是否做了 cache 同步。
+  即使 MMZ 用 `RK_MMZ_ALLOC_UNCACHEABLE`，实测仍需在 CPU 填写输入后调用
+  `RK_MPI_SYS_MmzFlushCache(blk, RK_FALSE)`、RVE 写完后 CPU 读取前调用
+  `RK_MPI_SYS_MmzFlushCache(blk, RK_TRUE)`；否则会把 DMA/Thresh/Map/Integral 等
+  误判为算子失败。
+- **`OrdStatFilter` 的 raw `enMode` 与 `rk_ive.h` 枚举名称不一致**：当前 `librve.so`
+  实测 raw `0/1/2` 为 3×3 min/median/max（与 CPU 3×3 参考核对），而头文件写的是
+  `MEDIAN=0,MAX=1,MIN=2`。接入前用最小图校准或直接按实测 raw 值调用。
+- **`CSC` 输出 `U8C3_PACKAGE` 图层字段不完整**：需按 `sample_comm_rve.c` 设置
+  `au64VirAddr[1/2]`、`au64PhyAddr[1/2]` 和 `au32Stride[1/2]`；`LIMIT` 模式输出
+  RGB 限幅 `[16,235]`，`FULL` 模式按 `(Y-16)*255/219` 展开到 `[0,255]`。
+- **`Integral` 必须给 `ctrl.stMem` 至少 `w*h*6` 字节**；`Canny` stride 需 64 像素
+  对齐；`EqualizeHist` 的 `u32HistMem` 不保证回写直方图，需要直方图请单独调用
+  `RK_MPI_IVE_Hist`。
+- 独立 demo 与完整逐项实测见
+  [RKIVE / RVE 调研与实测 §3.6](../topics/ive-rve.md)（`project/app/rve_demo/`）。
+
 ---
 
 **文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

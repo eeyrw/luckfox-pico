@@ -19,6 +19,7 @@ project/
 │   └── fastboot/         # Fastboot/Thunder Boot 方案资源
 └── app/
     ├── Makefile.param    # 应用包公共工具链/媒体库路径配置
+    ├── rve_demo/         # RVE 其他算子独立 demo/smoke test（不随固件打包）
     ├── rk_smart_door/    # 从 archive 移出的 Smart Door demo（调研/移植中）
     └── archive/          # 不再用于当前 SBC 板级流程的旧应用，仅作参考
         ├── component/
@@ -114,6 +115,24 @@ make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
   需拷贝到板端 `/usr/local/fluidsynth/`；
 - 详情与 1812 重负载、RT 对照数据见
   [FluidSynth 实时合成器](../topics/fluidsynth-rt.md)。
+
+### `rve_demo/`
+
+- 独立 RV1106 RKIVE/RVE 算子 demo 与 smoke test，默认 320×180 确定性测试图，覆盖
+  DMA/Filter/Thresh/Dilate/Erode/Map/OrdStat/LBP/Integral/EqualizeHist/CSC/Canny/
+  MagAndAng/SAD/Logic/Add/Sub/8BitTo8Bit/NCC/CCL 等 25 项，并核对 CPU 参考结果；
+- 不随默认固件或 UVC solution 打包，通过 `app.sh` 的通用目录入口显式部署：
+
+  ```bash
+  export BOARD_PASSWORD=luckfox
+  RK_APP_TYPE=RVE_DEMO ./project/scripts/debug/app.sh rve_demo build
+  RK_APP_TYPE=RVE_DEMO ./project/scripts/debug/app.sh rve_demo deploy
+  ssh root@172.32.0.93 /oem/usr/bin/rve_demo
+  ```
+
+- 实测结果、cache 同步、`OrdStatFilter` 枚举差异、CSC 平面字段及坐标细节见
+  [RKIVE / RVE 调研与实测](../topics/ive-rve.md) §3.6；使用说明见
+  `project/app/rve_demo/README.md`。
 
 ### `rk_smart_door/`（调研/移植中）
 

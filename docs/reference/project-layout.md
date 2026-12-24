@@ -27,7 +27,7 @@ project/
 ├── mk/                         # 子 Makefile 共享的配置加载与公共定义
 ├── scripts/                    # 构建库、模板、打包工具与静态资源
 ├── make_meta/                  # meta 分区工具与 sensor IQ/初始化数据
-└── app/                        # 公共 Makefile.param、archive 与调研应用（正式方案应用在 solutions/<name>/app）
+└── app/                        # 公共 Makefile.param、rve_demo/rk_smart_door 等独立应用与 archive（正式方案应用在 solutions/<name>/app）
 ```
 
 > 构建产物统一在根目录 `output/boards/<board-id>/`，不写入 `project/`。
