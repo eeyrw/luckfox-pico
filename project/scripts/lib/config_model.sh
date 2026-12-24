@@ -43,6 +43,33 @@ project_add_buildroot_fragment() {
 	append_var RK_BUILDROOT_FRAGMENTS "$rel"
 }
 
+# Board switches RK_ENABLE_* select optional Buildroot packages the same way
+# sysdrv/cfg/package.mk selected sysdrv/tools/board tools.  Defaults match the
+# historical boardtools defaults (gdb enabled, optional tools disabled).
+load_buildroot_tool_fragments() {
+	[ "${LF_TARGET_ROOTFS:-}" = "buildroot" ] || return 0
+
+	case "${RK_ENABLE_GDB:-y}" in
+	n | N) ;;
+	*) project_add_buildroot_fragment "buildroot/configs/fragments/gdb.config" || return 1 ;;
+	esac
+
+	if [ "${RK_ENABLE_ROCKCHIP_TEST:-n}" = "y" ]; then
+		project_add_buildroot_fragment "buildroot/configs/fragments/memtester.config" || return 1
+	fi
+	for spec in \
+		"RK_ENABLE_SYSSTAT:sysstat" \
+		"RK_ENABLE_FIO:fio" \
+		"RK_ENABLE_I2C_TOOLS:i2c-tools" \
+		"RK_ENABLE_STRACE:strace" \
+		"RK_ENABLE_EXFATPROGS:exfatprogs"; do
+		local switch=${spec%%:*} frag=${spec##*:}
+		if [ "${!switch:-n}" = "y" ]; then
+			project_add_buildroot_fragment "buildroot/configs/fragments/${frag}.config" || return 1
+		fi
+	done
+}
+
 source "$CONFIG_MODEL_DIR/profiles/storage.mk"
 source "$CONFIG_MODEL_DIR/profiles/system.mk"
 source "$CONFIG_MODEL_DIR/profiles/features.mk"
@@ -256,6 +283,8 @@ load_board_config_model() {
 	for feature in "$@"; do
 		load_profile_feature "$feature" || return 1
 	done
+
+	load_buildroot_tool_fragments || return 1
 }
 
 # Define partitions once as "name:size[@offset]:fs[:mount]" entries and

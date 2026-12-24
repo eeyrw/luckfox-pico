@@ -65,8 +65,12 @@ Buildroot fragment，例如 `project/solutions/audio_rt/buildroot/libglib2.confi
 追加 `project/` 相对的 fragment（变量 `RK_BUILDROOT_FRAGMENTS`）：
 
 ```text
-project/buildroot/configs/fragments/base-tools.config   # Buildroot rootfs 通用工具
-project/buildroot/configs/fragments/mtd-utils.config    # NAND/NOR 存储相关工具
+project/buildroot/configs/fragments/base-tools.config   # Buildroot rootfs 通用工具（eudev/dosfstools）
+project/buildroot/configs/fragments/mtd-utils.config    # NAND/NOR 存储相关工具（mtd-utils）
+project/buildroot/configs/fragments/gdb.config          # gdb/gdbserver（默认启用，RK_ENABLE_GDB!=n）
+project/buildroot/configs/fragments/memtester.config    # memtester（RK_ENABLE_ROCKCHIP_TEST=y）
+project/buildroot/configs/fragments/{sysstat,fio,i2c-tools,strace,exfatprogs}.config
+                                                        # RK_ENABLE_* 可选工具
 ```
 
 加载顺序：`storage.mk` → `system.mk` → `features.mk` → `solution.mk`，随后

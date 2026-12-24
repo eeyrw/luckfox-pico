@@ -15,7 +15,11 @@ ifeq ($(PKG_USE_THUMB2),YES)
 PKG_CONF_OPTS += -mthumb -Wa,-mimplicit-it=thumb -mthumb-interwork
 endif
 
+ifeq ($(LF_TARGET_ROOTFS),busybox)
 all: memtester-build stressapptest-build
+else
+all: stressapptest-build
+endif
 	@test -d $(CURRENT_DIR)/$(PKG_BIN)/rockchip_test || (\
 		rm -rf $(PKG_BIN)/rockchip_test; \
 		mkdir -p $(CURRENT_DIR)/$(PKG_BIN)/etc/init.d/; \

@@ -39,7 +39,9 @@ board-build-toolkits:
 
 board-build-gdb:
 ifeq ($(ENABLE_GDB),y)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/gdb;
+endif
 endif
 
 board-build-eudev:
@@ -71,7 +73,9 @@ endif
 
 board-build-e2fsprogs:
 ifeq ($(BOOT_MEDIUM),emmc)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/e2fsprogs
+endif
 endif
 
 board-build-mtd_utils:
@@ -92,17 +96,23 @@ endif
 endif
 board-build-sysstat:
 ifeq ($(ENABLE_SYSSTAT),y)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/sysstat
+endif
 endif
 
 board-build-fio:
 ifeq ($(ENABLE_FIO),y)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/fio
+endif
 endif
 
 board-build-i2c_tools:
 ifeq ($(ENABLE_I2C_TOOLS),y)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/i2c-tools
+endif
 endif
 
 board-build-dosfstools:
@@ -112,5 +122,7 @@ endif
 
 board-build-exfatprogs:
 ifeq ($(ENABLE_EXFATPROGS),y)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/exfatprogs;
+endif
 endif

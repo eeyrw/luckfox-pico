@@ -439,8 +439,17 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
       `udev.conf`；`boardtools` 仅 legacy busybox 路径继续构建三者。Pro Max UVC SPI NAND
       `./build.sh rootfs` 通过，stage rootfs 60M，已核对 udev/udevd/udevadm、dosfstools、
       mtd/ubi 工具及动态库依赖完整。
-  - **P3.6.3** 第二批通用包迁移：`gdb`/`gdbserver`、`memtester`、`sysstat`、`fio`、
+  - **P3.6.3** [~] 第二批通用包迁移：`gdb`/`gdbserver`、`memtester`、`sysstat`、`fio`、
     `strace`、`i2c-tools`、`exfatprogs`；核对 uClibc 构建、路径、体积和开关映射。
+    - 已完成默认启用项：`gdb.config`（Buildroot gdb 14.2 + gdbserver + full debugger +
+      expat）与 `memtester.config`；Pro Max UVC SPI_NAND `./build.sh rootfs` 通过，stage
+      rootfs 65M，`/usr/bin/{gdb,gdbserver,memtester}` 均来自 Buildroot，依赖动态库完整；
+      `boardtools` 仅在 legacy BusyBox 继续构建 gdb/memtester。
+    - `e2fsprogs` 去重：补齐 `luckfox_pico_w_defconfig` 的 `BR2_PACKAGE_E2FSPROGS=y`，
+      Buildroot 路径不再运行 `boardtools/e2fsprogs`（emmc 仅 legacy 保留）。
+    - 已为 `RK_ENABLE_SYSSTAT/FIO/I2C_TOOLS/STRACE/EXFATPROGS` 建立可选 fragment 映射
+      （`sysstat.config`、`fio.config`、`i2c-tools.config`、`strace.config`、
+      `exfatprogs.config`）；当前默认固件均不启用，尚未做启用态 uClibc 构建回归。
   - **P3.6.4** vendor 工具收敛：`android-tools`/adbd（保留现有 patch 与 ADB 行为，
     迁为 BR2_EXTERNAL package 或 Buildroot 包适配）、`toolkits`（`io`/`rk-reboot`）、
     `rockchip_test`、`rk_ota`、`idb_bootconfig`。`rndis` 不再迁移：当前方案使用

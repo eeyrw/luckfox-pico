@@ -134,10 +134,10 @@ sysdrv/
 | `busybox/` | 旧 busybox 配置/补丁/init（legacy rootfs 和 recovery tiny rootfs 仍使用） | legacy / recovery |
 | `eudev/` | udev 设备管理（Buildroot 目标已迁到 Buildroot `eudev` 包；仅 legacy 保留） | `RK_ENABLE_EUDEV=y` |
 | `android-tools/` | adb 工具及 USB 配置脚本 | `RK_ENABLE_ADBD=y` |
-| `gdb/` | gdbserver/gdb 调试工具 | `RK_ENABLE_GDB=y` |
+| `gdb/` | gdbserver/gdb 调试工具（Buildroot 目标已迁到 Buildroot `gdb` 包；仅 legacy 保留） | `RK_ENABLE_GDB=y` |
 | `rk_ota/` | OTA 升级工具 | `RK_ENABLE_OTA=y` |
-| `rockchip_test/` | DDR/CPU/reboot/flash 压测 | `RK_ENABLE_ROCKCHIP_TEST=y` |
-| `memtester/`、`stressapptest/`、`sysstat/`、`fio/`、`strace/` | 性能与调试工具 | 各自开关 |
+| `rockchip_test/` | DDR/CPU/reboot/flash 压测（Buildroot 仅保留测试脚本和 stressapptest；memtester 由 Buildroot 提供） | `RK_ENABLE_ROCKCHIP_TEST=y` |
+| `memtester/`、`stressapptest/`、`sysstat/`、`fio/`、`strace/` | 性能与调试工具（Buildroot 的 memtester/可选包由 fragments 提供，legacy 仍走 boardtools） | 各自开关 |
 | `e2fsprogs/` | ext2/3/4 文件系统工具 | `BOOT_MEDIUM=emmc` |
 | `mtd-utils/`、`idb_bootconfig/` | jffs2/ubifs/UBI 工具（Buildroot 目标已迁到 Buildroot `mtd` 包；legacy 仍用 boardtools）、SPI NOR idb 配置 | `spi_nand/slc_nand/spi_nor`；SPI NOR RV1106 额外构建 `idb_bootconfig` |
 | `dosfstools/`、`exfatprogs/`、`i2c-tools/` | FAT/exFAT/I2C 工具（`dosfstools` Buildroot 目标已迁到 Buildroot 包，`exfatprogs`/`i2c-tools` 待迁） | 默认或开关 |

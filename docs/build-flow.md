@@ -221,9 +221,10 @@ rootfs_prepare  pctools  buildroot/busybox  boardtools
   解压到 `output/boards/<board-id>/build/buildroot/buildroot-2025.02.21/`（`BUILDROOT_DIR`）
 - `BR2_EXTERNAL=project/buildroot/`：
   - `configs/luckfox_pico_defconfig`（由 `RK_BUILDROOT_DEFCONFIG` 选择）
-  - `configs/fragments/`：profile 声明的 `RK_BUILDROOT_FRAGMENTS`
-    （`base-tools.config`、`mtd-utils.config`），与 solution fragment 一起在
-    defconfig 后合并
+  - `configs/fragments/`：profile/BoardConfig 开关声明的 `RK_BUILDROOT_FRAGMENTS`
+    （`base-tools.config`、`mtd-utils.config`、`gdb.config`、`memtester.config` 及
+    `sysstat`/`fio`/`i2c-tools`/`strace`/`exfatprogs` 可选 fragment），与 solution
+    fragment 一起在 defconfig 后合并
   - `board/luckfox/busybox.config`
   - `board/luckfox/post-build.sh`
   - `board/luckfox/rootfs-overlay/`（含 vfat/udev 兼容规则、`usbdevice`、
@@ -250,10 +251,12 @@ rootfs_prepare  pctools  buildroot/busybox  boardtools
 - Buildroot 模式下，通用工具 `eudev`、`dosfstools`、`mtd-utils` 已迁移为
   Buildroot package（`base-tools.config` / `mtd-utils.config` + rootfs-overlay
   兼容文件），`boardtools` 不再重复安装；仅以下组件仍由 `boardtools` 安装：
-  - `toolkits`（`io`、`rk-reboot`）、`gdb`（`gdb`/`gdbserver`）、
-    `android-tools`（`adbd`/`S50usbdevice`）、`rockchip_test`（含
-    `memtester`/`stressapptest`）、`rk_ota`、`rndis`（仅 legacy 保留）、
-    `sysstat`、`fio`、`i2c-tools`、`exfatprogs`、`e2fsprogs`（legacy）
+  - `toolkits`（`io`、`rk-reboot`）、`android-tools`（`adbd`/`S50usbdevice`）、
+    `rockchip_test`（Buildroot 仅安装 `stressapptest` 与测试脚本；`memtester` 由
+    Buildroot 提供）、`rk_ota`、`rndis`（仅 legacy 保留）。`gdb`/`gdbserver`、
+    `memtester`、`e2fsprogs` 以及 `sysstat`/`fio`/`i2c-tools`/`strace`/`exfatprogs`
+    在 Buildroot 路径由 Buildroot package 提供；`gdb`、`e2fsprogs` 在 legacy
+    BusyBox 仍走 `boardtools`
 - 控制变量：`RK_ENABLE_ROCKCHIP_TEST`、`RK_BOOT_MEDIUM`、`ENABLE_*` 等
 - **legacy BusyBox/fastboot/recovery** 仍通过 `boardtools` 构建
   `eudev`/`dosfstools`/`mtd-utils` 等完整旧工具集，保持原路径行为
@@ -262,10 +265,11 @@ rootfs_prepare  pctools  buildroot/busybox  boardtools
 
 - Buildroot 通用工具由 Buildroot 直接安装到 `<RK_WORK_DIR>/sysdrv/rootfs_*`
   （`/sbin/udevd`、`/usr/bin/udevadm`、`/sbin/{mkfs,fsck}.fat`、
-  `/usr/sbin/{flashcp,flash_erase,nanddump,nandwrite,ubi*}`）；overlay 提供
+  `/usr/sbin/{flashcp,flash_erase,nanddump,nandwrite,ubi*}`、
+  `/usr/bin/{gdb,gdbserver,memtester}`）；overlay 提供
   `/usr/bin/flash_eraseall` 兼容包装、`/usr/bin/usbdevice` 及自定义 udev rules；
 - 剩余 `boardtools` 组件安装到 `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
-  （例如 `/rockchip_test`、`/usr/bin/adbd`、`/bin/gdb`、`/bin/gdbserver`）
+  （例如 `/rockchip_test`、`/usr/bin/adbd`、`/bin/stressapptest`）
 
 #### 3.4.4 drv / modules（独立内核模块阶段）
 
