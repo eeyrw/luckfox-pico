@@ -419,7 +419,7 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
     中从未设置的 `RK_SPL_DEFCONFIG`/`RK_CFG_RECOVERY`/`RK_CFG_RAMBOOT` 输出；
     仍保留 `RK_*` -> sysdrv Make 别名的兼容生成。
 
-- [x] **P3.6 将 `sysdrv/tools/board` 通用工具迁移到 Buildroot package**
+- [~] **P3.6 将 `sysdrv/tools/board` 通用工具迁移到 Buildroot package**
   - 通用工具优先使用 Buildroot 包，不再由 `boardtools` 后置覆盖；Rockchip/Luckfox
     专属工具和脚本迁到 `project/buildroot/package/`（BR2_EXTERNAL）或 rootfs overlay；
     legacy BusyBox/fastboot/recovery 路径单独保留最小 `boardtools`，不再污染 Buildroot rootfs。
