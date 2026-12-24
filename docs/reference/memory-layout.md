@@ -115,6 +115,8 @@ target 的 `MemTotal` 也不一样，不要把 Pro Max 的 180M 当成所有板�
   关闭它，先确认媒体驱动、DMA Heap 和相机链路是否仍稳定。
 - `MemFree`/`MemAvailable` 是运行期当前状态，会随应用、page cache、相机缓冲而波动；
   判断硬件最大普通内存看 `MemTotal`。
+- 内存如何配合 ISP/VENC/RVE/NPU/OSD 使用，见
+  [SoC 加速器选型与最佳实践](soc-acceleration-best-practices.md)。
 
 ---
 

@@ -10,6 +10,7 @@ ISP 能力、MPP 图像处理能力、sensor 分辨率和增益/曝光控制方�
 
 - [uvc_app_tiny 试跑指南](uvc-app.md)
 - [踩坑记录](../reference/troubleshooting.md)
+- [SoC 加速器选型与最佳实践](../reference/soc-acceleration-best-practices.md)
 
 ## 1. 当前板级配置概览
 

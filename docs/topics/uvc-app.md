@@ -189,7 +189,9 @@ VI (NV12) -> VPSS 用户态取帧 -> RVE Sobel（S16 H/V）
   当前瓶颈是用户态逐像素合成 `|H|+|V|` 与填 UV 的 CPU 开销，不是 RVE 超时。
   需要 1080p30 时应先降分辨率处理、优化 CPU 合成（NEON/裁剪 ROI）或改走
   RVE 直接输出路径；当前已验证的组合以 640×480 最稳妥。
-- 驱动/算子能力与寄存器注意事项见 [RKIVE / RVE 调研与实测记录](ive-rve.md)。
+- 驱动/算子能力与寄存器注意事项见 [RKIVE / RVE 调研与实测记录](ive-rve.md)；
+  SoC 加速器统一选型、内存与实时性最佳实践见
+  [SoC 加速器选型与最佳实践](../reference/soc-acceleration-best-practices.md)。
 
 ## 5. 图像发暗 / 噪点大 / 颜色异常
 
