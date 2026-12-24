@@ -38,6 +38,7 @@ set(LIB_SOURCE
     uvc/uvc_mpi_vpss.cpp
     uvc/uvc_rve_stats.cpp
     uvc/uvc_rve_effect.cpp
+    uvc/uvc_tap.cpp
     uvc/uevent.c
     uvc/uvc_configfs.c
     uvc/camera_control.c

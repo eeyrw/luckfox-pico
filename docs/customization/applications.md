@@ -20,6 +20,7 @@ project/
 └── app/
     ├── Makefile.param    # 应用包公共工具链/媒体库路径配置
     ├── rve_demo/         # RVE 其他算子独立 demo/smoke test（不随固件打包）
+    ├── rk_webrtc/        # WebRTC 浏览器实时摄像头后端（Go/Pion，独立部署到 rootfs）
     ├── rk_smart_door/    # 从 archive 移出的 Smart Door demo（调研/移植中）
     └── archive/          # 不再用于当前 SBC 板级流程的旧应用，仅作参考
         ├── component/
@@ -29,7 +30,7 @@ project/
         └── wifi_app/
 ```
 
-> `app.sh` 直接支持 `uvc_tiny` 和 `fluidsynth_rt`，也可以通过显式
+> `app.sh` 直接支持 `uvc_tiny`、`fluidsynth_rt`、`rk_webrtc`，也可以通过显式
 > `RK_APP_TYPE` 调用普通应用目录；归档源码保留仅供查阅，不保证与当前板级配置一致。
 
 ## 1. 构建与部署
@@ -115,6 +116,21 @@ make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
   需拷贝到板端 `/usr/local/fluidsynth/`；
 - 详情与 1812 重负载、RT 对照数据见
   [FluidSynth 实时合成器](../topics/fluidsynth-rt.md)。
+
+### `rk_webrtc/`
+
+- Go/Pion 静态 ARMv7 WebRTC 后端，内置 Chrome 页面；PC 浏览器打开
+  `http://172.32.0.93:8080/` 直接接收摄像头 H.264 实时画面；
+- `app.sh rk_webrtc build` 需要 Go 1.24+（可 `GO=/path/to/go` 指定）；部署路径是
+  **rootfs `/usr/bin/rk_webrtc`**（不是 `/oem/usr`，因为二进制约 11 MB、`/oem` 余量小）；
+- 启动 `rk_webrtc --stop-uvc` 会停 `S99uvc` 并拉起 `rk_mpi_uvc --tap` 编码子进程；
+  支持 `RK_WEBCAM_WIDTH/HEIGHT/FPS` 或 `--width/--height/--fps`，默认 640×480@30；
+- 构建/部署/运行：`./project/scripts/debug/app.sh rk_webrtc all`，查看状态
+  `./project/scripts/debug/app.sh rk_webrtc status`，停止
+  `./project/scripts/debug/app.sh rk_webrtc stop`（恢复 UVC 执行
+  `/etc/init.d/S99uvc start`）；
+- 架构、信令、实测性能、限制和排错详见
+  [WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md)。
 
 ### `rve_demo/`
 

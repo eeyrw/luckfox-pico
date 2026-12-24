@@ -6,6 +6,7 @@
 | 专题 | 内容 | 适合什么时候看 |
 | --- | --- | --- |
 | [UVC 应用试跑指南](uvc-app.md) | UVC/CDC-NCM/ADB 复合设备、主机验证、延迟和画质排查、RVE 直方图与实时相机效果 | 第一次运行/调试默认 UVC 应用 |
+| [WebRTC 浏览器实时摄像头](webrtc-camera.md) | 板端 `rk_webrtc` + `rk_mpi_uvc --tap`：Chrome 直接打开接收 H.264，构建部署、信令、实测与排错 | 想让 PC 浏览器直接看摄像头画面 |
 | [摄像头链路、ISP、MPP 与 SC3336](camera-isp-mpp.md) | 摄像头数据流、ISP/MPP/RGA 能力、SC3336 分辨率/曝光/增益调研 | 改摄像头、画质或图像处理 |
 | [音频栈与 ALSA](audio.md) | ALSA/内部 codec、波束形成、AI 降噪现状与测试 | 做音频录音/播放/降噪 |
 | [外部 I2S DAC（PCM5102A）](external-i2s-pcm5102.md) | 外部 I2S DAC 硬件接线、设备树和内核配置 | 想接外部 DAC，替换内部 codec |

@@ -659,6 +659,18 @@ RK_MPI_VENC_DestroyChn(chn);
 **已验证**：480p/720p/1080p MJPEG/H264/H265 30fps 稳定编码与 UVC 出流；H264 1080p
 热重启/异常停止后 USB/ADB 恢复验证见 troubleshooting 第 15 节。
 
+### 10.5.1 VENC 的另一种消费方式：本地 WebRTC tap
+
+`project/solutions/uvc/app/uvc_app/uvc/uvc_tap.cpp` 给出不经过 UVC gadget 的 VENC
+消费示例：按配置初始化 ISP/VI/VPSS/VENC 并 `RK_MPI_SYS_Bind` 后，使用
+`RK_MPI_VENC_GetStream` 取 `VENC_STREAM_S`/`VENC_PACK_S`，读取前对每个 pack 的
+`pMbBlk` 调用 `RK_MPI_SYS_MmzFlushCache(blk, RK_TRUE)`，再对 `RK_MPI_MB_Handle2VirAddr`
+返回的基址直接 `memcpy`（此路径 `u32Offset` 不是 CPU 读取偏移），最后
+`RK_MPI_VENC_ReleaseStream`。示例输出 Baseline H.264、按分辨率限制 2/4/6 Mbps、
+`gop=fps`，经 Unix socket 交给 Go/Pion `rk_webrtc` 打包 RTP；完整部署/实测见
+[WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md)。同样要注意：VENC 每路输出
+只能绑定一种下游消费者，调试 tap 时不要和 UVC host STREAMON 同时占用摄像头。
+
 ### 10.6 RGA（2D 缩放/裁剪/格式转换/合成）
 
 **代码/库入口**：`media/rga/release_rga_rv1106_arm-rockchip830-linux-uclibcgnueabihf/include/rga/im2d.h`

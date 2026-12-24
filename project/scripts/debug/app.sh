@@ -16,6 +16,8 @@ Usage: app.sh <app> [action ...] [options]
 Apps:
   uvc_tiny / uvc_app_tiny   RK_APP_TYPE=UVC_TINY (project/solutions/uvc/app)
   fluidsynth_rt             RK_APP_TYPE=FLUIDSYNTH_RT (project/solutions/audio_rt/app)
+  rk_webrtc                 Go WebRTC camera server (project/app/rk_webrtc,
+                            deployed to rootfs /usr/bin/rk_webrtc)
   <other project/app dir>   set RK_APP_TYPE=<value> explicitly
                             (legacy apps archived under project/app/archive/)
 
@@ -41,6 +43,8 @@ Examples:
   ./project/scripts/debug/app.sh uvc_tiny deploy
   ./project/scripts/debug/app.sh uvc_tiny run
   ./project/scripts/debug/app.sh uvc_tiny all
+  GO=/path/to/go ./project/scripts/debug/app.sh rk_webrtc all
+  ./project/scripts/debug/app.sh rk_webrtc status
 USAGE
 }
 
@@ -57,6 +61,11 @@ resolve_app() {
 		APP_PKG="fluidsynth_rt"
 		APP_DIR="$SDK_ROOT_DIR/project/solutions/audio_rt/app"
 		APP_RK_APP_TYPE=${RK_APP_TYPE:-FLUIDSYNTH_RT}
+		;;
+	rk_webrtc)
+		APP_PKG="rk_webrtc"
+		APP_DIR="$SDK_ROOT_DIR/project/app/rk_webrtc"
+		APP_RK_APP_TYPE=${RK_APP_TYPE:-RK_WEBRTC}
 		;;
 	*)
 		APP_PKG="$name"
@@ -97,6 +106,19 @@ do_deploy() {
 	[ -d "$APP_OUT" ] || die "App output not found: $APP_OUT (run: $0 $APP_NAME build)"
 	setup_board_auth
 	require_cmd rsync
+	if [ "$APP_PKG" = "rk_webrtc" ]; then
+		local bin="$APP_OUT/bin/rk_webrtc"
+		[ -f "$bin" ] || die "Missing $bin (run build first)"
+		info "Deploying rk_webrtc -> ${BOARD_USER}@${BOARD_HOST}:/usr/bin/rk_webrtc"
+		board_rsync -aH --no-times --checksum --numeric-ids --itemize-changes \
+			-e "$(ssh_rsh_command)" "$bin" \
+			"${BOARD_USER}@${BOARD_HOST}:/usr/bin/rk_webrtc" ||
+			die "Failed to deploy rk_webrtc"
+		board_ssh "chmod 755 /usr/bin/rk_webrtc && sync" ||
+			warn "Remote sync failed"
+		info "Deploy complete (persistent rootfs; run: $0 rk_webrtc run)"
+		return
+	fi
 	info "Deploying $APP_NAME -> ${BOARD_USER}@${BOARD_HOST}:/oem/usr"
 	board_ssh "mkdir -p /oem/usr/bin /oem/usr/lib /oem/usr/share /oem/usr/etc" ||
 		die "Failed to connect to board ${BOARD_USER}@${BOARD_HOST}"
@@ -131,6 +153,42 @@ do_deploy() {
 
 do_run() {
 	setup_board_auth
+	if [ "$APP_PKG" = "rk_webrtc" ]; then
+		local webrtc_args="--stop-uvc"
+		[ -n "${RK_WEBCAM_WIDTH:-}" ] && webrtc_args="$webrtc_args --width $RK_WEBCAM_WIDTH"
+		[ -n "${RK_WEBCAM_HEIGHT:-}" ] && webrtc_args="$webrtc_args --height $RK_WEBCAM_HEIGHT"
+		[ -n "${RK_WEBCAM_FPS:-}" ] && webrtc_args="$webrtc_args --fps $RK_WEBCAM_FPS"
+		info "Starting rk_webrtc on board (stops S99uvc to own the camera) ..."
+		board_ssh "set -e
+if [ ! -x /usr/bin/rk_webrtc ]; then
+	echo 'Missing /usr/bin/rk_webrtc; run deploy first' >&2
+	exit 1
+fi
+if pidof rk_webrtc >/dev/null 2>&1; then
+	killall rk_webrtc 2>/dev/null || true
+	i=0
+	while pidof rk_webrtc >/dev/null 2>&1 && [ \$i -lt 6 ]; do
+		sleep 1
+		i=\$((i + 1))
+	done
+fi
+if ps | grep 'rk_mpi_uvc --tap' | grep -v grep >/dev/null 2>&1; then
+	killall rk_mpi_uvc 2>/dev/null || true
+	sleep 1
+fi
+rm -f /tmp/rk_webrtc.log /tmp/rk_webrtc.pid
+nohup env HOME=/oem \
+	LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib \
+	PATH=/oem/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+	/usr/bin/rk_webrtc $webrtc_args >/tmp/rk_webrtc.log 2>&1 </dev/null &
+echo \$! > /tmp/rk_webrtc.pid
+sleep 2
+ps | grep -E 'rk_webrtc|rk_mpi_uvc' | grep -v grep || true
+tail -n 20 /tmp/rk_webrtc.log 2>/dev/null || true"
+		info "Open http://${BOARD_HOST}:8080/ in Chrome"
+		info "See logs with: $0 $APP_NAME status"
+		return
+	fi
 	if [ "$APP_PKG" = "uvc_app_tiny" ]; then
 		info "Starting rk_mpi_uvc directly on board ..."
 		board_ssh "set -e
@@ -183,6 +241,28 @@ ps | grep -E 'rk_mpi_uvc|RkLunch' | grep -v grep || true"
 
 do_stop() {
 	setup_board_auth
+	if [ "$APP_PKG" = "rk_webrtc" ]; then
+		info "Stopping rk_webrtc on board ..."
+		board_ssh "if pidof rk_webrtc >/dev/null 2>&1; then
+	killall rk_webrtc 2>/dev/null || true
+	i=0
+	while pidof rk_webrtc >/dev/null 2>&1 && [ \$i -lt 6 ]; do
+		sleep 1
+		i=\$((i + 1))
+	done
+fi
+i=0
+while ps | grep 'rk_mpi_uvc --tap' | grep -v grep >/dev/null 2>&1 && [ \$i -lt 3 ]; do
+	sleep 1
+	i=\$((i + 1))
+done
+if ps | grep 'rk_mpi_uvc --tap' | grep -v grep >/dev/null 2>&1; then
+	killall rk_mpi_uvc 2>/dev/null || true
+fi
+rm -f /tmp/rk_webrtc.pid
+echo 'webrtc: stopped (run /etc/init.d/S99uvc start to restore UVC)'"
+		return
+	fi
 	if [ "$APP_PKG" = "uvc_app_tiny" ]; then
 		info "Stopping rk_mpi_uvc on board ..."
 		board_ssh "if pidof rk_mpi_uvc >/dev/null 2>&1; then
@@ -218,6 +298,17 @@ fi"
 
 do_status() {
 	setup_board_auth
+	if [ "$APP_PKG" = "rk_webrtc" ]; then
+		board_ssh "echo '--- processes ---'
+ps | grep -E 'rk_webrtc|rk_mpi_uvc' | grep -v grep || true
+echo '--- tap socket ---'
+ls -l /tmp/rk_cam_h264.sock 2>/dev/null || true
+echo '--- /tmp/rk_webrtc.log ---'
+tail -n 40 /tmp/rk_webrtc.log 2>/dev/null || true
+echo '--- /tmp/rk_webrtc_tap.log ---'
+tail -n 20 /tmp/rk_webrtc_tap.log 2>/dev/null || true"
+		return
+	fi
 	board_ssh "echo '--- processes ---'
 ps | grep -E 'rk_mpi_uvc|RkLunch' | grep -v grep || true
 echo '--- /tmp/app.log ---'

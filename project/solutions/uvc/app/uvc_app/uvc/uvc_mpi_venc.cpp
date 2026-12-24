@@ -369,7 +369,7 @@ static RK_S32 venc_set_qp(VENC_RC_ATTR_S *pRcAttr, VENC_RC_PARAM_S qp) {
 }
 
 static RK_S32 config_venc_common(UVC_MPI_CFG *uvcCfg) {
-  RK_S32 s32Ret = RK_FAILURE;
+  RK_S32 s32Ret = RK_SUCCESS;
   UVC_VENC_CHN_CTX_S vencChnCtx = uvc_get_venc_chn_ctx(*uvcCfg);
 
   if (uvcCfg->venc_cfg.common_cfg.change & MPI_VENC_COMMON_CFG_CHANGE_CREATE) {
@@ -415,7 +415,7 @@ __FAILED:
 }
 
 static RK_S32 config_venc_mjpeg(UVC_MPI_CFG *uvcCfg) {
-  RK_S32 s32Ret = RK_FAILURE;
+  RK_S32 s32Ret = RK_SUCCESS;
 
   if (uvcCfg->venc_cfg.mjpeg_cfg.change & MPI_VENC_MJPEG_CFG_CHANGE_QFACTOR) {
     s32Ret = config_venc_rc_param(*uvcCfg);
@@ -431,7 +431,7 @@ __FAILED:
 }
 
 static RK_S32 config_venc_h264(UVC_MPI_CFG *uvcCfg) {
-  RK_S32 s32Ret = RK_FAILURE;
+  RK_S32 s32Ret = RK_SUCCESS;
 
   if (uvcCfg->venc_cfg.h264_cfg.change & MPI_VENC_H264_CFG_CHANGE_QP) {
     s32Ret = config_venc_rc_param(*uvcCfg);
@@ -447,7 +447,7 @@ __FAILED:
 }
 
 static RK_S32 config_venc_h265(UVC_MPI_CFG *uvcCfg) {
-  RK_S32 s32Ret = RK_FAILURE;
+  RK_S32 s32Ret = RK_SUCCESS;
 
   if (uvcCfg->venc_cfg.h265_cfg.change & MPI_VENC_H265_CFG_CHANGE_QP) {
     s32Ret = config_venc_rc_param(*uvcCfg);
@@ -463,26 +463,26 @@ __FAILED:
 }
 
 RK_S32 uvc_venc_config(UVC_MPI_CFG *uvcCfg) {
-  RK_S32 s32Ret = RK_FAILURE;
-
-  config_venc_common(uvcCfg);
+  RK_S32 s32Ret = config_venc_common(uvcCfg);
+  if (s32Ret != RK_SUCCESS)
+    return s32Ret;
 
   switch (uvcCfg->uvc_cfg.fcc) {
   case V4L2_PIX_FMT_MJPEG:
-    config_venc_mjpeg(uvcCfg);
+    s32Ret = config_venc_mjpeg(uvcCfg);
     break;
   case V4L2_PIX_FMT_H264:
-    config_venc_h264(uvcCfg);
+    s32Ret = config_venc_h264(uvcCfg);
     break;
   case V4L2_PIX_FMT_H265:
-    config_venc_h265(uvcCfg);
+    s32Ret = config_venc_h265(uvcCfg);
     break;
   default:
     LOG_ERROR("venc not support this fcc 0x%x\n", uvcCfg->uvc_cfg.fcc);
+    s32Ret = RK_ERR_VENC_NOT_SUPPORT;
     break;
   }
 
-__FAILED:
   return s32Ret;
 }
 

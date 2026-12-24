@@ -24,6 +24,7 @@
 | SPI NAND 上 UBIFS 只读/IO 错误/SFC timeout | 本文第 13 节 |
 | UVC 画面发暗、重复启停后 ISP 异常 | [UVC 应用试跑指南](../topics/uvc-app.md#5-图像发暗--噪点大--颜色异常)、本文第 14 节 |
 | UVC/ADB 热切换、DWC3 卡死、RGN OSD 异常 | 本文第 15 节 |
+| Chrome 打不开 WebRTC 页面/无画面、摄像头被 UVC 占用 | [WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md)、本文第 18 节 |
 | `clean` 后状态异常、stage stamp/输出目录混乱 | 本文第 12/16 节、[在线调试与更新](../getting-started/debug-update.md) |
 | 板子标称 256M，`htop` 只看到约 180M | [内存布局与 CMA 预留](memory-layout.md)、本文第 1 节 |
 
@@ -390,6 +391,18 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
   填写；若画面仍带人脸框/直方图，确认主机已重新打开流且 `/tmp/app.log` 有
   `rve effect: started mode=...`。详见
   [UVC 应用试跑指南 §4.3](../topics/uvc-app.md)。
+
+## 18. WebRTC 浏览器实时预览（2026-12-24）
+
+- **WebRTC 浏览器实时预览（`rk_webrtc` + `rk_mpi_uvc --tap`）**：默认 640×480@30 已验证
+  Chrome 通过 `http://172.32.0.93:8080/` 直接接收 H.264（DTLS-SRTP），两个 Chrome
+  页签同时连接均约 30fps、丢包 0；服务部署在 rootfs `/usr/bin/rk_webrtc`，不占
+  `/oem`。启动时必须先停 `S99uvc` 释放摄像头（`app.sh rk_webrtc run` 自动处理），
+  运行期间 `S99uvc status` 可能因看到 `rk_mpi_uvc --tap` 子进程而误报 running；停止
+  WebRTC 后再 `/etc/init.d/S99uvc start` 恢复 UVC。Chrome 页面走代理、PC 不在
+  `172.32.0.50/24` 或 `rk_webrtc.log` 有 `tap start failed` 时，先看
+  `/tmp/rk_webrtc.log`、`/tmp/rk_webrtc_tap.log` 与 `/healthz` 的 `frames` 是否增长；
+  排错细节见 [WebRTC 浏览器实时摄像头](../topics/webrtc-camera.md#6-已知限制与排错)。
 
 ---
 

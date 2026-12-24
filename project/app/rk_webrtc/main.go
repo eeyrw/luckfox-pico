@@ -1,0 +1,500 @@
+package main
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/pion/webrtc/v4"
+	"github.com/pion/webrtc/v4/pkg/media"
+)
+
+//go:embed index.html
+var indexHTML []byte
+
+type tapConfig struct {
+	bin      string
+	socket   string
+	logPath  string
+	width    int
+	height   int
+	fps      int
+	stopUVC  bool
+	httpAddr string
+}
+
+type h264Cache struct {
+	mu       sync.Mutex
+	sps      []byte
+	pps      []byte
+	frameCnt uint64
+}
+
+type activeTap struct {
+	mu   sync.Mutex
+	conn net.Conn
+	cmd  *exec.Cmd
+}
+
+var globalCache = &h264Cache{}
+
+func envInt(name string, def, min, max int) int {
+	v := os.Getenv(name)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < min || n > max {
+		return def
+	}
+	return n
+}
+
+func envBool(name string, def bool) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(name)))
+	if v == "" {
+		return def
+	}
+	return v == "1" || v == "true" || v == "yes" || v == "on"
+}
+
+func h264Codec() webrtc.RTPCodecCapability {
+	return webrtc.RTPCodecCapability{
+		MimeType:    webrtc.MimeTypeH264,
+		ClockRate:   90000,
+		SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+	}
+}
+
+func newTrack() (*webrtc.TrackLocalStaticSample, error) {
+	return webrtc.NewTrackLocalStaticSample(h264Codec(), "video", "luckfox-camera")
+}
+
+func newAPI() *webrtc.API {
+	me := &webrtc.MediaEngine{}
+	// Offer/answer only needs H264 receive. Registering H264 alone makes the
+	// answer choose the camera's hardware H264 stream instead of VP8/VP9.
+	for _, pt := range []webrtc.PayloadType{102, 106, 108, 127} {
+		_ = me.RegisterCodec(webrtc.RTPCodecParameters{
+			RTPCodecCapability: h264Codec(),
+			PayloadType:        pt,
+		}, webrtc.RTPCodecTypeVideo)
+	}
+	return webrtc.NewAPI(webrtc.WithMediaEngine(me))
+}
+
+func main() {
+	cfg := tapConfig{
+		bin:      getenvDefault("RK_WEBCAM_TAP_BIN", "/oem/usr/bin/rk_mpi_uvc"),
+		socket:   getenvDefault("RK_WEBCAM_SOCKET", "/tmp/rk_cam_h264.sock"),
+		logPath:  getenvDefault("RK_WEBCAM_TAP_LOG", "/tmp/rk_webrtc_tap.log"),
+		width:    envInt("RK_WEBCAM_WIDTH", 640, 320, 1920),
+		height:   envInt("RK_WEBCAM_HEIGHT", 480, 240, 1080),
+		fps:      envInt("RK_WEBCAM_FPS", 30, 10, 60),
+		stopUVC:  envBool("RK_WEBCAM_STOP_UVC", false),
+		httpAddr: getenvDefault("RK_WEBCAM_HTTP", ":8080"),
+	}
+	flag.StringVar(&cfg.bin, "tap-bin", cfg.bin, "rk_mpi_uvc binary path")
+	flag.StringVar(&cfg.socket, "socket", cfg.socket, "Unix socket for H264 tap")
+	flag.StringVar(&cfg.logPath, "tap-log", cfg.logPath, "tap child log file")
+	flag.IntVar(&cfg.width, "width", cfg.width, "camera width")
+	flag.IntVar(&cfg.height, "height", cfg.height, "camera height")
+	flag.IntVar(&cfg.fps, "fps", cfg.fps, "camera fps")
+	flag.BoolVar(&cfg.stopUVC, "stop-uvc", cfg.stopUVC, "stop /etc/init.d/S99uvc before starting tap")
+	flag.StringVar(&cfg.httpAddr, "http", cfg.httpAddr, "HTTP listen address")
+	flag.Parse()
+
+	if cfg.stopUVC {
+		log.Printf("stopping S99uvc to free camera")
+		cmd := exec.Command("/etc/init.d/S99uvc", "stop")
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
+			log.Printf("stop S99uvc failed: %v", err)
+		}
+	}
+
+	track, err := newTrack()
+	if err != nil {
+		log.Fatalf("create track: %v", err)
+	}
+	api := newAPI()
+
+	_ = os.Remove(cfg.logPath)
+	tapLog, err := os.OpenFile(cfg.logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		log.Fatalf("open tap log: %v", err)
+	}
+	defer tapLog.Close()
+
+	stop := make(chan struct{})
+	tapDone := make(chan struct{})
+	var active activeTap
+	go runTapSupervisor(cfg, track, tapLog, stop, &active, tapDone)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(indexHTML)
+	})
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		globalCache.mu.Lock()
+		frames := globalCache.frameCnt
+		globalCache.mu.Unlock()
+		_, _ = fmt.Fprintf(w, "ok frames=%d\n", frames)
+	})
+	mux.HandleFunc("/offer", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		handleOffer(w, r, api, track, cfg)
+	})
+
+	srv := &http.Server{Addr: cfg.httpAddr, Handler: mux}
+	go func() {
+		log.Printf("HTTP/WebRTC server listening on %s", cfg.httpAddr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("http server: %v", err)
+		}
+	}()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	<-sigCh
+	log.Printf("shutting down")
+	close(stop)
+	active.stop()
+	_ = srv.Close()
+	select {
+	case <-tapDone:
+	case <-time.After(5 * time.Second):
+		log.Printf("timed out waiting for tap process")
+	}
+}
+
+func (a *activeTap) set(conn net.Conn, cmd *exec.Cmd) {
+	a.mu.Lock()
+	a.conn = conn
+	a.cmd = cmd
+	a.mu.Unlock()
+}
+
+func (a *activeTap) stop() {
+	a.mu.Lock()
+	conn, cmd := a.conn, a.cmd
+	a.mu.Unlock()
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if cmd != nil && cmd.Process != nil {
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+	}
+}
+
+func runTapSupervisor(cfg tapConfig, track *webrtc.TrackLocalStaticSample,
+	tapLog *os.File, stop <-chan struct{}, active *activeTap, done chan<- struct{}) {
+	defer close(done)
+	for {
+		conn, cmd, err := startTap(cfg, tapLog)
+		if err != nil {
+			log.Printf("tap start failed: %v", err)
+		} else {
+			active.set(conn, cmd)
+			readTapFrames(conn, track, cfg.fps)
+			_ = conn.Close()
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			waitCh := make(chan error, 1)
+			go func() { waitCh <- cmd.Wait() }()
+			select {
+			case err := <-waitCh:
+				if err != nil {
+					log.Printf("tap process exited: %v", err)
+				}
+			case <-time.After(3 * time.Second):
+				_ = cmd.Process.Kill()
+				<-waitCh
+				log.Printf("tap process killed after timeout")
+			}
+			active.set(nil, nil)
+		}
+		select {
+		case <-stop:
+			return
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func startTap(cfg tapConfig, tapLog *os.File) (net.Conn, *exec.Cmd, error) {
+	_ = os.Remove(cfg.socket)
+	cmd := exec.Command(cfg.bin, "--tap", "--tap-socket", cfg.socket)
+	env := os.Environ()
+	env = append(env,
+		"HOME=/oem",
+		"LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib",
+		"PATH=/oem/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+		"rk_mpi_uvc_log_level=2",
+		"RK_WEBCAM_SOCKET="+cfg.socket,
+		fmt.Sprintf("RK_WEBCAM_WIDTH=%d", cfg.width),
+		fmt.Sprintf("RK_WEBCAM_HEIGHT=%d", cfg.height),
+		fmt.Sprintf("RK_WEBCAM_FPS=%d", cfg.fps),
+	)
+	cmd.Env = env
+	cmd.Stdout = tapLog
+	cmd.Stderr = tapLog
+	if err := cmd.Start(); err != nil {
+		return nil, nil, fmt.Errorf("start tap %s: %w", cfg.bin, err)
+	}
+	log.Printf("tap process started pid=%d %dx%d@%d socket=%s",
+		cmd.Process.Pid, cfg.width, cfg.height, cfg.fps, cfg.socket)
+
+	var conn net.Conn
+	var dialErr error
+	for i := 0; i < 80; i++ {
+		conn, dialErr = net.DialTimeout("unix", cfg.socket, 200*time.Millisecond)
+		if dialErr == nil {
+			return conn, cmd, nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	waitCh := make(chan error, 1)
+	go func() { waitCh <- cmd.Wait() }()
+	select {
+	case <-waitCh:
+	case <-time.After(2 * time.Second):
+		_ = cmd.Process.Kill()
+		<-waitCh
+	}
+	return nil, nil, fmt.Errorf("connect tap socket %s: %v (see %s)",
+		cfg.socket, dialErr, cfg.logPath)
+}
+
+func getenvDefault(name, def string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return def
+}
+
+type sdpMessage struct {
+	Type string `json:"type"`
+	SDP  string `json:"sdp"`
+}
+
+func handleOffer(w http.ResponseWriter, r *http.Request, api *webrtc.API,
+	track *webrtc.TrackLocalStaticSample, cfg tapConfig) {
+	var offer sdpMessage
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&offer); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if offer.Type != "offer" || offer.SDP == "" {
+		http.Error(w, "not an offer", http.StatusBadRequest)
+		return
+	}
+	pc, err := api.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
+		log.Printf("peer state: %s", st)
+		if st == webrtc.PeerConnectionStateFailed || st == webrtc.PeerConnectionStateClosed {
+			go func() { _ = pc.Close() }()
+		}
+	})
+	pc.OnICEConnectionStateChange(func(st webrtc.ICEConnectionState) {
+		log.Printf("ice state: %s", st)
+	})
+	if _, err := pc.AddTrack(track); err != nil {
+		_ = pc.Close()
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := pc.SetRemoteDescription(webrtc.SessionDescription{
+		Type: webrtc.SDPTypeOffer,
+		SDP:  offer.SDP,
+	}); err != nil {
+		_ = pc.Close()
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	answer, err := pc.CreateAnswer(nil)
+	if err != nil {
+		_ = pc.Close()
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	gatherDone := webrtc.GatheringCompletePromise(pc)
+	if err := pc.SetLocalDescription(answer); err != nil {
+		_ = pc.Close()
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	select {
+	case <-gatherDone:
+	case <-time.After(3 * time.Second):
+	}
+	local := pc.LocalDescription()
+	if local == nil {
+		_ = pc.Close()
+		http.Error(w, "no local description", http.StatusInternalServerError)
+		return
+	}
+	resp := sdpMessage{Type: "answer", SDP: local.SDP}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+	log.Printf("offer answered (%dx%d@%d)", cfg.width, cfg.height, cfg.fps)
+}
+
+func readTapFrames(conn net.Conn, track *webrtc.TrackLocalStaticSample, fps int) {
+	duration := time.Second / time.Duration(fps)
+	for {
+		var hdr [4]byte
+		if _, err := io.ReadFull(conn, hdr[:]); err != nil {
+			log.Printf("tap socket closed: %v", err)
+			return
+		}
+		n := binary.BigEndian.Uint32(hdr[:])
+		if n == 0 || n > 16*1024*1024 {
+			log.Printf("invalid tap frame length %d", n)
+			return
+		}
+		buf := make([]byte, n)
+		if _, err := io.ReadFull(conn, buf); err != nil {
+			log.Printf("tap read frame failed: %v", err)
+			return
+		}
+		frame := normalizeH264(buf)
+		if len(frame) == 0 {
+			continue
+		}
+		globalCache.mu.Lock()
+		globalCache.frameCnt++
+		cnt := globalCache.frameCnt
+		globalCache.mu.Unlock()
+		if cnt <= 3 || cnt%150 == 0 {
+			log.Printf("h264 frame %d len=%d", cnt, len(frame))
+		}
+		if err := track.WriteSample(media.Sample{Data: frame, Duration: duration}); err != nil {
+			if !errors.Is(err, io.ErrClosedPipe) {
+				log.Printf("WriteSample: %v", err)
+			}
+		}
+	}
+}
+
+// splitAnnexB returns NAL payloads (without start codes).
+func splitAnnexB(data []byte) [][]byte {
+	var out [][]byte
+	i := 0
+	for i+3 <= len(data) {
+		start := -1
+		if i+4 <= len(data) && data[i] == 0 && data[i+1] == 0 && data[i+2] == 0 && data[i+3] == 1 {
+			start = i + 4
+		} else if data[i] == 0 && data[i+1] == 0 && data[i+2] == 1 {
+			start = i + 3
+		}
+		if start < 0 {
+			i++
+			continue
+		}
+		j := start
+		for j+3 <= len(data) {
+			if j+4 <= len(data) && data[j] == 0 && data[j+1] == 0 && data[j+2] == 0 && data[j+3] == 1 {
+				break
+			}
+			if data[j] == 0 && data[j+1] == 0 && data[j+2] == 1 {
+				break
+			}
+			j++
+		}
+		if j > start {
+			out = append(out, data[start:j])
+		}
+		i = j
+	}
+	return out
+}
+
+func normalizeH264(data []byte) []byte {
+	nals := splitAnnexB(data)
+	if len(nals) == 0 {
+		if len(data) > 0 {
+			nals = [][]byte{data}
+		} else {
+			return nil
+		}
+	}
+
+	var sps, pps []byte
+	hasSPS, hasPPS, hasIDR := false, false, false
+	for _, nal := range nals {
+		if len(nal) == 0 {
+			continue
+		}
+		switch nal[0] & 0x1f {
+		case 7:
+			sps = append([]byte(nil), nal...)
+			hasSPS = true
+		case 8:
+			pps = append([]byte(nil), nal...)
+			hasPPS = true
+		case 5:
+			hasIDR = true
+		}
+	}
+
+	globalCache.mu.Lock()
+	if len(sps) > 0 {
+		globalCache.sps = sps
+	}
+	if len(pps) > 0 {
+		globalCache.pps = pps
+	}
+	cachedSPS := append([]byte(nil), globalCache.sps...)
+	cachedPPS := append([]byte(nil), globalCache.pps...)
+	globalCache.mu.Unlock()
+
+	var out bytes.Buffer
+	writeNAL := func(nal []byte) {
+		if len(nal) == 0 {
+			return
+		}
+		out.Write([]byte{0, 0, 0, 1})
+		out.Write(nal)
+	}
+	if hasIDR && !hasSPS && len(cachedSPS) > 0 {
+		writeNAL(cachedSPS)
+	}
+	if hasIDR && !hasPPS && len(cachedPPS) > 0 {
+		writeNAL(cachedPPS)
+	}
+	for _, nal := range nals {
+		writeNAL(nal)
+	}
+	return out.Bytes()
+}

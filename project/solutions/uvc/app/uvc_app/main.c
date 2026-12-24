@@ -7,6 +7,7 @@
 #include "uvc_control.h"
 #include "uvc_log.h"
 #include "uvc_video.h"
+#include "uvc_tap.h"
 #include <getopt.h>
 #include <signal.h>
 #include <stdio.h>
@@ -35,8 +36,12 @@ static const struct option long_options[] = {
     {"config", required_argument, NULL, 'c'},
     {"aiq_file", no_argument, NULL, 'a'},
     {"log_level", no_argument, NULL, 'l'},
+    {"tap", no_argument, NULL, 1000},
+    {"tap-socket", required_argument, NULL, 1001},
     {"help", no_argument, NULL, 'h'},
     {0, 0, 0, 0}};
+static int rkuvc_tap_mode = 0;
+static char *rkuvc_tap_socket = NULL;
 
 static void usage_tip(FILE *fp, int argc, char **argv) {
   fprintf(fp, "Usage: %s [options]\n"
@@ -105,6 +110,12 @@ void rkuvc_get_opt(int argc, char *argv[]) {
     case 'l':
       rkuvc_log_level = atoi(optarg);
       break;
+    case 1000:
+      rkuvc_tap_mode = 1;
+      break;
+    case 1001:
+      rkuvc_tap_socket = optarg;
+      break;
     case 'h':
       usage_tip(stdout, argc, argv);
       exit(EXIT_SUCCESS);
@@ -144,6 +155,31 @@ int main(int argc, char *argv[]) {
   }
   LOG_INFO("VERSION:%s %s %s \n", UVC_VERSION, __DATE__, __TIME__);
   rkuvc_get_opt(argc, argv);
+  if (rkuvc_tap_mode) {
+    static char tap_ini[] = "/tmp/rkuvc.ini";
+    static char tap_iq[] = "/oem/usr/share/iqfiles";
+    if (!rkuvc_ini_path_) {
+      system("cp -f /oem/usr/share/rkuvc.ini /tmp/rkuvc.ini 2>/dev/null");
+      rkuvc_ini_path_ = tap_ini;
+    }
+    if (!rkuvc_iq_file_path_)
+      rkuvc_iq_file_path_ = tap_iq;
+    LOG_INFO("tap mode: ini=%s iq=%s socket=%s\n", rkuvc_ini_path_,
+             rkuvc_iq_file_path_,
+             rkuvc_tap_socket ? rkuvc_tap_socket : "(default)");
+    rk_param_init(rkuvc_ini_path_);
+    camera_control_init();
+    s32Ret = RK_MPI_SYS_Init();
+    if (s32Ret != RK_SUCCESS) {
+      LOG_ERROR("RK_MPI_SYS_Init %x\n", s32Ret);
+      return -1;
+    }
+    int tap_ret = uvc_tap_run(rkuvc_tap_socket);
+    camera_control_deinit();
+    RK_MPI_SYS_Exit();
+    rk_param_deinit();
+    return tap_ret;
+  }
   LOG_INFO("rkuvc_ini_path_ is %s, rkuvc_iq_file_path_ is %s, rkuvc_log_level "
            "is %d\n",
            rkuvc_ini_path_, rkuvc_iq_file_path_, rkuvc_log_level);

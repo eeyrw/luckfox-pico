@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luckfox WebRTC Camera</title>
+<style>
+  html,body { margin:0; background:#111; color:#eee; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { padding:14px 18px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; font-weight:600; }
+  button { background:#2b6cb0; color:#fff; border:0; border-radius:6px; padding:8px 14px; cursor:pointer; font-size:14px; }
+  button:hover { background:#3182ce; }
+  #status { color:#a0aec0; font-size:13px; }
+  #status.ok { color:#68d391; }
+  #status.err { color:#fc8181; }
+  main { padding:0 18px 18px; }
+  video { width:100%; max-width:1280px; max-height:78vh; background:#000; border-radius:6px; display:block; }
+  .hint { color:#718096; font-size:12px; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Luckfox Pico WebRTC Camera</h1>
+  <button id="reconnect">重新连接 / Reconnect</button>
+  <span id="status">连接中...</span>
+</header>
+<main>
+  <video id="video" autoplay muted playsinline></video>
+  <div class="hint">浏览器通过 WebRTC 直接接收板端 H.264 实时画面；同一局域网/USB NCM 网络内访问。点击页面或按钮可重新协商。</div>
+</main>
+<script>
+const video = document.getElementById('video');
+const statusEl = document.getElementById('status');
+let pc = null;
+let reconnectTimer = null;
+
+function setStatus(text, cls) {
+  statusEl.textContent = text;
+  statusEl.className = cls || '';
+}
+
+function scheduleReconnect(delayMs) {
+  if (reconnectTimer) return;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connect().catch((e) => {
+      setStatus('连接失败: ' + e.message + '，3 秒后重试...', 'err');
+      scheduleReconnect(3000);
+    });
+  }, delayMs || 3000);
+}
+
+function waitIceGathering(pc, timeoutMs) {
+  return new Promise((resolve) => {
+    if (pc.iceGatheringState === 'complete') {
+      resolve();
+      return;
+    }
+    const done = () => {
+      pc.removeEventListener('icegatheringstatechange', onChange);
+      clearTimeout(timer);
+      resolve();
+    };
+    const onChange = () => {
+      if (pc.iceGatheringState === 'complete') done();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    pc.addEventListener('icegatheringstatechange', onChange);
+  });
+}
+
+async function connect() {
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  setStatus('建立 WebRTC 连接...', '');
+  if (pc) {
+    try { pc.close(); } catch (e) {}
+    pc = null;
+  }
+  video.srcObject = null;
+
+  const localPc = new RTCPeerConnection({ iceServers: [] });
+  pc = localPc;
+  localPc.addTransceiver('video', { direction: 'recvonly' });
+
+  localPc.ontrack = (event) => {
+    const stream = (event.streams && event.streams[0]) ? event.streams[0] : new MediaStream([event.track]);
+    video.srcObject = stream;
+    video.play().catch(() => {});
+  };
+  localPc.onconnectionstatechange = () => {
+    const st = localPc.connectionState;
+    if (pc !== localPc) return;
+    if (st === 'connected') setStatus('已连接，正在接收视频', 'ok');
+    else if (st === 'failed' || st === 'disconnected' || st === 'closed') {
+      setStatus('连接断开，3 秒后重连...', 'err');
+      scheduleReconnect(3000);
+    } else {
+      setStatus('连接状态: ' + st, '');
+    }
+  };
+
+  const offer = await localPc.createOffer();
+  await localPc.setLocalDescription(offer);
+  await waitIceGathering(localPc, 2000);
+
+  const resp = await fetch('/offer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(localPc.localDescription),
+  });
+  let answer = null;
+  try { answer = await resp.json(); } catch (e) {}
+  if (!resp.ok) {
+    throw new Error((answer && answer.error) ? answer.error : ('HTTP ' + resp.status));
+  }
+  await localPc.setRemoteDescription(answer);
+}
+
+function reconnectNow() {
+  connect().catch((e) => {
+    setStatus('连接失败: ' + e.message + '，3 秒后重试...', 'err');
+    scheduleReconnect(3000);
+  });
+}
+document.getElementById('reconnect').addEventListener('click', reconnectNow);
+video.addEventListener('click', reconnectNow);
+
+reconnectNow();
+</script>
+</body>
+</html>

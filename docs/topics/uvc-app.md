@@ -291,6 +291,28 @@ ISP/RKAIQ -> VI(UVC chn=1) -> VPSS -> VENC -> UVC（主码流保持原有 30fps 
 `rve effect: started mode=...`、`fps=... avg=..ms rve=..ms render=..ms errors=...`
 可在 `/tmp/app.log` 查看。
 
+## 4.4 WebRTC 浏览器实时预览（`rk_mpi_uvc --tap` + `rk_webrtc`）
+
+UVC solution 的 `rk_mpi_uvc` 新增了本地 `--tap [--tap-socket PATH]` 模式：不启动 UVC
+gadget，直接复用同一套 ISP/VI/VPSS/VENC 配置编码 H.264，并通过 Unix socket 输出
+`[4B BE len][Annex-B H.264 AU]`。配套的独立 Go/Pion 后端 `rk_webrtc` 消费该 socket，
+提供 HTTP 页面、`/offer` SDP 交换和 WebRTC H.264 推流，PC Chrome 打开
+`http://172.32.0.93:8080/` 即可实时观看，无需 UVC host `STREAMON`。
+
+```bash
+export BOARD_PASSWORD=luckfox
+./project/scripts/debug/app.sh rk_webrtc build   # 需 Go 1.24+
+./project/scripts/debug/app.sh rk_webrtc deploy  # rootfs:/usr/bin/rk_webrtc
+./project/scripts/debug/app.sh rk_webrtc run     # 停 S99uvc，启动 tap + WebRTC :8080
+./project/scripts/debug/app.sh rk_webrtc status
+./project/scripts/debug/app.sh rk_webrtc stop    # 再 /etc/init.d/S99uvc start 可恢复 UVC
+```
+
+默认 640×480@30，`--width/--height/--fps` 或 `RK_WEBCAM_WIDTH/HEIGHT/FPS` 可调；
+tap 会关闭 NN/RVE/OSD 和 `rve_effect`，把单核预算留给实时编码与 RTP。完整架构、
+构建部署、信令 API、双客户端、720p 实测数据和排错见
+[WebRTC 浏览器实时摄像头](webrtc-camera.md)。
+
 ## 5. 图像发暗 / 噪点大 / 颜色异常
 
 现象：反复开关 UVC 后画面变暗、灰绿、噪点多；`/proc/rkisp-vir0` 中 `GAMMA_OUT`、
