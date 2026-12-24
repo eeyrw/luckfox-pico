@@ -114,7 +114,9 @@ RK_JOBS=12 ./build.sh --board BoardConfig-pro-max-nand-uvc.mk media
 | `oem.img` | OEM 分区镜像（独立 oem 分区时） |
 | `userdata.img` | userdata 分区镜像 |
 
-`./build.sh firmware` 会重新生成并更新这些文件。
+`./build.sh firmware` 会重新生成并更新这些文件。最终 DTB、`.env.txt`、内核/Buildroot
+`.config`、rootfs staging 与镜像内 FIT 的核对命令见
+[inspect-build-output.md](inspect-build-output.md)。
 
 ## 5. 烧写
 

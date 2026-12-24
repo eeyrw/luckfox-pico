@@ -53,6 +53,9 @@ load_solution uvc
 直接使用 `board_config_fingerprint` 散列整份 `inputs.mk`/`paths.mk`；任何板级配置
 变化会使已有 stamp 全部失效（安全优先，避免分散的按阶段变量白名单漏检）。
 
+查看生成配置、最终内核 DTB、`.env.txt`、内核/Buildroot `.config` 与 rootfs staging
+的具体命令见 [inspect-build-output.md](inspect-build-output.md)。
+
 Buildroot 目标可同时使用 `RK_BUILDROOT_FRAGMENTS`（profile/storage 通过
 `project_add_buildroot_fragment` 追加）与 `RK_SOLUTION_BUILDROOT_FRAGMENTS`（solution
 通过 `solution_add_buildroot_fragment` 追加）；两者都会写入 `inputs.mk` 并由

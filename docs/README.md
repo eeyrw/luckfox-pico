@@ -17,6 +17,7 @@
 ## 配置与移植
 
 - [板级配置文件速查](config-files-reference.md)：各层文件、16 个 target、生成配置、patch/overlay。
+- [检查最终设备树与配置](inspect-build-output.md)：主机侧查看最终 DTB/config/env、核对镜像与 stamp，以及板端 `/proc` 检查。
 - [新增一块板：SDK 移植与配置指南](porting-new-board.md)：新板/新介质/新 feature/新 solution 步骤。
 - [应用方案 solution 与 BoardConfig 组合](application-profiles.md)：跨 kernel/DTS/模块/overlay 的方案边界与 hook。
 - [设备树与设备树 Overlay](device-tree-overlay.md)：DTS/DTSI、运行时 DTBO。

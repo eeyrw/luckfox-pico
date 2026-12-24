@@ -62,6 +62,10 @@ cp project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106g-luckfox-pico-pro-max.d
 修改 DTS 后 `boot.img` 的 DTB 才更新；必须重新 `firmware` 打包。仅清理重建时再执行
 `./build.sh clean kernel`（见 [build-and-flash.md](build-and-flash.md)）。
 
+编译完成后如何反编译最终 DTB、用 `fdtget` 检查具体节点/属性、核对 `boot.img` FIT
+中的 fdt 条目，以及板端查看 `/proc/device-tree`，见
+[inspect-build-output.md](inspect-build-output.md)。
+
 ### 4. 注意事项
 
 - 不要在板级 DTS 中硬编码 `root=/dev/...` 或 rootfstype；root 参数由分区配置通过
