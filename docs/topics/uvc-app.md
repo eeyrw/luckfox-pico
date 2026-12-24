@@ -160,6 +160,10 @@ VLC 3.0.23 默认可打开 H264，但不建议强行 `--live-caching=0 --clock-j
   1920×1080 使用 2x2 共 4 块 `960×544` tile。当前 vendor RGN 对单个 1280×720
   大画布以及 1080p 的 3x3=9 个 tile 不生效（layer 0..7 及实际 region 限制），
   4 个 tile 的分块方案已验证正常。每个检测框按 tile 裁剪后绘制白框，约 25 fps 刷新。
+- 防撕裂：face tile 只在检测框内容变化时标记相交的 dirty tile；所有 dirty
+  canvas 先准备完，再连续调用 `RK_MPI_RGN_UpdateCanvas` 提交，避免逐 tile
+  “清空-绘制-提交” 期间跨越 VENC 帧边界造成分块撕裂；RVE 统计面板使用独立的
+  小 overlay region（432×144/288×96，位于左上角），不参与 face tile 更新。
 - 调试：`UVC_FACE_TEST_BOX=1` 在无人脸时画一个固定测试框，便于验证链路。
 - 相机较暗/无真实人脸时只验证推理与测试框；真实人脸框需把镜头对准人脸。
 - 相关配置在 `uvc_mpi_cfg.conf`：`nn_enable=on`、VI NN channel 2、`osd_cfg.enable=on`、
@@ -188,12 +192,15 @@ VI 小分辨率统计通道 (320×180 NV12, 2 buffer)
   `RK_MPI_IVE_Hist` 输出 256×`U32`，统计线程合并为 32 条柱状图并约 80ms
   更新快照一次。实测 320×180 Hist 约 0–5 ms/次（多数 0–2 ms），主链路
   640×480 / 1280×720 / 1920×1080 MJPEG 均可同时正常出流，`pd_ref=0`、无 RVE timeout。
-- OSD 面板：左上角固定区域（640p 约 280×86，720p/1080p 约 420×130），
-  32 根柱状条和白色均值线；原先有 `rve_stats_enable` 时 `osd_cfg.enable` 必须为
-  `on` 才会创建 RGN。关闭 OSD 配置时只跳过统计叠加。
-- 1080p 注意：OSD tile 逻辑对 1080p 使用 2x2 `960×544`（4 个 region），而不是
-  3x3 `640×368`（9 个 region）；9 个 region 会超过 RGN layer 0..7 及 vendor
-  VENC 实际叠加限制，整组 overlay 不生效。4 tile 方案 1080p 已实测可见。
+- OSD 面板：左上角独立小 RGN region（432×144 或 288×96），内置 32 根柱状条和
+  白色均值线；不再画在大 tile canvas 上，因此没有分块接缝。只有快照 `seq`
+  变化时才更新该 region（约 12 fps）；暂停/关闭 RVE 统计时清空该 region。
+  注意 `osd_cfg.enable` 必须为 `on` 才会创建 RGN、显示统计叠加。
+- 1080p 注意：OSD 的 face tile 逻辑使用 2x2 `960×544`（4 个 region）加 1 个
+  stats region 共 5 个 region，而不是 3x3 `640×368`（9 个 region）；9 个 region
+  超过 RGN layer 0..7 及 vendor VENC 实际叠加限制，整组 overlay 不生效。
+  4 个 face tile + 独立 stats tile 方案在 640/720/1080p 已实测可见；
+  静态测试框和直方图面板不再逐帧全量重绘，避免分块撕裂。
 - 驱动/算子能力与寄存器注意事项见 [RKIVE / RVE 调研与实测记录](ive-rve.md)；
   SoC 加速器统一选型、内存与实时性最佳实践见
   [SoC 加速器选型与最佳实践](../reference/soc-acceleration-best-practices.md)。

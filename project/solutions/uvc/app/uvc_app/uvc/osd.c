@@ -3,10 +3,11 @@
  *
  * Face bounding-box overlay attached to the UVC VENC channel.
  *
- * The RV1106 RGN path used by this vendor build reliably renders smaller
- * RK_FMT_RGBA8888 overlay canvases, while a single 1280x720 canvas was not
- * applied to the VENC output.  Cover the frame with tiled <=640x368 overlay
- * regions and draw each border segment clipped to every tile it intersects.
+ * RV1106 vendor RGN cannot apply one large full-frame RGBA canvas reliably,
+ * so face boxes are drawn on small tiled overlay regions.  The regions are
+ * prepared first and committed back-to-back to minimize cross-tile tearing.
+ * The RVE statistics panel uses its own single small region (no tile seams)
+ * and both paths only update canvases when their content actually changes.
  */
 
 #include "osd.h"
@@ -15,6 +16,7 @@
 #include "uvc_log.h"
 
 #include <pthread.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +31,8 @@
 #define OSD_MAX_LAYERS 8
 #define OSD_STALE_TIMEOUT_MS 500
 #define OSD_BOX_PIXEL 0xFFFFFFFFu
+#define OSD_STATS_X 12
+#define OSD_STATS_Y 12
 
 typedef struct {
   RGN_HANDLE handle;
@@ -40,6 +44,8 @@ typedef struct {
 
 static OsdTile g_tiles[OSD_MAX_TILES];
 static int g_tile_count = 0;
+static OsdTile g_stats_tile;
+static int g_stats_tile_created = 0;
 static MPP_CHN_S g_chn;
 static pthread_t g_thread;
 static volatile int g_run = 0;
@@ -47,6 +53,13 @@ static int g_thread_started = 0;
 static int g_width = 0;
 static int g_height = 0;
 static int g_line_px = 2;
+
+static UvcFaceSnapshot g_prev_snap;
+static int g_prev_count = 0;
+static bool g_prev_valid = false;
+static bool g_stats_valid = false;
+static bool g_last_show_stats = false;
+static uint32_t g_last_stats_seq = 0;
 
 static uint64_t monotonic_ms(void) {
   struct timespec ts;
@@ -114,28 +127,24 @@ static void draw_box_on_tile(uint32_t *base, uint32_t stride, uint32_t ch,
                     x1 - thickness, top_end, x1, bottom_start, OSD_BOX_PIXEL);
 }
 
+static void stats_panel_rect(int *x, int *y, int *w, int *h) {
+  *x = OSD_STATS_X;
+  *y = OSD_STATS_Y;
+  *w = g_width >= 1280 ? 432 : 288;
+  *h = g_height >= 720 ? 144 : 96;
+}
+
 static void draw_rve_stats_on_tile(uint32_t *base, uint32_t stride, uint32_t ch,
                                    const OsdTile *tile,
                                    const UvcRveStatsSnapshot *stats) {
-  int pw = g_width >= 1280 ? 420 : 280;
-  int ph = g_height >= 720 ? 130 : 86;
-  int x0 = 12;
-  int y0 = 12;
-  int x1 = x0 + pw;
-  int y1 = y0 + ph;
-  if (x0 < 0)
-    x0 = 0;
-  if (y0 < 0)
-    y0 = 0;
-  if (x1 > g_width)
-    x1 = g_width;
-  if (y1 > g_height)
-    y1 = g_height;
+  int x0 = tile->x;
+  int y0 = tile->y;
+  int x1 = x0 + tile->w;
+  int y1 = y0 + tile->h;
   if (x1 - x0 < 40 || y1 - y0 < 24)
     return;
 
   const uint32_t panel_color = 0xFF181818u;
-  /* Top-left panel stays in tile 0 on every resolution. */
   const uint32_t border_color = 0xFF707070u;
   const uint32_t bar_color = 0xFFE0E0E0u;
   const uint32_t mean_color = 0xFFFFFFFFu;
@@ -190,13 +199,78 @@ static void draw_rve_stats_on_tile(uint32_t *base, uint32_t stride, uint32_t ch,
                     mean_color);
 }
 
+static int face_snapshots_equal(const UvcFaceSnapshot *a, int ac,
+                                const UvcFaceSnapshot *b, int bc) {
+  if (ac != bc)
+    return 0;
+  for (int i = 0; i < ac && i < UVC_FACE_MAX_BOXES; i++) {
+    const UvcFaceBox *ab = &a->boxes[i];
+    const UvcFaceBox *bb = &b->boxes[i];
+    if (ab->x1 != bb->x1 || ab->y1 != bb->y1 || ab->x2 != bb->x2 ||
+        ab->y2 != bb->y2)
+      return 0;
+  }
+  return 1;
+}
+
+static void mark_box_tiles(const UvcFaceSnapshot *snap, int count,
+                           uint8_t *dirty) {
+  for (int i = 0; i < count && i < UVC_FACE_MAX_BOXES; i++) {
+    const UvcFaceBox *box = &snap->boxes[i];
+    int x0 = box->x1 * g_width / 10000 - g_line_px - 2;
+    int y0 = box->y1 * g_height / 10000 - g_line_px - 2;
+    int x1 = box->x2 * g_width / 10000 + g_line_px + 2;
+    int y1 = box->y2 * g_height / 10000 + g_line_px + 2;
+    if (x0 < 0)
+      x0 = 0;
+    if (y0 < 0)
+      y0 = 0;
+    if (x1 > g_width)
+      x1 = g_width;
+    if (y1 > g_height)
+      y1 = g_height;
+    for (int t = 0; t < g_tile_count; t++) {
+      const OsdTile *tile = &g_tiles[t];
+      if (x0 < tile->x + tile->w && x1 > tile->x &&
+          y0 < tile->y + tile->h && y1 > tile->y)
+        dirty[t] = 1;
+    }
+  }
+}
+
+typedef struct {
+  OsdTile *tile;
+  RGN_CANVAS_INFO_S info;
+  int valid;
+} OsdPreparedCanvas;
+
 static int osd_update_canvas(const UvcFaceSnapshot *snap, int count) {
+  uint8_t dirty[OSD_MAX_TILES];
+  memset(dirty, 0, sizeof(dirty));
+
+  int face_changed =
+      !g_prev_valid || !face_snapshots_equal(&g_prev_snap, g_prev_count, snap, count);
+  if (!g_prev_valid) {
+    for (int t = 0; t < g_tile_count; t++)
+      dirty[t] = 1;
+  } else if (face_changed) {
+    mark_box_tiles(&g_prev_snap, g_prev_count, dirty);
+    mark_box_tiles(snap, count, dirty);
+  }
+
   UvcRveStatsSnapshot stats;
   memset(&stats, 0, sizeof(stats));
   rve_stats_get_latest(&stats);
   int show_stats = rve_stats_is_running() && stats.frame_count > 0;
+  int stats_changed = !g_stats_valid || show_stats != g_last_show_stats ||
+                      (show_stats && stats.seq != g_last_stats_seq);
+
+  OsdPreparedCanvas prepared[OSD_MAX_TILES + 1];
+  int prepared_count = 0;
 
   for (int t = 0; t < g_tile_count; t++) {
+    if (!dirty[t])
+      continue;
     const OsdTile *tile = &g_tiles[t];
     RGN_CANVAS_INFO_S info;
     memset(&info, 0, sizeof(info));
@@ -206,15 +280,13 @@ static int osd_update_canvas(const UvcFaceSnapshot *snap, int count) {
                 ret);
       continue;
     }
-
     uint32_t *base = (uint32_t *)(uintptr_t)info.u64VirAddr;
     uint32_t stride = info.u32VirWidth;
     uint32_t ch = info.u32VirHeight;
     if (stride < 4 || ch < 1)
       continue;
 
-    size_t bytes = (size_t)stride * ch * sizeof(uint32_t);
-    memset(base, 0, bytes);
+    memset(base, 0, (size_t)stride * ch * sizeof(uint32_t));
     for (int i = 0; i < count && i < UVC_FACE_MAX_BOXES; i++) {
       const UvcFaceBox *box = &snap->boxes[i];
       int x0 = box->x1 * g_width / 10000;
@@ -223,13 +295,51 @@ static int osd_update_canvas(const UvcFaceSnapshot *snap, int count) {
       int y1 = box->y2 * g_height / 10000;
       draw_box_on_tile(base, stride, ch, tile, x0, y0, x1, y1, g_line_px);
     }
-    if (show_stats)
-      draw_rve_stats_on_tile(base, stride, ch, tile, &stats);
+    prepared[prepared_count].tile = &g_tiles[t];
+    prepared[prepared_count].info = info;
+    prepared[prepared_count].valid = 1;
+    prepared_count++;
+  }
 
-    ret = RK_MPI_RGN_UpdateCanvas(tile->handle);
+  if (stats_changed && g_stats_tile_created) {
+    RGN_CANVAS_INFO_S info;
+    memset(&info, 0, sizeof(info));
+    RK_S32 ret = RK_MPI_RGN_GetCanvasInfo(g_stats_tile.handle, &info);
+    if (ret == RK_SUCCESS && info.u64VirAddr && info.u32VirWidth >= 4 &&
+        info.u32VirHeight >= 1) {
+      uint32_t *base = (uint32_t *)(uintptr_t)info.u64VirAddr;
+      memset(base, 0, (size_t)info.u32VirWidth * info.u32VirHeight *
+                          sizeof(uint32_t));
+      if (show_stats)
+        draw_rve_stats_on_tile(base, info.u32VirWidth, info.u32VirHeight,
+                               &g_stats_tile, &stats);
+      prepared[prepared_count].tile = &g_stats_tile;
+      prepared[prepared_count].info = info;
+      prepared[prepared_count].valid = 1;
+      prepared_count++;
+    } else {
+      LOG_ERROR("face osd: GetCanvasInfo(stats=%d) failed: %#x\n",
+                g_stats_tile.handle, ret);
+    }
+  }
+
+  /* Commit all changed regions back-to-back to avoid tile-boundary tearing. */
+  for (int i = 0; i < prepared_count; i++) {
+    if (!prepared[i].valid)
+      continue;
+    RK_S32 ret = RK_MPI_RGN_UpdateCanvas(prepared[i].tile->handle);
     if (ret != RK_SUCCESS)
-      LOG_ERROR("face osd: UpdateCanvas(%d) failed: %#x\n", tile->handle,
-                ret);
+      LOG_ERROR("face osd: UpdateCanvas(%d) failed: %#x\n",
+                prepared[i].tile->handle, ret);
+  }
+
+  g_prev_snap = *snap;
+  g_prev_count = count;
+  g_prev_valid = true;
+  if (stats_changed) {
+    g_stats_valid = true;
+    g_last_show_stats = show_stats;
+    g_last_stats_seq = stats.seq;
   }
   return 0;
 }
@@ -284,18 +394,72 @@ static void *osd_thread(void *arg) {
   return NULL;
 }
 
-static void osd_destroy_tiles(void) {
-  for (int i = 0; i < g_tile_count; i++) {
-    RK_S32 ret = RK_MPI_RGN_DetachFromChn(g_tiles[i].handle, &g_chn);
-    if (ret != RK_SUCCESS)
-      LOG_WARN("face osd: DetachFromChn(%d) failed: %#x\n",
-               g_tiles[i].handle, ret);
-    ret = RK_MPI_RGN_Destroy(g_tiles[i].handle);
-    if (ret != RK_SUCCESS)
-      LOG_WARN("face osd: Destroy(%d) failed: %#x\n", g_tiles[i].handle,
-               ret);
+static int osd_create_one_tile(RGN_HANDLE handle, int x, int y, int w, int h,
+                               OsdTile *tile) {
+  RGN_ATTR_S attr;
+  RGN_CHN_ATTR_S chn_attr;
+  memset(&attr, 0, sizeof(attr));
+  attr.enType = OVERLAY_RGN;
+  attr.unAttr.stOverlay.enPixelFmt = RK_FMT_RGBA8888;
+  attr.unAttr.stOverlay.stSize.u32Width = w;
+  attr.unAttr.stOverlay.stSize.u32Height = h;
+  attr.unAttr.stOverlay.u32ClutNum = 0;
+
+  RK_S32 ret = RK_MPI_RGN_Create(handle, &attr);
+  if (ret != RK_SUCCESS) {
+    LOG_ERROR("face osd: Create(%d) failed: %#x\n", handle, ret);
+    return -1;
   }
+
+  memset(&chn_attr, 0, sizeof(chn_attr));
+  chn_attr.bShow = RK_TRUE;
+  chn_attr.enType = OVERLAY_RGN;
+  chn_attr.unChnAttr.stOverlayChn.stPoint.s32X = x;
+  chn_attr.unChnAttr.stOverlayChn.stPoint.s32Y = y;
+  chn_attr.unChnAttr.stOverlayChn.u32BgAlpha = 0;
+  chn_attr.unChnAttr.stOverlayChn.u32FgAlpha = 255;
+  chn_attr.unChnAttr.stOverlayChn.u32Layer = handle % OSD_MAX_LAYERS;
+  chn_attr.unChnAttr.stOverlayChn.stQpInfo.bEnable = RK_FALSE;
+  chn_attr.unChnAttr.stOverlayChn.stInvertColor.bInvColEn = RK_FALSE;
+
+  ret = RK_MPI_RGN_AttachToChn(handle, &g_chn, &chn_attr);
+  if (ret != RK_SUCCESS) {
+    LOG_ERROR("face osd: AttachToChn(%d) failed: %#x\n", handle, ret);
+    RK_MPI_RGN_Destroy(handle);
+    return -1;
+  }
+
+  tile->handle = handle;
+  tile->x = x;
+  tile->y = y;
+  tile->w = w;
+  tile->h = h;
+  return 0;
+}
+
+static void osd_destroy_one_tile(OsdTile *tile) {
+  RK_S32 ret = RK_MPI_RGN_DetachFromChn(tile->handle, &g_chn);
+  if (ret != RK_SUCCESS)
+    LOG_WARN("face osd: DetachFromChn(%d) failed: %#x\n", tile->handle, ret);
+  ret = RK_MPI_RGN_Destroy(tile->handle);
+  if (ret != RK_SUCCESS)
+    LOG_WARN("face osd: Destroy(%d) failed: %#x\n", tile->handle, ret);
+}
+
+static void osd_destroy_tiles(void) {
+  if (g_stats_tile_created) {
+    osd_destroy_one_tile(&g_stats_tile);
+    g_stats_tile_created = 0;
+  }
+  for (int i = g_tile_count - 1; i >= 0; i--)
+    osd_destroy_one_tile(&g_tiles[i]);
   g_tile_count = 0;
+  memset(&g_prev_snap, 0, sizeof(g_prev_snap));
+  g_prev_count = 0;
+  g_prev_valid = false;
+  g_stats_valid = false;
+  g_last_show_stats = false;
+  g_last_stats_seq = 0;
 }
 
 static int osd_create_tiles(void) {
@@ -323,57 +487,33 @@ static int osd_create_tiles(void) {
         LOG_ERROR("face osd: too many tiles for %dx%d\n", g_width, g_height);
         goto fail;
       }
-
-      RGN_ATTR_S attr;
-      RGN_CHN_ATTR_S chn_attr;
-      memset(&attr, 0, sizeof(attr));
-      attr.enType = OVERLAY_RGN;
-      attr.unAttr.stOverlay.enPixelFmt = RK_FMT_RGBA8888;
-      attr.unAttr.stOverlay.stSize.u32Width = tw;
-      attr.unAttr.stOverlay.stSize.u32Height = th;
-      attr.unAttr.stOverlay.u32ClutNum = 0;
-
-      RGN_HANDLE handle = idx;
-      RK_S32 ret = RK_MPI_RGN_Create(handle, &attr);
-      if (ret != RK_SUCCESS) {
-        LOG_ERROR("face osd: Create(%d) failed: %#x\n", handle, ret);
+      if (idx >= OSD_MAX_LAYERS) {
+        LOG_ERROR("face osd: too many overlay layers for %dx%d\n", g_width,
+                  g_height);
         goto fail;
       }
-
-      memset(&chn_attr, 0, sizeof(chn_attr));
-      chn_attr.bShow = RK_TRUE;
-      chn_attr.enType = OVERLAY_RGN;
-      chn_attr.unChnAttr.stOverlayChn.stPoint.s32X = tx;
-      chn_attr.unChnAttr.stOverlayChn.stPoint.s32Y = ty;
-      chn_attr.unChnAttr.stOverlayChn.u32BgAlpha = 0;
-      chn_attr.unChnAttr.stOverlayChn.u32FgAlpha = 255;
-      chn_attr.unChnAttr.stOverlayChn.u32Layer = handle % OSD_MAX_LAYERS;
-      chn_attr.unChnAttr.stOverlayChn.stQpInfo.bEnable = RK_FALSE;
-      chn_attr.unChnAttr.stOverlayChn.stInvertColor.bInvColEn = RK_FALSE;
-
-      ret = RK_MPI_RGN_AttachToChn(handle, &g_chn, &chn_attr);
-      if (ret != RK_SUCCESS) {
-        LOG_ERROR("face osd: AttachToChn(%d) failed: %#x\n", handle, ret);
-        RK_MPI_RGN_Destroy(handle);
+      if (osd_create_one_tile(idx, tx, ty, tw, th, &g_tiles[idx]) != 0)
         goto fail;
-      }
-
-      g_tiles[idx].handle = handle;
-      g_tiles[idx].x = tx;
-      g_tiles[idx].y = ty;
-      g_tiles[idx].w = tw;
-      g_tiles[idx].h = th;
+      g_tile_count = idx + 1;
       idx++;
     }
   }
 
-  g_tile_count = idx;
-  LOG_INFO("face osd: %d tile(s) <=%dx%d region, VENC chn %d\n", g_tile_count,
-           tile_w, tile_h, g_chn.s32ChnId);
+  int sx, sy, sw, sh;
+  stats_panel_rect(&sx, &sy, &sw, &sh);
+  if (idx >= OSD_MAX_LAYERS) {
+    LOG_ERROR("face osd: no layer for stats region\n");
+    goto fail;
+  }
+  if (osd_create_one_tile(idx, sx, sy, sw, sh, &g_stats_tile) != 0)
+    goto fail;
+  g_stats_tile_created = 1;
+
+  LOG_INFO("face osd: %d face tile(s) <=%dx%d + stats %dx%d, VENC chn %d\n",
+           g_tile_count, tile_w, tile_h, sw, sh, g_chn.s32ChnId);
   return 0;
 
 fail:
-  g_tile_count = idx;
   osd_destroy_tiles();
   return -1;
 }

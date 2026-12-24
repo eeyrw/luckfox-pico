@@ -315,7 +315,16 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
   -i /dev/video0 -t 3 -c:v copy out.avi`，取 `-ss 2` 帧检查白框/满屏验证，不要只看
   第一帧。当前 1280x720 实测 4 tile 覆盖正常、测试框边缘位置正确；正常模式
   无人面时 `face overlay: 0 face(s)` 不破坏画面。当前 `osd.c` 对 1920x1080 使用
-  2x2 `960x544`（4 tile），RVE 统计面板在 640/720/1080p MJPEG 下均实测可见。
+  2x2 `960x544`（4 tile）+ 独立 stats region，RVE 统计面板在 640/720/1080p
+  MJPEG 下均实测可见。
+- 分块撕裂修复：此前 OSD 线程每 40ms 对每个 tile 依次
+  `GetCanvasInfo` → 清空绘制 → `UpdateCanvas`，1080p 大 tile 或移动框跨越
+  tile 边界时，VENC 可能在两个 tile 提交之间编码，出现分块接缝撕裂。现改为：
+  1) 记录上一次 face 框/统计快照，内容未变不重绘；只把旧框/新框相交的
+     face tile 标为 dirty；
+  2) 所有 dirty canvas 先全部准备完，再连续提交 `UpdateCanvas`，缩短跨帧窗口；
+  3) RVE 统计面板放到独立的 `432x144`/`288x96` 小 region，不参与 face tile 更新；
+  4) `UVC_FACE_TEST_BOX=1` 静态测试框和直方图面板实测不再出现分块撕裂。
 
 ## 16. 编译系统审计后的注意事项（2026-12）
 

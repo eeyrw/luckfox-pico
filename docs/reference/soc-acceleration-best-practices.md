@@ -167,6 +167,10 @@ SC3336 -> MIPI D-PHY -> CSI2 -> RKCIF -> ISP/RKAIQ -> MPP VI
   RV1106 大画布 RGN 不稳定：720p 用 4 个 `640×368` tile，1080p 用 4 个
   `960×544` tile（9 个 tile 会超过 layer 0..7/实际 region 限制导致整组 overlay
   不生效）；用单一线程更新所有 tile，避免多线程同时写同一 RGN。
+- **避免分块撕裂**：RGN 多 region 更新不是跨 region 原子的。不要每 40ms 全量
+  清空/更新所有 tile；应比较内容、只更新 dirty tile；先准备好所有 canvas，再
+  连续 `UpdateCanvas` 提交；固定小面板（如直方图）用独立小 region，不要画在
+  大 tile 里跟着全屏刷新。当前仓库已按此实现，1080p 静态测试框/直方图无撕裂。
 - **帧率/预算**：统计 10–15 fps 足够界面可见；RVE `Hist` 对 320×180/640×360 开销
   很小，耗时主要花在取帧、互斥拷贝和 OSD 刷新上，需实测确认不拖慢主 VENC/UVC。
 
