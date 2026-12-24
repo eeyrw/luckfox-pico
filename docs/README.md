@@ -84,7 +84,7 @@
 - [外部 I2S DAC（PCM5102A）](topics/external-i2s-pcm5102.md)
 - [PREEMPT_RT 实时内核](topics/preempt-rt.md)
 - [FluidSynth 实时合成器](topics/fluidsynth-rt.md)
-- [RKIVE / RVE 调研](topics/ive-rve.md)
+- [RKIVE / RVE 调研与实测](topics/ive-rve.md)
 - [rk_smart_door 调研](topics/rk-smart-door.md)
 
 ### [工程历史与内部记录](history/README.md)

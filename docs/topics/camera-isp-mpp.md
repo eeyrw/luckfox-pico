@@ -446,12 +446,20 @@ RGA 不适合复杂逐像素滤镜（例如强卷积、风格化），复杂效�
 ### 6.6 RKIVE / RVE
 
 RV1106 带独立的 RKIVE（Rockchip Intelligent Video Engine，节点 `rve@ffad0000`），
-SDK 中有 `librve`、`RK_MPI_IVE_*` API 和内核 `rve` 驱动。但本板实测所有有效算子
-（opcode 0..21）都会在约 34ms 后触发硬件 timeout，registers/clock/IRQ 看似正常但
-无 AXI 事务、无完成中断，根因尚未定位。**当前不要把 RVE 当作可用加速路径**，
-SAD/滤波等请用 CPU NEON、RGA 或 ISP 替代。
+SDK 中有 `librve`、`RK_MPI_IVE_*` API 和内核 `rve` 驱动。2026-12-24 在 Pro Max
+当前 UVC 固件（非 RT `5.10.160 #13`）上实测：
 
-详见 [RKIVE / RVE 调研与超时排查记录](ive-rve.md)。
+- `rk_rve_sample_test` 的 HIST 样例多次通过（`pu32Hist[0] = 256`）；
+- object tracking 路径的 `STCandiCorner`、`STCorner`、`NCC` 连续运行成功，
+  中断计数和 `total_int_cnt` 正常递增，`pd_ref = 0`，无 timeout。
+
+因此 **RVE 当前可用**，不再沿用 2026-12-22 旧固件上“所有算子超时、不可用”的
+旧结论。运行前注意设置 `LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib`
+（或 `source /etc/profile.d/RkEnv.sh`），否则会报 `can't load library
+'librockit.so'`。SAD/滤波等是否适合 RVE，仍需按具体场景测延迟和带宽；
+旧超时现象与手工寄存器操作的风险见专题文档历史记录。
+
+详见 [RKIVE / RVE 调研与实测记录](ive-rve.md)。
 
 ## 7. 调研来源
 

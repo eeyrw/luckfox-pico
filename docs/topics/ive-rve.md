@@ -1,26 +1,19 @@
-# RKIVE / RVE 调研与超时排查记录
+# RKIVE / RVE 调研与实测记录
 
-> **这篇讲什么**：RV1106 RKIVE/RVE 硬件与驱动接口的调研记录，以及当前所有任务超时
-> 问题的排查过程和结论。需要摄像头/图像处理背景时先看
+> **这篇讲什么**：RV1106 RKIVE/RVE 硬件与驱动接口、当前固件上的实测结果，以及
+> 2026-12-22 早期超时排查的历史记录。需要摄像头/图像处理背景时先看
 > [摄像头链路、ISP、MPP 与 SC3336](camera-isp-mpp.md)。
 
-本文记录 2026-12 对 RV1106G3（Luckfox Pico Pro Max）上 **RKIVE / RVE**
-（Rockchip Intelligent Video Engine，硬件节点 `rve@ffad0000`）的调研、
-用户态/内核接口整理，以及本轮 RVE 任务全部超时问题的排查过程与结论。
+本文记录 RV1106G3（Luckfox Pico Pro Max）上 **RKIVE / RVE**
+（Rockchip Intelligent Video Engine，硬件节点 `rve@ffad0000`）的接口整理和两次实测：
 
-结论先行：
-
-- RV1106 的 IVE 硬件在官方文档里叫 **RKIVE**，Linux 设备节点是 `/dev/rve`，
-  驱动和库名使用 `rve`。
-- 当前这块 RV1106G3 板子上，RVE 寄存器可读写、版本可读、时钟/复位/中断
-  框架正常，但 **所有有效算子（opcode 0..21）都会在约 34ms 后报 timeout**，
-  core 在计数、没有任何 AXI 读写事务、最终也不产生完成中断。
-- 已排除时钟未开、复位未释放、物理地址非法、缓存一致性、地址越界、
-  DDR/QoS 明显配置错误、用户态库与驱动接口不匹配等常见原因；根因仍未定位。
-- **当前不能把 RVE 当作可用的加速路径**。需要图像处理时：
-  - 基础画质/亮度/对比度/降噪/锐化/灰度等仍走 ISP/RKAIQ；
-  - 缩放/旋转/叠加走 RGA / VPSS / RGN；
-  - SAD 等小算子可以用 CPU NEON（例如 4reel 的 `depth.c` 已从 RVE 改回 CPU SAD）。
+- **2026-12-24 当前结论：RVE 可用。** 在当前 UVC solution 固件上，
+  `rk_rve_sample_test` 的 HIST 样例连续通过，object tracking 路径中的
+  `STCandiCorner`、`STCorner`、`NCC` 也连续运行成功。
+- **2026-12-22 的历史记录**：当时同一块板子的旧固件/旧启动状态下，所有有效算子都在
+  约 34ms 后报 timeout，且 `pd_ref` 泄漏。该现象在后续构建并重新烧写、重新上电的
+  固件上没有复现；旧的“本板 RVE 永久不可用”结论已作废，仅作为排查历史保留在本文
+  后半部分。
 
 相关文档：
 
@@ -44,7 +37,8 @@
   - `media/ive/ive/lib/librve.so`
   - `media/ive/ive/lib/librve.a`
   - `media/ive/ive/sample/`（`sample_rve_hist.c`、
-    `sample_comm_rve.c`/`sample_comm_rve.h`、`sample_rve_mem.c` 等）
+    `sample_comm_rve.c`/`sample_comm_rve.h`、`sample_rve_object_tracking.c`
+    等，构建产物为 `rk_rve_sample_test`）
   - 内核驱动：`sysdrv/source/kernel/drivers/video/rockchip/rve/`
 - 本地 SDK 的 `librve.so`/`librve.a` 与 4reel、LubanCat、Luckfox 等公开 SDK
   中的同名库 SHA256 一致，说明用户态库是同一套厂商二进制。
@@ -69,8 +63,9 @@ rve: rve@ffad0000 {
 };
 ```
 
-板级 DTS/overlay 会打开该节点。注意：当前节点没有 `resets` 属性，
-驱动 probe 里也没有做 reset 控制，只有时钟、IRQ 和 MMIO 映射。
+板级公共 `rv1106-evb.dtsi` 里有 `&rve { status = "okay"; };`，Pro Max 的
+`rv1106g-luckfox-pico-pro-max.dts` 会包含该文件。当前节点没有 `resets` 属性，
+驱动 probe 里也没有做 reset 控制，只有时钟、IRQ、MMIO 映射和 runtime PM。
 
 驱动文件：
 
@@ -78,6 +73,11 @@ rve: rve@ffad0000 {
 - `rve_job.c`：job 排队/提交、同步等待超时、`rve_job_done()`；
 - `rve_reg.c`：寄存器写入、软复位、版本读取、monitor 信息；
 - `include/rve_reg.h`：寄存器偏移定义。
+
+所有 `rve` 相关源码、基础内核 defconfig 中的 `CONFIG_ROCKCHIP_RVE=m`/
+`CONFIG_ROCKCHIP_RVE_PROC_FS=y`，以及预编译的 `librve.so` 从 2026-12-22
+历史文档写入到 2026-12-24 复测之间都没有改动；旧超时不是靠修改 RVE 驱动或
+用户态库修复的。
 
 ### 2.2 寄存器分区
 
@@ -111,7 +111,7 @@ rve: rve@ffad0000 {
 | `0x240..0x248` | `SWCFG16..18_DST*_BASE` | 目标地址 |
 | `0x250..0x274` | `SWCFG20..29_OP_CTRL*` | 算子参数 |
 | `0x280` | `SWCFG32_MONITOR_CTRL0` | 驱动写 1 使能，清写 2 |
-| `0x294/0x298/0x29c` | monitor rd/wr bandwidth、cycle | 运行时 rd/wr 为 0，cycle 会涨到阈值附近 |
+| `0x294/0x298/0x29c` | monitor rd/wr bandwidth、cycle | 默认 `MONITOR` 关闭时驱动不读这些寄存器，`/proc/rve/scheduler_status` 中带宽显示 0 不代表没有访存 |
 | `0x278` | 未命名 | 复位默认 `0x00030000`；运行后变为 `0x10001`/`0x10002`，用途未明 |
 
 ### 2.3 ioctl 与用户态库调用链
@@ -142,19 +142,122 @@ rve: rve@ffad0000 {
 - 动态库通过 GOT 调用 `librockit` 的 `RK_MPI_MMZ_*`；
 - `rve_hal_run` 按算子 type 查表分发到不同的配置函数。
 
-内核模块与上游/其他分支对比：
+## 3. 当前固件实测（2026-12-24）
 
-- 本地 `rve` 驱动与 Luckfox 分支 `824b817f` 一致；
-- 与上游 `77168c8d/6.1` 相比只有 timeout 常量和 `close_fd` 差异；
-- 没有找到现成修复或与当前症状对应的补丁。
+### 3.1 测试环境
 
-## 3. 超时现象与实测结果
+- 板子：Luckfox Pico Pro Max（RV1106G3），SPI NAND，UVC solution 固件
+  （`BoardConfig-pro-max-nand-uvc.mk`，`update.img` sha256
+  `a224eac4f56c2b9ed6b69608f98b1a4f5ccdc92222023cf1f1ff26e9b1fb897b`）。
+- 内核：`Linux luckfox 5.10.160 #13 Wed Dec 23 21:58:05 CST 2026 armv7l`；
+  非 PREEMPT_RT，`CONFIG_ROCKCHIP_RVE=m`、`CONFIG_ROCKCHIP_RVE_PROC_FS=y`。
+- 驱动：`rve.ko` 由同一内核源码构建，`/proc/rve/driver_version` 为
+  `RVE Device Driver: v1.0.6`；dmesg 显示
+  `rve: Driver loaded successfully rve[2] ver:[2021]58.1a`、
+  `rve: probe successfully`、`rve: Module initialized. v1.0.6`。
+- 设备/中断：`/dev/rve`（misc `10:121`），`/proc/interrupts` 为
+  `54: ... GIC-0 143 Level rve`。
+- 测试期间 `rk_mpi_uvc` 仍在运行，`/etc/init.d/S99uvc status` 为
+  `uvc: running`；不需要停止 UVC 或 USB gadget。
 
-### 3.1 复现方式
+### 3.2 运行前提：库路径
 
-以下路径都复现相同现象：
+`rk_rve_sample_test` 链接了 `librockit.so` 和 `librve.so`，二者位于
+`/oem/usr/lib`。板端非登录 shell 或手工执行时应显式设置：
 
-1. Luckfox 自带 rve sample（`rk_rve_sample_test`）；
+```sh
+export LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib
+```
+
+也可以先 `source /etc/profile.d/RkEnv.sh`（它会把 `/oem/usr/lib`、`/oem/lib`
+加入 `LD_LIBRARY_PATH`）。不设置库路径直接运行会报：
+
+```text
+can't load library 'librockit.so'
+```
+
+这是环境变量问题，不是 RVE 驱动或硬件问题。
+
+### 3.3 HIST 样例
+
+```sh
+LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib \
+    /oem/usr/bin/rk_rve_sample_test 0
+# 不带参数等价于默认 HIST 样例
+```
+
+实测连续 3 次均成功，典型输出：
+
+```text
+stSrc, vir: a6f68000, phy: c312000
+[SAMPLE_IVE_TestHistProc]-104: Test HIST, pu32Hist[0] = 256
+[SAMPLE_IVE_TestHist]-127: Process success!
+```
+
+每次任务完成后：
+
+- `/proc/interrupts` 中 `rve`（GIC 143）计数递增；
+- `/proc/rve/scheduler_status` 中 `total_int_cnt` 随任务递增，`pd_ref = 0`；
+- `dmesg` 没有 `rve_job_wait timeout`、`soft reset timeout.` 或
+  `irq thread work_status`；
+- `/proc/rve/debug` 全部为 `DIS`。
+
+### 3.4 object tracking 样例（STCandiCorner/STCorner/NCC）
+
+`rk_rve_sample_test 1` 需要输入文件 `/root/data/stream/rocker_640x360_f300.yuv`
+和输出目录 `/root/output`，样例文件不在固件中。临时生成 300 帧 640×360
+零填充 YUV 数据（约 66 MiB，rootfs 需留足空间），运行 6 秒后发 `SIGINT`：
+
+```sh
+mkdir -p /root/data/stream /root/output
+dd if=/dev/zero of=/root/data/stream/rocker_640x360_f300.yuv \
+    bs=640 count=108000
+LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib \
+    /oem/usr/bin/rk_rve_sample_test 1
+```
+
+6 秒内样例持续输出 `tracking obj corner num`、`search times`、
+`motion vector`，没有 `Read file fail`，运行路径覆盖：
+
+- `RK_MPI_IVE_STCandiCorner`
+- `RK_MPI_IVE_STCorner`
+- `RK_MPI_IVE_NCC`
+
+期间 `/proc/rve/scheduler_status` 的 `total_int_cnt` 从 4557 增至 5553
+（本次新增 996 次完成中断），`/proc/interrupts` 的 `rve` 计数同步增长，
+`pd_ref = 0`，dmesg 无 timeout/error。这说明 RVE 不只是 HIST
+单独可用，多算子串行调用和连续中断也正常。
+
+测试完成后清理临时文件：
+
+```sh
+rm -f /root/data/stream/rocker_640x360_f300.yuv \
+      /root/output/ot_out_640x360_f300.yuv
+```
+
+### 3.5 当前可用结论
+
+- **RVE 在当前固件上可用**，可优先用于直方图、ST corner、NCC 等固定功能算子；
+  更复杂的实时链路是否值得放到 RVE，需再测延迟、DDR 带宽与 CPU 占用。
+- 不要因为 `/proc/rve/scheduler_status` 里 `rd_bandwidth`/`wr_bandwidth` 显示 0
+  就误判“没有 AXI 事务”：`MONITOR` 调试开关默认关闭，这些统计通常不更新；
+  以任务是否完成、`pu32Hist`/角点结果、`total_int_cnt` 和 dmesg 为准。
+- 如果运行时报 `can't load library 'librockit.so'`，先修正 `LD_LIBRARY_PATH`。
+- 仍不建议在未确认寄存器含义前手工写 `SWCFG7_DDR_CTRL`、`SWCFG5_CTRL`、
+  SGRF/firewall 或 CRU 复位寄存器；详见下面的历史记录和安全备注。
+
+## 4. 历史记录：2026-12-22 的超时排查
+
+> **注意**：以下内容只记录 2026-12-22 当时旧固件/旧启动状态下的现象。
+> 2026-12-24 已在 `5.10.160 #13` 固件上复测 HIST 和 object tracking 均成功，
+> 因此不能把下面的“全部超时/不可用”当作当前结论。保留它是为了说明当时观察到的
+> 寄存器现象，以及提醒手工写 MMIO 的风险。
+
+### 4.1 当时的现象与日志
+
+当时以下路径都出现相同现象：
+
+1. SDK 自带 rve sample（`rk_rve_sample_test`）；
 2. 官方 `RK_MPI_IVE_Init()` + 任意算子；
 3. 板端 Python `ctypes` 直接调 `RK_MPI_IVE_Hist` / `SAD` / `DMA`；
 4. 手动映射 `/dev/mem` 的 `0xffad0000`，绕过驱动直接写寄存器启动。
@@ -168,13 +271,13 @@ rve_job: rve_job_commit failed, i = 0
 rve: commit ctx id[1] failed!
 ```
 
-`/proc/rve/scheduler_status` 里 `total_int_cnt=0`，未观察到 RVE 完成中断。
-`pd_ref` 在失败任务后会泄漏增长（曾见 4），说明错误路径的电源/时钟引用
-释放也不干净。
+当时 `/proc/rve/scheduler_status` 里 `total_int_cnt = 0`，没有观察到 RVE
+完成中断；失败后 `pd_ref` 会泄漏增长（曾见 4），说明 timeout 错误路径的
+电源/时钟引用释放不干净。
 
-### 3.2 手动直接寄存器测试
+### 4.2 当时手动直接寄存器测试
 
-绕过整个内核 job 流程，直接通过 `/dev/mem` 映射 `0xffad0000`：
+绕过内核 job 流程，直接通过 `/dev/mem` 映射 `0xffad0000`：
 
 - 复位默认值：`0x214=0`、`0x278=0x00030000`、`0x21c=0x011f0000`；
 - 写 `SWCFG0_EN=1` 后，`SWREG6_WORK_STA` 约 **33.7ms** 后变成 `0x4`
@@ -183,133 +286,82 @@ rve: commit ctx id[1] failed!
   `0xcb7355`，说明 core 内部状态机确实在运行/计数；
 - 但 `PERI_GRF_BIU_STATUS1`（`0xff00009c`）bits 10/11
   （IVE RD/WR nopendingtrans）始终为 1，monitor rd/wr bandwidth 为 0，
-  说明 **RVE 从未发出任何 AXI 读写事务**。
+  当时据此判断 **RVE 没有发出任何 AXI 读写事务**。
 
-也就是说：问题发生在 core 执行到访存之前或访存发起阶段，不是 DDR 带宽、
-缓存一致性或目标地址越界导致的“算得慢”。
+### 4.3 当时排除过的方向
 
-### 3.3 地址与内存验证
+- **地址与内存**：低物理地址 `0xc04000`/`0xc06000` 与 `librockit`
+  分配的 `0xc302000` 都超时；通过 `/dev/mem` 读写 `librockit` 返回的物理页
+  内容正常；`rve_set_reg()` 回读用户态 58 个寄存器值也正确。
+- **opcode 扫描**：直接写 `SWCFG4_OPERATOR=opcode` 并启动，当时 opcode
+  `0..21` 均为有效算子且全部超时；`22..31` 不启动；`0x210` 只保留低 5 位。
+- **时钟与复位**：
+  - `PERISOFTRST_CON06`（`0xff3b2a18`）bits 9/10 当前为 0；手动写高再拉低
+    可复位 RVE，复位期间版本寄存器读 0，释放后恢复 `0x2021581a`；
+  - `PERICLKGATE_CON06`（`0xff3b2818`）bits 9/10 为 0（时钟使能）；
+  - `/sys/kernel/debug/clk` 当时显示 `aclk_ive = 396MHz`、
+    `hclk_ive = 198MHz`；
+  - 手动清零过 `WORK_STA=4`，但后续软复位仍会超时。
+- **寄存器变量扫描**：
+  - 增大 `SWCFG6_TIMEOUT_THRESH` 仍超时；
+  - 扫描 `SWCFG7_DDR_CTRL` 低 14 位及若干高位组合，当时没有组合能产生 AXI；
+  - `SWCFG5_CTRL` 带 bit17（如驱动默认 `0x30000`）会超时；不带 bit17 时
+    `EN` 保持 1、cycle 持续增加，但当时仍无 AXI、无输出；
+  - `SWREG7_SWAP`、`SWREG1_IRQ`/`SWCFG2_IRQ_CTRL`、`SWLTB2_CFG_DONE`/
+    `SWLTB3_ENABLE` 先后顺序等测试均未成功；
+  - 写全 1 回读掩码：`0x210 -> 0x1f`、`0x224 -> 0x07ff07ff`、
+    `0x21c -> 0x031f3737`、`0x214 -> 0x03030000`。
+- **firewall / QoS 假设**：当时读到 `FW_DDR_BASE(0xff900000)` 的
+  `0x000=0xffff0000`、`0x0f0=0x0000ffff`，OP-TEE 节点为 `disabled`、
+  `CONFIG_TEE` 未开，U-Boot `rv1106.c` 只对 NPU/VENC 等写 QoS/shaping；
+  没有做任何 firewall/QoS 修改，也没有证实该假设。
 
-- 低物理地址（FDT 区 `0xc04000` / `0xc06000`）与 `librockit`
-  分配的 `0xc302000` 都超时；
-- 通过 `/dev/mem` 读写 `librockit` 返回的物理页内容正常，说明 MMZ/物理
-  地址映射本身有效；
-- `rve_set_reg()` 读取用户态回传的 58 个寄存器值也正确（曾开
-  `/proc/rve/debug` 的 `REG` 日志确认）。
+### 4.4 为什么 2026-12-24 又能用了？
 
-### 3.4 opcode 扫描
+从代码和仓库历史可以确认：
 
-直接写 `SWCFG4_OPERATOR=opcode` 并启动，扫描 0..39：
+1. `rve` 驱动源码、`librve.so`、基础内核 `luckfox_rv1106_linux_defconfig`
+   以及 `&rve` 使能方式在两次测试之间**完全没有修改**；
+2. 当前复测是在重新构建并重新烧写整包、板子重新启动之后进行的；
+   当前内核为 `5.10.160 #13`，且 `pd_ref = 0`、`/proc/rve/debug` 全部 `DIS`；
+3. 2026-12-22 的排查过程中做过大量直接 `/dev/mem` 寄存器写/组合扫描，
+   并出现过超时后的 `pd_ref` 泄漏；旧固件/旧启动状态没有保留下来，无法直接
+   回放验证当时究竟是哪一次写入或哪个启动时状态把 RVE 留在了异常状态。
 
-- opcode `0..21` 均为有效算子，全部超时；
-- opcode `22..31` 不启动（`WORK_STA=0`、`EN=0`）；
-- 确认 `0x210` 只保留低 5 位 operator 字段。
+因此当前能给出的可靠结论是：
 
-没有观察到“某一个算子能过、其他不行”的情况，说明不是某个算子配置问题。
+- **旧文档“本板所有算子永远超时”的结论是错的/已过时**，不能据此禁用 RVE；
+- 旧超时是某个旧固件/旧启动状态下的真实现象，但**不是 RVE 在本板的固有限制**，
+  也不是通过修改 RVE 驱动/库解决的；重新烧写/重新启动后已无法复现；
+- 为降低再次把硬件留在异常状态的风险，不要在做完寄存器扫描后不复位/不重启就
+  下“硬件坏”结论，也不要把某一次启动的寄存器状态当成芯片固定行为。
 
-### 3.5 时钟与复位
+## 5. 调试现场备注与安全注意
 
-复位/时钟寄存器读取结果（Linux 正常运行态）：
+- 手动复位 RVE 的方式（**只在明确需要时使用**）：向 CRU `0xff3b2a18`
+  （`PERISOFTRST_CON06`）bits 9/10 先写 `0x06000600`（置位复位），
+  再写 `0x06000000`（释放）；这可能清除 `WORK_STA=4`，但也可能只复位
+  寄存器而不清掉 core 内部异常状态；若怀疑硬件状态异常，最稳妥的是重新上电/
+  重刷固件。
+- 不要在未确认寄存器含义前盲目写 DDR/SGRF/firewall、`SWCFG7_DDR_CTRL`、
+  `SWCFG5_CTRL` 或 CRU 复位寄存器，避免板子无法启动。
+- 驱动 `soft reset` 依赖 `SWREG3_IDLE_PRC_STA` bit1；timeout 后该位可能不置位，
+  因此内核日志可能出现 `soft reset timeout.`，可以作为旧异常状态的一个信号。
+- `/proc/rve/debug` 的 `reg`/`msg`/`time`/`int`/`check`/`stop`/`mon` 都是
+  **toggle**（写一次切换，不是显式 set）。调试前先查看当前状态，只对显示为
+  `EN` 的项再写对应关键词切回 `DIS`：
 
-- CRU `PERISOFTRST_CON06`（调试脚本用 `0xff3b2a18`）bits 9/10：
-  当前值 0；手动写高再拉低可复位 RVE，复位期间版本寄存器读 0，
-  释放后恢复 `0x2021581a`；
-- `PERICLKGATE_CON06` 中 `hclk_ive`/`aclk_ive` 门控位（脚本读
-  `0xff3b2818`，bits 9/10）均为 0，即时钟使能；该寄存器读出
-  `0x8806`，仅 bits 0/1/2/11/15 置位；
-- `/sys/kernel/debug/clk`：
-  - `aclk_ive = 396MHz`（parent `aclk_peri_root`）；
-  - `hclk_ive = 198MHz`；
-  - `aclk_peri_root` 和 `clk_400m_src` 都是 396MHz，`clk_300m_src` 297MHz；
-  - 时钟 `enable_count` 约 11，符合多次测试/驱动持有；
-- CRU 复位寄存器 `0xff3b0a18`/`0xff3b2a18` 当前读 0，说明没有处于复位态。
-
-### 3.6 变量扫描
-
-为避免遗漏配置项，手工测试了多种寄存器组合，均未成功：
-
-- `SWCFG6_TIMEOUT_THRESH` 增大：保持 `EN=1` 但不产生 AXI，也不完成；
-- `SWREG1_IRQ` / `SWCFG2_IRQ_CTRL`：不同写值无改善；
-- `SWCFG7_DDR_CTRL`：
-  - 驱动默认 `0x011f0000` 与 `0x001f0001`；
-  - 对低 14 位所有 bit 组合 × 若干高位组合做了扫描，
-    无任何组合能让 `WORK_STA != 4` 或产生 AXI；
-- `SWCFG5_CTRL` 的 bit16/17/24/25 组合：
-  - 带 bit17（如驱动默认 `0x30000`）会超时；
-  - 不带 bit17 时 `EN` 保持 1、cycle 持续增加，但依然无 AXI、无输出；
-- `SWREG7_SWAP` 各 bit/组合无效；
-- `SWCFG0_EN` 仅 bit0 有效，其他位无帮助；
-- 寄存器写全 1 回读可看出掩码：
-  - `0x210 -> 0x1f`
-  - `0x224 -> 0x07ff07ff`
-  - `0x21c -> 0x031f3737`
-  - `0x214 -> 0x03030000`
-- 最小化启动（只写 CFG 区、不写 SYS/LTB、不清 `WORK_STA`）也超时；
-- `SWLTB2_CFG_DONE`/`SWLTB3_ENABLE` 各种先后顺序都未产生有效计算。
-
-### 3.7 可能方向：firewall / QoS
-
-目前只能列为待验证假设，**没有修改**：
-
-- OP-TEE RV1106 firewall 布局（网上资料）：
-  - `FW_DDR_BASE = 0xff900000`
-  - RGN `0x000..0x03c`
-  - MST `0x040..0x06c`
-  - CON `0x0f0`
-- 本板 `/proc/device-tree/firmware/optee/status` 为 `disabled`，
-  内核 `CONFIG_TEE` 未开；
-- 板端读 `FW_DDR`：`0x000=0xffff0000`，MST 区域全 0，
-  `0x0f0=0x0000ffff`；含义未完全确认；
-- U-Boot `rv1106.c` 只对 NPU/VENC 写 QoS/shaping，并在一些初始化里写
-  `FW_DDR_MST3=0`；Ive 相关 QOS/Shaping 地址虽有定义，但板端读取非零默认值，
-  未发现明显异常；
-- 不排除硬件 core 版本与当前 `librve`/驱动初始化序列不匹配、
-  缺少某个未文档化的 firepower/BIU/MMU 初始化、或芯片个体/固件配置问题。
-
-## 4. 当前可用结论
-
-- RVE 在板端**不可用**：所有有效算子都在访存发起前/发起时卡住并报
-  timeout，不能用于 UVC 实时处理。
-- 如果后续 UVC 需要 SAD/直方图/滤波等，优先选择：
-  - ISP/RKAIQ（画质类）；
-  - RGA（缩放/旋转/合成/格式转换）；
-  - CPU NEON / 降分辨率处理（轻量算子）。
-- 后续若要继续定位 RVE，建议方向：
-  1. 获取 RV1106 TRM Part2 或 RKIVE 寄存器/初始化章节，确认
-     `SWCFG7_DDR_CTRL`、`SWCFG5_CTRL`、LTB/MMU、BIU 是否需要额外初始化；
-  2. 对比真实能跑 RVE 的 RV1106/RV1103 板子，读同一组寄存器做 diff
-     （尤其 `0x21c`、`0x278`、`0x300+` MMU、CRU/GRF/QoS/firewall）；
-  3. 验证 firewall MST 位是否需要在 U-Boot 阶段放开，或是否存在
-     非 OP-TEE 的访问控制；
-  4. 用最小 C 程序只做 `open(/dev/rve)` + 单算子 ioctl，配合
-     `/proc/rve/debug` 进一步对比驱动和 librve 写入序列；
-  5. 不要在未确认寄存器含义前盲目写 DDR/SGRF/firewall，避免板子无法启动。
-
-## 5. 调试现场备注
-
-- 本轮调试脚本均在板端 `/tmp` 和主机 `/tmp`，未加入仓库；
-- 手动复位 RVE 的方式：向 CRU `0xff3b2a18`（`PERISOFTRST_CON06`）bits 9/10
-  先写 `0x06000600`（置位复位），再写 `0x06000000`（释放），可清除
-  `WORK_STA=4`；
-- 驱动 `soft reset` 依赖 `SWREG3_IDLE_PRC_STA` bit1，但 timeout 后该位不置位，
-  因此内核日志会继续打印 `soft reset timeout`；
-- 测试期间开过 `/proc/rve/debug` 的 `REG`/`MSG` 日志，调试完应恢复关闭；
-  注意该接口的 `reg`/`msg` 是 **toggle**（切换）而不是显式 set，写未知内容会
-  被忽略。应先用 `cat /proc/rve/debug` 确认当前状态，仅对显示为 `EN` 的项
-  再写对应关键词切回 `DIS`：
   ```sh
-  cat /proc/rve/debug          # 查看 REG / MSG / TIME / INT / CHECK / STOP / MONITOR 状态
+  cat /proc/rve/debug          # 查看 REG/MSG/TIME/INT/CHECK/STOP/MONITOR 状态
   echo reg > /proc/rve/debug   # 若 REG 为 EN，再写一次切换为 DIS
   echo msg > /proc/rve/debug   # 若 MSG 为 EN，再写一次切换为 DIS
-  cat /proc/rve/debug          # 确认全部为 DIS（或仅保留需要的项）
+  echo mon > /proc/rve/debug   # 若 MONITOR 为 EN，再写一次切换为 DIS
+  cat /proc/rve/debug          # 确认全部为 DIS
   ```
-- 调试 RVE 前后如果停止过 `uvc_tiny`，USB gadget 可能只剩空配置，
-  UDC 会报 `Config b/1 of rockchip needs at least one function`；
-  恢复方式：
-  ```sh
-  export BOARD_PASSWORD=luckfox BOARD_HOST=192.168.10.93
-  ./project/scripts/debug/app.sh uvc_tiny run
-  ```
+
+- 调试 RVE 前后不建议停止 `rk_mpi_uvc`；如确实停止过 UVC app，USB gadget
+  可能只剩空配置，可执行 `/etc/init.d/S99uvc restart` 或重新上电恢复 UVC、
+  CDC-NCM 和 ADB 复合设备。
 
 ---
 

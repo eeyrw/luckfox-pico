@@ -11,7 +11,7 @@
 | [外部 I2S DAC（PCM5102A）](external-i2s-pcm5102.md) | 外部 I2S DAC 硬件接线、设备树和内核配置 | 想接外部 DAC，替换内部 codec |
 | [PREEMPT_RT 实时内核](preempt-rt.md) | RT 补丁选择、ARM32 单核适配和验证数据 | 需要实时延迟保证 |
 | [FluidSynth 实时合成器](fluidsynth-rt.md) | `fluidsynth_rt` 移植、部署、性能和 RT 测试 | 运行/优化 MIDI 实时合成 |
-| [RKIVE / RVE 调研](ive-rve.md) | RVE 硬件/驱动接口和超时问题排查 | 做视觉硬件加速或定位 RVE 超时 |
+| [RKIVE / RVE 调研与实测](ive-rve.md) | RVE 硬件/驱动接口、HIST/object tracking 实测和早期超时排查记录 | 做视觉硬件加速或排查 RVE 调用 |
 | [rk_smart_door 调研](rk-smart-door.md) | Smart Door demo 结构、硬件依赖和平台可行性 | 考虑移植 Smart Door 方案 |
 
 使用专题文档时的建议：
