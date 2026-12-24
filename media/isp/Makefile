@@ -23,7 +23,7 @@ PKG_CONF_OPTS += -DRKAIQ_BUILD_BINARY_IQ=ON
 ifeq ($(CONFIG_RK_ISP_BUILD_DEMO),y)
 PKG_CONF_OPTS += -DRKAIQ_ENABLE_RGA=ON
 PKG_CONF_OPTS += -DRK_AIQ_INSTALLED_DIR=$(CURRENT_DIR)/$(PKG_BIN)
-PKG_TARGET += rga-build rkisp_demo-build
+PKG_TARGET += rkisp_demo-build
 endif
 PKG_TARGET += rkaiq_smart_ir-build
 PKG_TARGET += rk_stream-build
@@ -37,7 +37,7 @@ PKG_NAME_RKAIQ := $(PKG_NAME)
 ifeq ($(CONFIG_RK_ISP_BUILD_DEMO),y)
 PKG_CONF_OPTS += -DENABLE_RKISP_DEMO=ON
 PKG_CONF_OPTS += -DRKAIQ_ENABLE_RGA=ON
-PKG_TARGET += rga-build rkisp_demo-build
+PKG_TARGET += rkisp_demo-build
 endif
 endif
 
@@ -126,9 +126,6 @@ ifneq ($(RK_MEDIA_OUTPUT),)
 	$(call MAROC_COPY_PKG_TO_MEDIA_OUTPUT, $(RK_MEDIA_OUTPUT), $(PKG_BIN))
 endif
 	@echo "build $(PKG_NAME) done"
-
-rga-build:
-	@test ! -d $(RK_MEDIA_TOP_DIR)/rga || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR)/rga
 
 camera_engine_rkaiq-build: camera_engine_rkaiq-release
 	@test ! -d $(CURRENT_DIR)/$(PKG_NAME_RKAIQ) || \

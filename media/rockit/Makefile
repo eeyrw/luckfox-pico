@@ -49,13 +49,7 @@ endif
 all: $(PKG_TARGET)
 	@echo "build $(PKG_NAME) done";
 
-rga-build:
-	@test ! -d $(RK_MEDIA_TOP_DIR)/rga || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR)/rga
-
-common_algorithm-build :
-	@test ! -d $(RK_MEDIA_TOP_DIR)/common_algorithm || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR)/common_algorithm
-
-rockit-build: rga-build common_algorithm-build mpp
+rockit-build:
 	@test ! -d $(CURRENT_DIR)/$(PKG_NAME) || \
 		test -f $(CURRENT_DIR)/$(PKG_BIN)/lib/librockit.so || (\
 	echo "Start to build $(PKG_NAME)"; \
@@ -84,9 +78,6 @@ rockit-build: rga-build common_algorithm-build mpp
 	popd; ) || exit -1;
 	$(call MAROC_COPY_PKG_TO_MEDIA_OUTPUT, $(RK_MEDIA_OUTPUT), $(PKG_BIN))
 	@echo "build $(PKG_NAME) done";
-
-mpp:
-	@test ! -d $(RK_MEDIA_TOP_DIR)/mpp || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR)/mpp
 
 clean:
 	@rm -fr $(PKG_BUILD) $(PKG_BIN)

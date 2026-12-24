@@ -84,9 +84,9 @@ RK_JOBS=12 ./build.sh --board BoardConfig-pro-max-nand-uvc.mk media
 说明：
 
 - `firmware` 只做镜像组装/打包；打包前校验 `uboot`、`kernel`、`driver`、`rootfs`、
-  `media` stage stamp（`RK_ENABLE_RECOVERY=y` 时加 `recovery`）。每个阶段按自己的配置
-  变量和输入文件计算指纹，缺失或对应阶段变化会直接失败并提示先重建对应阶段；
-  只改 DTS 不会使 U-Boot/rootfs/media 失效，改 U-Boot fragment 只影响 `uboot`。
+  `media` stage stamp（`RK_ENABLE_RECOVERY=y` 时加 `recovery`）。配置列使用统一的
+  板级配置快照摘要，阶段输入列按各自源文件目录计算；配置变化会使已有 stamp 全部失效，
+  只改 DTS/U-Boot fragment/overlay 等源文件时则只影响对应阶段的输入摘要。
 - `firmware` 打包失败时不会静默继续：stamp 校验失败会一次列出全部失效阶段；`clean`
   会同步删除对应 stamp，避免清理后仍被当作可打包产物。
 - `rootfs` 阶段不再隐式编译内核模块；模块由独立的 `modules`（或 `driver`）阶段构建，

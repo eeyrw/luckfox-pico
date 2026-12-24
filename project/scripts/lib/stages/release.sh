@@ -133,7 +133,6 @@ function build_allsave() {
 	build_all
 	build_save
 
-	build_check_power_domain
 
 	finish_build
 }

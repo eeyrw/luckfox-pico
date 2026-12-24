@@ -69,7 +69,6 @@ RK_MEDIA_CROSS_CFLAGS += $(RK_MEDIA_OPTS)
 
 RK_MEDIA_TOP_DIR := $(MAKE_PARAM_DIR)
 RK_MEDIA_OUTPUT ?= $(MAKE_PARAM_DIR)/out
-RK_MEDIA_NEED_INSTALL_ROOT_DIR_NAME := root
 
 # Keep per-package output/build directories board-scoped when build.sh has
 # prepared RK_WORK_DIR. Paths are relative to each package directory because

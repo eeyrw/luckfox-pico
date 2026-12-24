@@ -69,7 +69,7 @@ project/
 
 - 输出按 target 隔离在 `output/boards/<board-id>/{config,build,stage,image}`；
 - `info`/`check` 等只读命令不写生成的 config 文件、`.env.txt`、启动脚本或输出目录；
-- 各阶段成功后写 stage stamp（按阶段配置指纹 + 阶段输入文件摘要），`firmware` 打包前
+- 各阶段成功后写 stage stamp（板级配置快照摘要 + 阶段输入文件摘要），`firmware` 打包前
   逐阶段校验 `uboot/kernel/driver/rootfs/media`（启用 recovery 时加 `recovery`），
   详见 [build-flow.md](build-flow.md#6-stage-stamp-机制)；
 - `clean <stage>` 会同步删除对应 stamp，避免清理后继续通过校验；

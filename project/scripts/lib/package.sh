@@ -31,13 +31,11 @@ function build_firmware() {
 
 	run_hook_script pre-oem "${RK_PRE_BUILD_OEM_SCRIPT:-}"
 
+	rm -rf "$RK_PROJECT_PACKAGE_ROOTFS_DIR/oem"
+	mkdir -p "$RK_PROJECT_PACKAGE_ROOTFS_DIR/oem"
 	if [ "$RK_BUILD_APP_TO_OEM_PARTITION" = "y" ]; then
-		rm -rf "$RK_PROJECT_PACKAGE_ROOTFS_DIR/oem"
-		mkdir -p "$RK_PROJECT_PACKAGE_ROOTFS_DIR/oem"
 		build_mkimg "$GLOBAL_OEM_NAME" "$RK_PROJECT_PACKAGE_OEM_DIR"
 	else
-		rm -rf "$RK_PROJECT_PACKAGE_ROOTFS_DIR/oem"
-		mkdir -p "$RK_PROJECT_PACKAGE_ROOTFS_DIR/oem"
 		__COPY_FILES "$RK_PROJECT_PACKAGE_OEM_DIR" "$RK_PROJECT_PACKAGE_ROOTFS_DIR/oem"
 		rm -rf "$RK_PROJECT_PACKAGE_OEM_DIR"
 	fi

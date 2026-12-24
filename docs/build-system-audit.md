@@ -235,6 +235,15 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
       共享 strip 宏可执行并移除 media 模式的 `lib*.la`；
     - 恢复 media `RK_MEDIA_CHIP` 导出后重建完整 `media` 成功，随后 UVC `firmware`
       打包通过，生成约 66MB `update.img` 及真实文件 `oem.img`/`rootfs.img`/`userdata.img`。
+12. **第四轮 sh/mk 逻辑收敛验证**：
+    - `config` 产物中 `manifest.txt`/fragments/overlays 与第三轮一致，`resolved.mk`
+      仅移除了已废弃的 `RK_KERNEL_CMDLINE_FRAGMENT`；16 target `info` 通过；
+    - `make -C sysdrv printvars`/`info`/`help`、`make -C media info`、UVC app 参数解析
+      通过；`./build.sh help`/`check` 正常，普通构建不再自动执行依赖扫描；
+    - 分区与 `config_model` 断言通过；`bash -n`、`git diff --check` 通过；
+    - 重建完整 `media`、`uboot`、`kernel`、`modules`、`rootfs` 后 UVC `firmware`
+      打包成功，生成约 66MB `update.img`，`.env.txt` 为 2 行（执行 `config` 后仍为
+      2 行），`rootfs.img` 为真实文件；hook 环境测试通过。
 
 > 说明：本次没有重新烧写板子；之前已烧写的 UVC 固件运行验证（CDC-NCM 固定 MAC、
 > 内核、Buildroot、ST7565、ADB、UVC 模块）仍有效。当前主机无 `scons`，只在
@@ -268,15 +277,12 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
    可覆盖 defconfig。修改重叠选项时应同时检查 fragment。
 5. **Buildroot `buildrootconfig`**：与上类似，`buildrootconfig` 以基础 defconfig
    为起点，fragment 在构建阶段合并；kernel 构建菜单外的选项不会自动写进 fragment。
-6. **遗留显示/兼容变量**：`RK_KERNEL_CMDLINE_FRAGMENT` 仍由 `sysdrv/mk/config.mk`
-   镜像显示为 `KERNEL_CMDLINE_FRAGMENT`（已删除旧的重复 root= 计算），实际启动参数
-   唯一来源是 `SYS_BOOTARGS` → `.env.txt`/`env.img`；后续可进一步删除该兼容变量。
-7. **vendor 打包工具**：`tools/linux/Linux_Pack_Firmware/mk-update_pack.sh` 等原厂脚本
+6. **vendor 打包工具**：`tools/linux/Linux_Pack_Firmware/mk-update_pack.sh` 等原厂脚本
    带有自己的 `IFS` 全局使用和失败时交互等待逻辑；它们属于外部打包工具，本次只从
    调用侧做输入/路径校验，未重写。
-8. **归档应用**：`project/app/archive/wifi_app/` 等历史应用仍引用旧的
-   `./build.sh app` / `RK_PROJECT_WIFI_CONFIG` 约定；它们不在当前板级构建链中，按
-   backlog 归档处理，不纳入本审计修复范围。
+7. **归档应用**：`project/app/archive/wifi_app/` 等历史应用仍引用旧的
+   `./build.sh app` / 项目 Web 配置约定；它们不在当前板级构建链中，按 backlog
+   归档处理，不纳入本审计修复范围。
 
 ## 5.1 第二轮审计：硬编码与多来源语义
 
@@ -338,9 +344,29 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
 
 仍可继续后续精简（非正确性问题）：
 
-- `stage_config_fingerprint`/`stage_dependency_fingerprint` 的变量/路径清单仍较长，可改为由 stage 描述表生成；
+- `stage_dependency_fingerprint` 的路径清单仍较长，可按 stage 描述表进一步压缩；
 - 存储介质语义在 shell/Make/板端模板多层各有一份（见 5.1 节）；
 - `media/cfg/cfg.mk` 的组件默认开关与 BoardConfig/feature profile 仍分属两层，若需要进一步收敛可改为显式 profile 表。
+
+## 5.3 第四轮审计：继续减少无谓的 sh/mk 逻辑
+
+第四轮进一步删除重复能力与历史兜底，让每一层只保留必要职责：
+
+| 繁复/多余逻辑 | 处理方式 | 验证 |
+| --- | --- | --- |
+| `sysdrv` 同时保留一套 shell 已不使用的 rootfs 镜像打包逻辑：`rootfs_ubi/ext4/jffs2/squashfs/erofs/initramfs` 目标、`SYSDRV_ROOTFS_*` 选择、`ROOTFS_PART_SIZE/NUM`、`ENV_PART_SIZE/OFFSET`、`get_part_info.sh` 调用与工具拷贝 | 删除整条 legacy rootfs 镜像打包和分区大小查询链；`sysdrv rootfs` 只负责准备/构建 rootfs 树，镜像统一由 `project/scripts/lib/mkimg.sh` 生成；删除 `get_part_info.sh` | `make -C sysdrv printvars/info/help` 与 `build.sh rootfs` 正常；重建 `rootfs` 和 `firmware` 通过 |
+| `sysdrv/mk/config.mk` 重复定义 `SYSDRV_JOBS`、无用的 `SYSDRV_LIB_TYPE ?= glibc`、`RK_*` 多层 `ifneq` 映射和空值分支 | `SYSDRV_JOBS` 仅由 `Makefile.param` 统一处理；映射改为直接 `$(or ...)`/赋值；删除 `SYSDRV_ROOTFS_*`、`CONFIG_SYSDRV_PARTITION`、mkfs 工具别名和 `SYSDRV_ROOTFS_OUT_IMAGE` | `make -C sysdrv printvars VARS=...` 输出正常；UVC 全阶段重建通过 |
+| `stage_config_fingerprint` 为每个阶段维护独立的变量白名单（约 70 行），容易与新增配置漏同步 | 删除按阶段变量白名单；所有 stage stamp 的配置列统一使用 `board_config_fingerprint`（整份 `inputs.mk` + `paths.mk` 摘要），阶段输入列继续按源文件计算 | 当前 UVC 重建后 5 个输入阶段 stamp 首列一致；firmware 校验通过 |
+| `project/build.sh` 每次构建都自动执行宿主依赖扫描；`board.sh` 的 `build_check_power_domain` 通过多次 `dtc/grep/eval` 解析 DTB 并在 `info`/`allsave` 中输出冗长提示并产生临时文件 | 删除 `build_check_power_domain`；宿主依赖检查只在显式 `./build.sh check` 时执行；清理 usage 辅助函数里无意义的 `finish_build` 调用 | `help`/`info`/`check`/`config` 及全部 16 target `info` 通过；普通阶段构建日志不再重复检查 |
+| `media/rockit`、`media/isp`、`media/ive` 内部再次递归构建依赖组件，`media/samples/*` 又反向递归调用顶层 `media_libs`，与 `media/Makefile` 的依赖图重复并存在并行竞争风险 | 删除组件和 samples 内的反向递归依赖，只在 `media/Makefile` 保留单一组件依赖图 | 删除最终 media 输出后重建完整 `media` 成功并打包 firmware 通过 |
+| `partitions.sh` 对每种介质重复拼 root 设备路径；bootargs 解析使用多个 `echo|cut` 子进程；`__PREPARE_BOARD_CFG` 还会提前向 `.env.txt` 写一行再被 `build_env` 覆盖；`RK_KERNEL_CMDLINE_FRAGMENT` 仅为旧展示兼容变量 | 合并介质分支复用设备前缀；改用纯 Bash 参数展开解析分区；让 `build_env` 成为 `.env.txt` 唯一写入方；删除 `RK_KERNEL_CMDLINE_FRAGMENT` 的导出、config 映射和显示 | 当前 UVC `resolved.mk` 仅少该兼容变量，`.env.txt` 始终两行且执行 `config` 后不再被截成一行；分区断言通过 |
+| 其它死变量/重复分支：`project/app/Makefile.param` 的未使用 `RK_APP_TOOLS_MKFS_*`、`media/Makefile.param` 的 `RK_MEDIA_NEED_INSTALL_ROOT_DIR_NAME`、`build.sh` 的未使用 WiFi 配置路径、`hooks.sh` 重复传入已导出 `RK_*`、`package.sh` OEM 目录重复创建 | 删除/合并；hook 仍显式传递未导出的内部 staging 路径 | `hooks.sh` 环境测试通过；`firmware` 打包通过 |
+
+仍可继续后续整理（非正确性问题）：
+
+- stage 依赖摘要目前仍按硬编码路径数组维护，可抽成 stage 描述表；
+- 存储介质→设备节点/挂载参数语义仍跨 shell 与板端模板各有一份（见 5.1 节）；
+- `media/cfg/cfg.mk` 与 board/feature profile 仍为两层默认开关来源。
 
 ## 6. 结论
 

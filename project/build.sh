@@ -152,8 +152,6 @@ RK_PROJECT_PATH_RAMDISK=$RK_PROJECT_OUTPUT/ramdisk
 # Solution kernel output directory is the single source for MCU/FIT hook inputs.
 RK_PROJECT_PATH_FASTBOOT="$RK_PROJECT_OUTPUT/${RK_SOLUTION_KERNEL_OUTPUT_DIR:-fastboot}"
 RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS=$RK_PROJECT_STAGE_DIR/recovery_rootfs
-RK_PROJECT_WIFI_CONFIG=$RK_PROJECT_OUTPUT/wifi/wpa_supplicant.conf
-WIFI_CONFIG_FILE=$RK_PROJECT_WIFI_CONFIG
 
 export PATH=$RK_PROJECT_PATH_PC_TOOLS:$PATH
 
@@ -275,9 +273,8 @@ done
 command_key=${command_key:-allsave}
 command_name=${command_name:-build_allsave}
 
-if [ "$command_name" != "build_check" ]; then
-	build_check
-fi
+# Host dependency checks are explicit (`./build.sh check`) instead of running on
+# every build invocation.
 
 # Read-only commands must not create or migrate output directories. Build and
 # clean commands ensure the board-scoped layout and compatibility symlinks.

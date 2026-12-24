@@ -92,7 +92,7 @@ BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filena
   - `mkimage`、`mkenvimage`、`resource_tool`
   - `genromfs`、`mksquashfs`、`unsquashfs`、`mkfs.erofs`、`mkfs.cramfs`、`mkfs.ubifs`、`ubinize`
   - `mkfs_*.sh`（`mkfs_ext4.sh`、`mkfs_ubi.sh`、`mkfs_squashfs.sh`、`mkfs_jffs2.sh`、`mkfs_romfs.sh`、`mkfs_erofs.sh`、`mkfs_initramfs.sh`）
-  - `e2fsprogs` 工具、`lz4`、`get_part_info.sh`、`partition_common.sh`、`repack_bootimg.sh`、`update_dtb_bootargs.sh` 等
+  - `e2fsprogs` 工具、`lz4`、`partition_common.sh`、`repack_bootimg.sh`、`update_dtb_bootargs.sh` 等
 - 复制到 `output/boards/<board-id>/build/work/sysdrv/bin/pc/`，并额外复制：
   - `mk-fitimage.sh`
   - `compress_tool`
@@ -154,7 +154,7 @@ make -C sysdrv kernel
 - `sysdrv/source/kernel/boot.its`
 - `sysdrv/tools/pc/uboot_tools/mkimage`（显式 `MKIMAGE=` 传入）
 - 启动参数：由分区/方案 hook 生成的 `SYS_BOOTARGS` 写入 `output/image/.env.txt`
-  （`env.img`）；`RK_KERNEL_CMDLINE_FRAGMENT` 目前只是兼容展示字段，不参与内核编译
+  （`env.img`）；内核构建不读取启动参数模板，也不再维护仅用于展示的兼容变量
 - 内核 out 目录：`<RK_WORK_DIR>/objs_kernel/`（`SYSDRV_KERNEL_OBJS_OUTPUT_DIR`）
   - recovery 构建时使用 `<RK_WORK_DIR>/objs_kernel_recovery/`
 - solution kernel source overlay（如 fastboot 的 `solutions/fastboot/kernel/prebuilt/`，
@@ -439,7 +439,7 @@ legacy busybox:    rootfs_prepare  pctools  legacy_rootfs_base  busybox  boardto
 
 - `build_firmware` 检查 stage stamp：`uboot`、`kernel`、`driver`、`rootfs`、`media`；
   `RK_ENABLE_RECOVERY=y` 时额外检查 `recovery`
-- 每个 stage stamp 记录该阶段筛选后的配置指纹 + 阶段输入文件内容摘要；缺失、配置
+- 每个 stage stamp 记录统一板级配置快照摘要 + 阶段输入文件内容摘要；缺失、配置
   变化或输入变化直接失败，提示先执行对应构建命令。`clean <stage>` 会同步删除对应
   stamp（`clean kernel` 同时删除 `kernel`/`driver` 的 stamp）
 - 工具脚本同步：打包/打包前会调用 `ensure_pc_tools`，如果板级 `pc/` 中工具缺失则
@@ -619,31 +619,20 @@ output/
   output/boards/<board-id>/build/out/stamps/<stage>.stamp
   # 兼容路径：output/out/stamps/<stage>.stamp
   ```
-- stamp 第一列为**按阶段筛选的配置指纹**（`stage_config_fingerprint`），第二列为阶段输入文件摘要：
-  - 第一列只散列该阶段实际消费的变量，而不是整份 `inputs.mk`/`paths.mk`：
-    - `uboot`：`RK_ARCH`/`RK_CHIP`/`RK_TOOLCHAIN_CROSS`/`RK_BOOT_MEDIUM`、`RK_UBOOT_*`、`RK_NAND_*`；
-    - `kernel`：架构/芯片/工具链/启动介质、`RK_KERNEL_DTS`/`RK_KERNEL_DEFCONFIG*`、
-      `RK_SOLUTION_KERNEL_*`、`RK_SOLUTION_DTS_FRAGMENTS`；
-    - `rootfs`：架构/芯片/工具链/启动介质、`LF_TARGET_ROOTFS`、`RK_BUILDROOT_DEFCONFIG`、
-      `RK_POST_OVERLAY`、`RK_BUILDROOT_FRAGMENTS`、`RK_SOLUTION_BUILDROOT_FRAGMENTS`、hook 配置、
-      `RK_SOLUTION_MODULE_LOADER` 及 boardtools 相关 `RK_ENABLE_*`（RNDIS/rockchip_test/
-      OTA/EUDEV/ADBD/GDB/STRACE）；
-    - `media`：架构/芯片/工具链、`RK_BUILD_VERSION_TYPE`、`RK_ENABLE_SAMPLE`、
-      `RK_MEDIA_SAMPLE_STATIC_LINK` 以及 BoardConfig 导出的所有 `CONFIG_*`；
-    - `driver`：架构/芯片/工具链/启动介质、Wi-Fi/Motor/Fastboot 开关、内核 defconfig/fragment
-      与 solution kernel patch/overlay。
-    - 其他阶段（`firmware`/`env`/`meta`/`recovery` 等）保留整份配置快照指纹；
-      `RK_JOBS` 等派生路径/运行期状态不进入阶段配置指纹。
-  - 第二列为阶段输入文件内容摘要：
-    - `uboot` = U-Boot DTS/defconfig/fragment、`project/patches/uboot`、
-      `build-dtb.sh`/`sync-patched-source.sh`；
+- stamp 第一列为**板级配置快照摘要**（`board_config_fingerprint`，由 `inputs.mk` +
+  `paths.mk` 计算），第二列为**阶段输入文件内容摘要**（`stage_dependency_fingerprint`）：
+  - 第一列对所有阶段使用同一份配置快照；任何 BoardConfig/profile/feature/solution
+    或派生分区配置变化都会使已有 stage stamp 失效，避免维护分散的变量白名单；这是
+    偏保守但更简单、不会漏检的取舍；
+  - 第二列按阶段散列输入文件：
+    - `uboot` = U-Boot 板级配置、`project/patches/uboot`、`build-dtb.sh`/`sync-patched-source.sh`；
     - `kernel` = DTS/DTSI、kernel config fragment、`project/patches/linux`、
       solution kernel、`build-dtb.sh`/`sync-patched-source.sh`；
     - `rootfs` = `project/buildroot`、`rootfs/overlays`、`patches/buildroot`、
-      fragment 合并脚本、solution rootfs/scripts；legacy BusyBox 时还包括
-      `sysdrv/tools/board` 与 `sysdrv/legacy/rootfs.mk`；
+      fragment 合并脚本、solution rootfs/modules/hooks/buildroot/scripts；legacy BusyBox
+      时还包括 `sysdrv/tools/board` 与 `sysdrv/legacy/rootfs.mk`；
     - `driver` = 内核配置/patch、solution kernel/modules、`sysdrv/drv_ko`；
-    - `media` = media Makefile/Makefile.param/cfg/package Makefiles（C 源码/预编译资源
+    - `media` = media Makefile/Makefile.param/cfg/组件 Makefile（C 源码/预编译资源
       不在摘要内，改源码后需显式重建 `./build.sh media`）。
 - `stage` 包括：
   `uboot`、`kernel`、`driver`（modules）、`rootfs`、`sysdrv`、`recovery`、`media`、`meta`、`env`、`tool`、`ota`、`updateimg`、`firmware` 等
@@ -651,11 +640,10 @@ output/
 - `build_firmware` 在打包前检查 `uboot`、`kernel`、`driver`、`rootfs`、`media`
   （`RK_ENABLE_RECOVERY=y` 时还包括 `recovery`）：
   - stamp 缺失：直接失败
-  - 对应阶段配置变量变化（例如修改 DTS 只使 `kernel` 失效；修改 overlay 只使 `rootfs`
-    失效；修改 U-Boot fragment 只使 `uboot` 失效；修改 media `CONFIG_*` 只使 `media`
-    失效）：直接失败
-  - 阶段输入文件内容变化（例如直接修改 DTS、kernel fragment、overlay、patch、
-    `sysdrv/drv_ko` 源码）：直接失败
+  - 板级配置快照变化（任一 BoardConfig/profile/feature/solution 变化）：直接失败；
+    需重建所有作为固件输入的阶段，避免跨阶段配置漂移漏检
+  - 对应阶段输入文件内容变化（例如修改 DTS 只影响 `kernel`，修改 U-Boot fragment
+    只影响 `uboot`，修改 overlay 只影响 `rootfs`）：由第二列摘要直接失败
   - 必须重建对应阶段（`./build.sh uboot|kernel|modules|rootfs|media`）后再执行
     `./build.sh firmware`。
 - `clean` 与 stamp 的关系：`./build.sh clean <stage>` 会在删除阶段产物的同时删除对应

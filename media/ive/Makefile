@@ -31,7 +31,7 @@ PKG_CONF_OPTS += -DCMAKE_NO_SYSTEM_FROM_IMPORTED=ON
 #
 
 ifeq ($(CONFIG_RK_IVE),y)
-PKG_TARGET := rockit-build ive-build
+PKG_TARGET := ive-build
 endif
 
 ifeq ($(PKG_BIN),)
@@ -41,9 +41,6 @@ endif
 all: $(PKG_TARGET)
 	$(call MAROC_COPY_PKG_TO_MEDIA_OUTPUT, $(RK_MEDIA_OUTPUT), $(PKG_BIN))
 	@echo "build $(PKG_NAME) done"
-
-rockit-build:
-	@test ! -d $(RK_MEDIA_TOP_DIR)/rockit || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR)/rockit
 
 ive-build:
 	@test ! -d $(CURRENT_DIR)/$(PKG_NAME) || \

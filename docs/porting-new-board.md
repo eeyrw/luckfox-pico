@@ -613,9 +613,9 @@ cd /home/yuan/luckfox-pico
 [build-and-flash.md](build-and-flash.md#3-编译) 的“按修改内容重跑必要阶段”表。
 
 `firmware` 打包前检查 `uboot`/`kernel`/`driver`/`rootfs`/`media`（启用 recovery 时再加
-`recovery`）的 stage stamp：对应阶段的配置指纹或输入摘要（DTS、fragment、overlay、
+`recovery`）的 stage stamp：板级配置快照摘要或阶段输入摘要（DTS、fragment、overlay、
 patch、模块源码等）不一致会直接失败，不会静默打包旧产物；无改动时只重新打包镜像。
-各阶段配置指纹只包含该阶段消费的变量，改 DTS 不会使 U-Boot/rootfs/media 失效。清理
+配置变化会使已有 stamp 全部失效（简单保守）；只改 DTS/U-Boot fragment/overlay 等源文件时按阶段输入摘要定位受影响阶段。清理
 命令会同步删除对应 stamp；谨慎使用 `clean all`，它会删除 `.BoardConfig.mk`、输出和
 生成文件。完整审计见 [build-system-audit.md](build-system-audit.md)。
 

@@ -119,7 +119,6 @@ function parse_partition_file() {
 		exit 1
 		;;
 	esac
-	echo "${RK_PARTITION_ARGS}" >"$ENV_CFG_FILE"
 
 	mkdir -p "$(dirname "$RK_PROJECT_FILE_ROOTFS_SCRIPT")"
 	cat >"$RK_PROJECT_FILE_ROOTFS_SCRIPT" <<EOF
@@ -133,9 +132,11 @@ EOF
 
 	SYS_BOOTARGS="sys_bootargs="
 	for part in $GLOBAL_PARTITIONS; do
-		part_size=$(echo $part | cut -d '@' -f1)
-		part_offset=$(echo $part | cut -d '(' -f1 | cut -d '@' -f2)
-		part_name=$(echo $part | cut -d '(' -f2 | cut -d ')' -f1)
+		part_size=${part%%@*}
+		part_name="${part#*(}"
+		part_name=${part_name%)*}
+		part_offset=${part#*@}
+		part_offset=${part_offset%%(*}
 
 		if [[ $part_size =~ "-" ]]; then
 			part_name=${part_name%%:*}
@@ -154,39 +155,22 @@ EOF
 			fi
 		fi
 
-		if [[ ${part_name%_[ab]} == "rootfs" || ${part_name%_[ab]} == "system" ]]; then
+		case "${part_name%_[ab]}" in
+		rootfs | system)
 			case $RK_BOOT_MEDIUM in
-			emmc)
+			emmc | sd_card | spi_nor)
 				if [ "$ramdisk_boot" = "y" ]; then
 					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/rd0"
 				else
-					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/mmcblk0p${part_num}"
-				fi
-				;;
-			sd_card)
-				if [ "$ramdisk_boot" = "y" ]; then
-					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/rd0"
-				else
-					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/mmcblk1p${part_num}"
-				fi
-				;;
-			spi_nor)
-				if [ "$ramdisk_boot" = "y" ]; then
-					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/rd0"
-				else
-					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/mtdblock${part_num}"
+					SYS_BOOTARGS="${SYS_BOOTARGS} root=/dev/${storage_dev_prefix}${part_num}"
 				fi
 				;;
 			spi_nand | slc_nand)
 				SYS_BOOTARGS="${SYS_BOOTARGS} ubi.mtd=${part_num}"
 				;;
-			*)
-				msg_error "Not support storage medium type: $RK_BOOT_MEDIUM"
-				finish_build
-				exit 1
-				;;
 			esac
-		fi
+			;;
+		esac
 
 		echo "ln -sf /dev/${storage_dev_prefix}${part_num} ${part_name}" >>"$RK_PROJECT_FILE_ROOTFS_SCRIPT"
 		part_num=$((part_num + 1))
@@ -234,7 +218,7 @@ function __GET_TARGET_PARTITION_FS_TYPE() {
 		ext[234] | jffs2 | squashfs | ubifs | cramfs | romfs | erofs) ;;
 		initramfs)
 			export OUTPUT_SYSDRV_RAMDISK_DIR=$RK_PROJECT_PATH_RAMDISK
-			[[ $part_name =~ "boot" ]] && GLOBAL_INITRAMFS_BOOT_NAME=$part_name
+			case "$part_name" in *boot*) GLOBAL_INITRAMFS_BOOT_NAME=$part_name ;; esac
 			;;
 		*)
 			msg_error "Invalid Parameter,Check $(realpath $BOARD_CONFIG):RK_PARTITION_FS_TYPE_CFG !!!"
@@ -242,14 +226,12 @@ function __GET_TARGET_PARTITION_FS_TYPE() {
 			;;
 		esac
 
-		if [[ $part_name =~ "rootfs" || $part_name =~ "system" ]]; then
+		case "${part_name%_[ab]}" in
+		rootfs | system)
 			GLOBAL_ROOT_FILESYSTEM_NAME=${part_name%_[ab]}
 			export RK_PROJECT_ROOTFS_TYPE=$part_fs_type
 			case $RK_BOOT_MEDIUM in
-			emmc | sd_card)
-				SYS_BOOTARGS="$SYS_BOOTARGS rootfstype=$part_fs_type"
-				;;
-			spi_nor)
+			emmc | sd_card | spi_nor)
 				SYS_BOOTARGS="$SYS_BOOTARGS rootfstype=$part_fs_type"
 				;;
 			spi_nand | slc_nand)
@@ -274,19 +256,14 @@ function __GET_TARGET_PARTITION_FS_TYPE() {
 					;;
 				esac
 				;;
-			*)
-				msg_error "Not support storage medium type: $RK_BOOT_MEDIUM"
-				finish_build
-				exit 1
-				;;
 			esac
-		fi
-
-		if [[ $part_name =~ "oem" ]]; then
+			;;
+		oem)
 			GLOBAL_OEM_NAME=${part_name%_[ab]}
 			export RK_PROJECT_OEM_FS_TYPE=$part_fs_type
 			[[ $RK_BUILD_APP_TO_OEM_PARTITION != "y" ]] && continue
-		fi
+			;;
+		esac
 
 		if [ "$part_name" = "userdata" -a "$RK_ENABLE_RECOVERY" = "y" ]; then
 			echo "mount_part $part_name $part_mountpoint $part_fs_type ;" >>"$RK_PROJECT_FILE_RECOVERY_SCRIPT"
@@ -333,5 +310,4 @@ function __PREPARE_BOARD_CFG() {
 	fi
 
 	__GET_BOOTARGS_FROM_BOARD_CFG
-	export RK_KERNEL_CMDLINE_FRAGMENT=${SYS_BOOTARGS#sys_bootargs=}
 }

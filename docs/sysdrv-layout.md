@@ -61,12 +61,12 @@ sysdrv/
 | 文件 | 目标/职责 |
 | --- | --- |
 | `targets.mk` | `clean`、`distclean`、`info`、`help`（默认 `help`）；不再提供旧的 `all` 组合编排 |
-| `config.mk` | 板级配置到 `SYSDRV_*` 的映射、编译落盘路径、分区变量、驱动模块路径 |
+| `config.mk` | 板级配置到 `SYSDRV_*` 的映射、编译落盘路径、驱动模块路径（不再计算分区大小/生成 rootfs 镜像） |
 | `prepare.mk` | `prepare`：创建 `SYSDRV_DIR_OUT_{IMAGE,BOARD,PC,ROOTFS}` |
 | `uboot.mk` | `uboot_prepare_src`（建板级 `build/work/uboot/u-boot` 与 `rkbin`，应用 `project/patches/uboot/`）、`uboot`：调用工作树 `make.sh`，复制 `uboot.img`、`idblock.img`、`download.bin` |
 | `kernel.mk` | `kernel_prepare_src`（从 vendor 基线建板级 `build/work/kernel_src` 并应用 `project/patches/linux/`）、`kernel`、`kernel_menuconfig`、`kernel_savedefconfig`、`kernel_clean` |
 | `buildroot.mk` | `rootfs_prepare`、`buildroot_create`、`buildroot`、`buildroot_menuconfig`、`buildroot_savedefconfig`、`buildroot_clean` |
-| `rootfs.mk` | `rootfs`：在 `build/work/sysdrv/rootfs_<libc>_<chip>/` 生成 rootfs（Buildroot 前置 `rootfs_prepare pctools buildroot`；legacy 前置 `rootfs_prepare pctools legacy_rootfs_base busybox boardtools`，不再包含 `drv`）、`strip` |
+| `rootfs.mk` | `rootfs`：在 `build/work/sysdrv/rootfs_<libc>_<chip>/` 生成 rootfs 树（Buildroot 前置 `rootfs_prepare pctools buildroot`；legacy 前置 `rootfs_prepare pctools legacy_rootfs_base busybox boardtools`，不再包含 `drv`）、`strip`；分区镜像统一由 `project/scripts/lib/mkimg.sh` 生成 |
 | `tools.mk` | `pctools`、`boardtools` 及其 clean；包含 `tools/pc`、`tools/board` 的聚合 Makefile |
 | `drv.mk` | `drv`：编译内核模块并安装外置驱动到 `SYSDRV_KERNEL_MOD_PATH`、`drv_clean` |
 | `clean.mk` | `out_clean`、`printvars`（调试变量打印） |
@@ -167,7 +167,7 @@ sysdrv/
 - `cramfs_tool/`：`mkfs.cramfs`
 - `genromfs/`：`genromfs`、`mkfs_romfs.sh`
 - `initramfs/`：`mkfs_initramfs.sh`
-- `toolkits/`：分区解析 `partition_common.sh`、`get_part_info.sh`、`lz4`、
+- `toolkits/`：分区解析 `partition_common.sh`、`lz4`、
   `resource_tool`、`repack_bootimg.sh`、`update_dtb_bootargs.sh` 等
 
 这些工具在 `build.sh` 中通过 `RK_PROJECT_PATH_PC_TOOLS` 使用；`sysdrv/Makefile.param`
@@ -235,8 +235,8 @@ make -C sysdrv distclean
 - `kernel_menuconfig`/`kernel_savedefconfig` 使用 `arch/$(ARCH)/configs`；kernel DTB/
   镜像名与 `build-dtb.sh` 的 rockchip DTS include 已按 arm/arm64 分支统一，U-Boot
   2017.09 路径仍面向当前 ARM32 板型。
-- 配置校验：`config.mk` 的 rootfs 大小校验已改为 `filter` + growup 判断：
-  `rootfs:-:...` 的 SD 卡布局允许 `ROOTFS_PART_SIZE=FAIL`，真正缺少 rootfs 分区时才报错。
+- 分区校验/镜像大小：统一由 `project/scripts/lib/{partitions,mkimg}.sh` 处理；
+  `sysdrv/mk/config.mk` 不再查询分区大小、维护 rootfs 打包目标或保留历史 `rootfs_*` 辅助目标。
 - 单一来源：Buildroot/kernel/U-Boot 版本在 `project/mk/versions.mk`；toolchain 前缀到
   libc/ARCH/CFLAGS 的映射在 `project/mk/toolchain.mk`；启动参数唯一来源是
   `partitions.sh` 生成的 `SYS_BOOTARGS`（`config.mk` 不再重复拼 root= cmdline）。

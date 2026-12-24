@@ -116,7 +116,6 @@ COMM_LIB:
 	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/common
 
 sample-build:
-	@test -f $(RK_MEDIA_OUTPUT)/lib/librockit.so || $(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(RK_MEDIA_TOP_DIR) media_libs
 	@mkdir -p $(SAMPLE_OUT_DIR)/bin
 	@$(MAKE) $(RK_MAKE_JOBS_FLAG) COMM_LIB
 	@$(MAKE) $(RK_MAKE_JOBS_FLAG) -C $(CURRENT_DIR)/audio;

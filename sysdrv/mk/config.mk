@@ -3,63 +3,28 @@
 ################################################################################
 # Board-scoped sysdrv output directory (may be preset by board.mk/build.sh).
 SYSDRV_OUT_DIR ?= $(SYSDRV_DIR)/out
-# SYSDRV_BUILD_VERSION (RELEASE/DEBUG)
 SYSDRV_BUILD_VERSION ?= RELEASE
 ifneq ($(RK_BUILD_VERSION_TYPE),)
 SYSDRV_BUILD_VERSION := $(RK_BUILD_VERSION_TYPE)
 endif
 
-ifneq ($(RK_JOBS),)
-SYSDRV_JOBS := $(RK_JOBS)
-endif
-
 ifneq ($(RK_TOOLCHAIN_CROSS),)
-SYSDRV_CROSS:= $(RK_TOOLCHAIN_CROSS)
+SYSDRV_CROSS := $(RK_TOOLCHAIN_CROSS)
 endif
 
-SYSDRV_LIB_TYPE ?= glibc
-
-ifneq ($(RK_BUILDROOT_DEFCONFIG),)
-BUILDROOT_DEFCONFIG := $(RK_BUILDROOT_DEFCONFIG)
-endif
-ifeq ($(BUILDROOT_DEFCONFIG),)
-BUILDROOT_DEFCONFIG := luckfox_pico_defconfig
-endif
-
-
-SYSDRV_ROOTFS_FS_TYPE ?= $(fs_type)
-ifneq ($(RK_ROOTFS_FS_TYPE),)
-SYSDRV_ROOTFS_FS_TYPE := $(RK_ROOTFS_FS_TYPE)
-endif
-
-SYSDRV_ROOTFS_FS_COMP ?= $(fs_comp)
-ifneq ($(RK_ROOTFS_FS_COMP),)
-SYSDRV_ROOTFS_FS_COMP := $(RK_ROOTFS_FS_COMP)
-endif
-
-ifneq ($(RK_BOOT_MEDIUM),)
-BOOT_MEDIUM := $(RK_BOOT_MEDIUM)
-endif
-
+BOOT_MEDIUM := $(or $(RK_BOOT_MEDIUM),$(BOOT_MEDIUM))
 ifeq ($(BOOT_MEDIUM),)
 $(error RK_BOOT_MEDIUM is not configured; run ./build.sh config after selecting a BoardConfig)
 endif
 
-ifneq ($(RK_KERNEL_DTS),)
-KERNEL_DTS := $(RK_KERNEL_DTS)
-endif
-ifneq ($(RK_KERNEL_DEFCONFIG),)
-KERNEL_CFG := $(RK_KERNEL_DEFCONFIG)
-endif
-ifneq ($(RK_KERNEL_DEFCONFIG_FRAGMENT),)
-KERNEL_CFG_FRAGMENT := $(RK_KERNEL_DEFCONFIG_FRAGMENT)
-endif
-ifneq ($(RK_UBOOT_DEFCONFIG),)
-UBOOT_CFG := $(RK_UBOOT_DEFCONFIG)
-endif
-ifneq ($(RK_UBOOT_DEFCONFIG_FRAGMENT),)
-UBOOT_CFG_FRAGMENT := $(RK_UBOOT_DEFCONFIG_FRAGMENT)
-endif
+# Board configuration values are authoritative; direct make overrides remain
+# available through the legacy KERNEL_/UBOOT_ variables.
+KERNEL_DTS := $(or $(RK_KERNEL_DTS),$(KERNEL_DTS))
+KERNEL_CFG := $(or $(RK_KERNEL_DEFCONFIG),$(KERNEL_CFG))
+KERNEL_CFG_FRAGMENT := $(or $(RK_KERNEL_DEFCONFIG_FRAGMENT),$(KERNEL_CFG_FRAGMENT))
+UBOOT_CFG := $(or $(RK_UBOOT_DEFCONFIG),$(UBOOT_CFG))
+UBOOT_CFG_FRAGMENT := $(or $(RK_UBOOT_DEFCONFIG_FRAGMENT),$(UBOOT_CFG_FRAGMENT))
+BUILDROOT_DEFCONFIG := $(or $(RK_BUILDROOT_DEFCONFIG),$(BUILDROOT_DEFCONFIG),luckfox_pico_defconfig)
 
 ifneq ($(RK_NAND_PAGE_SIZE),)
 UBOOT_NAND_PAGE_SIZE := $(shell echo $$(($(RK_NAND_PAGE_SIZE))))
@@ -68,19 +33,8 @@ ifneq ($(RK_NAND_BLOCK_SIZE),)
 UBOOT_NAND_BLOCK_SIZE := $(shell echo $$(($(RK_NAND_BLOCK_SIZE) / 1024)))
 endif
 
-ifneq ($(RK_PROJECT_OUTPUT_IMAGE),)
 OUTPUT_IMAGE_PATH := $(RK_PROJECT_OUTPUT_IMAGE)
-else
-OUTPUT_IMAGE_PATH :=
-endif
-
-# Installed sysdrv artifacts already live under SYSDRV_OUT_DIR; project
-# packaging reads them directly instead of mirroring them to out/sysdrv_out.
-ifneq ($(RK_PROJECT_PATH_BOARD_BIN),)
 OUTPUT_BOARD_BIN_PATH := $(RK_PROJECT_PATH_BOARD_BIN)
-else
-OUTPUT_BOARD_BIN_PATH :=
-endif
 ifneq ($(OUTPUT_SYSDRV_RAMDISK_DIR),)
 SYSDRV_RAMDISK_DIR := $(OUTPUT_SYSDRV_RAMDISK_DIR)
 else
@@ -116,85 +70,6 @@ else
 LEGACY_ROOTFS_CLEAN_TARGETS :=
 endif
 
-ifneq ($(RK_PARTITION_CMD_IN_ENV),)
-CONFIG_SYSDRV_PARTITION := $(RK_PARTITION_CMD_IN_ENV)
-endif
-
-CONFIG_SYSDRV_PARTITION ?=
-ROOTFS_PART_SIZE ?= $(shell $(SYSDRV_DIR)/tools/pc/toolkits/get_part_info.sh \
-					PART_SIZE "$(CONFIG_SYSDRV_PARTITION)" rootfs)
-ROOTFS_PART_NUM ?= $(shell $(SYSDRV_DIR)/tools/pc/toolkits/get_part_info.sh \
-				   PART_NUM "$(CONFIG_SYSDRV_PARTITION)" rootfs $(BOOT_MEDIUM))
-ENV_PART_SIZE ?= $(shell $(SYSDRV_DIR)/tools/pc/toolkits/get_part_info.sh \
-				 PART_SIZE "$(CONFIG_SYSDRV_PARTITION)" env)
-ENV_PART_OFFSET ?= $(shell $(SYSDRV_DIR)/tools/pc/toolkits/get_part_info.sh \
-				   PART_OFFSET "$(CONFIG_SYSDRV_PARTITION)" env)
-
-ifneq ($(filter ext4 ext2 jffs2 squashfs ubifs erofs,$(RK_PROJECT_ROOTFS_TYPE)),)
-ifeq ($(ROOTFS_PART_SIZE),FAIL)
-# A growup ("-") rootfs partition legitimately reports FAIL for PART_SIZE;
-# only flag it when the partition is missing altogether.
-ifeq ($(ROOTFS_PART_NUM),FAIL)
-$(error ## ROOTFS_PART_SIZE is invalid)
-endif
-endif
-endif
-ifneq ($(findstring FAIL,$(ENV_PART_SIZE)),)
-$(warning ## ENV_PART_SIZE is invalid)
-endif
-ifneq ($(findstring FAIL,$(ENV_PART_OFFSET)),)
-$(warning ## ENV_PART_OFFSET is invalid)
-endif
-
-ifneq ($(findstring $(BOOT_MEDIUM),spi_nand slc_nand),)
-SYSDRV_ROOTFS_BUILD_TARGET := rootfs_ubi
-ifeq ($(SYSDRV_ROOTFS_FS_TYPE),)
-SYSDRV_ROOTFS_FS_TYPE := ubifs
-endif
-endif
-
-ifeq ($(BOOT_MEDIUM), emmc)
-SYSDRV_ROOTFS_BUILD_TARGET := rootfs_ext4
-ifeq ($(SYSDRV_ROOTFS_FS_TYPE),)
-SYSDRV_ROOTFS_FS_TYPE := ext4
-endif
-endif
-
-ifeq ($(BOOT_MEDIUM), sd_card)
-SYSDRV_ROOTFS_BUILD_TARGET := rootfs_ext4
-ifeq ($(SYSDRV_ROOTFS_FS_TYPE),)
-SYSDRV_ROOTFS_FS_TYPE := ext4
-endif
-endif
-
-ifeq ($(BOOT_MEDIUM), spi_nor)
-SYSDRV_ROOTFS_BUILD_TARGET := rootfs_jffs2
-ifeq ($(SYSDRV_ROOTFS_FS_TYPE),)
-SYSDRV_ROOTFS_FS_TYPE := jffs2
-endif
-endif
-
-# Bootargs have a single source in project/scripts/lib/partitions.sh
-# (SYS_BOOTARGS -> RK_KERNEL_CMDLINE_FRAGMENT -> env.img/.env.txt). Keep this
-# variable only as a display/compatibility mirror; do not derive root= here.
-ifneq ($(RK_KERNEL_CMDLINE_FRAGMENT),)
-KERNEL_CMDLINE_FRAGMENT := $(RK_KERNEL_CMDLINE_FRAGMENT)
-endif
-ifeq ($(SYSDRV_ROOTFS_FS_TYPE),squashfs)
-SYSDRV_ROOTFS_BUILD_TARGET := rootfs_squashfs
-ifneq ($(findstring $(BOOT_MEDIUM),spi_nand slc_nand),)
-SYSDRV_ROOTFS_BUILD_TARGET := rootfs_ubi
-endif
-endif
-
-ifeq ($(SYSDRV_ROOTFS_FS_TYPE),initramfs)
-SYSDRV_ROOTFS_BUILD_TARGET := rootfs_initramfs
-endif
-
-
-# TODO: rename defconfig with BOOT_MEDIUM
-KERNEL_CFG ?=
-KERNEL_DTS ?=
 # Vendor sources stay pristine; the build applies project patches in a
 # board-local hardlink worktree under <board work>/kernel_src.
 KERNEL_VENDOR_DIR := $(SYSDRV_DIR)/source/kernel
@@ -208,9 +83,10 @@ KERNEL_DTS_ARCH_SUBDIR := arch/$(ARCH)/boot/dts
 endif
 KERNEL_DTB := $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/$(KERNEL_DTS_ARCH_SUBDIR)/$(KERNEL_DTS:dts=dtb)
 
-TOOLCHAIN_FILE := $(shell which $(SYSDRV_CROSS)-gcc )
+TOOLCHAIN_FILE := $(shell which $(SYSDRV_CROSS)-gcc)
 TOOLCHAIN_DIR := $(shell dirname $(shell dirname $(TOOLCHAIN_FILE)))
-TOOLCHAIN_RUNTIME_LIB:=runtime_lib
+TOOLCHAIN_RUNTIME_LIB := runtime_lib
+TOOLCHAIN_RUNTIME_LIB_C := lib.tar.bz2
 
 RKBIN_DIR := $(SYSDRV_DIR)/source/uboot/rkbin
 UBOOT_VENDOR_DIR := $(SYSDRV_DIR)/source/uboot/u-boot
@@ -229,9 +105,6 @@ UBOOT_COMPILE_MAKE_OPTS ?= --spl-new $(SYSDRV_UBOOT_RKBIN_OVERLAY_INI)
 else
 UBOOT_COMPILE_MAKE_OPTS ?= --spl-new
 endif
-
-UBOOT_CFG ?=
-UBOOT_CFG_FRAGMENT ?=
 
 # Board-level DTS/config fragments live outside the vendor kernel/U-Boot
 # trees under project/boards/<soc>/<board>/ and .../common/. Solution
@@ -295,15 +168,6 @@ BUILDROOT_FRAGMENT_PATHS := $(foreach f,$(BUILDROOT_ALL_FRAGMENTS),$(if $(filter
 $(foreach f,$(RK_BUILDROOT_FRAGMENTS),$(if $(wildcard $(if $(filter /%,$(f)),$(f),$(SDK_PROJECT_DIR)/$(f))),,$(error Buildroot fragment not found: $(f))))
 $(foreach f,$(RK_SOLUTION_BUILDROOT_FRAGMENTS),$(if $(wildcard $(if $(filter /%,$(f)),$(f),$(SDK_PROJECT_DIR)/$(f))),,$(error Solution Buildroot fragment not found: $(f))))
 
-TOOLCHAIN_RUNTIME_LIB_C:=lib.tar.bz2
-
-EXT4_TOOL:=mkfs_ext4.sh
-UBI_TOOL:=mkfs_ubi.sh
-SQUASHFS_TOOL:=mkfs_squashfs.sh
-JFFS2_TOOL:=mkfs_jffs2.sh
-EROFS_TOOL:=mkfs_erofs.sh
-INITRAMFS_TOOL:=mkfs_initramfs.sh
-
 export OUT_BOARD:=board_$(SYSDRV_LIB_TYPE)_$(CHIP)
 export OUT_IMAGE:=image_$(SYSDRV_LIB_TYPE)_$(CHIP)
 export OUT_ROOTFS:=rootfs_$(SYSDRV_LIB_TYPE)_$(CHIP)
@@ -313,9 +177,7 @@ SYSDRV_DIR_OUT_BOARD := $(SYSDRV_OUT_DIR)/bin/$(OUT_BOARD)
 SYSDRV_DIR_OUT_PC := $(SYSDRV_OUT_DIR)/bin/pc
 SYSDRV_DIR_OUT_ROOTFS ?= $(SYSDRV_OUT_DIR)/$(OUT_ROOTFS)
 
-SYSDRV_KERNEL_MOD_PATH:=$(SYSDRV_OUT_DIR)/kernel_drv_ko
-SYSDRV_ROOTFS_OUT_IMAGE := $(SYSDRV_DIR_OUT_IMAGE)/rootfs_base.img
-
+SYSDRV_KERNEL_MOD_PATH := $(SYSDRV_OUT_DIR)/kernel_drv_ko
 SYSDRV_RAMDISK_DIR ?= $(SYSDRV_DIR_OUT_BOARD)
 
 export SYSDRV_DIR_OUT_PC
@@ -323,12 +185,4 @@ export SYSDRV_DIR_OUT_BOARD
 export SYSDRV_DIR_OUT_ROOTFS
 
 export SYSDRV_KERNEL_MOD_PATH
-################################################################################
-##   Check Configuraton
-################################################################################
-ifeq ($(ROOTFS_PART_SIZE),0)
-$(warning Check ROOTFS_PART_SIZE is 0 on $(CONFIG_SYSDRV_PARTITION))
-# default build rootfs partition size 32MB
-ROOTFS_PART_SIZE := 32*0x100000
-endif
 

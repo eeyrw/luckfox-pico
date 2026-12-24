@@ -49,10 +49,9 @@ load_solution uvc
 | `manifest.txt` | target/source、board 组合、DTS、分区表、solution kernel patches/overlays 摘要 |
 
 `inputs.mk` 与 `paths.mk` 分离是为了避免把运行期内部路径继续混进用户配置输入；
-`board.mk` 只为直接 `make -C sysdrv/media/app` 保持兼容。stage stamp 不直接散列整份
-`inputs.mk`/`paths.mk`，而是由 `stage_config_fingerprint` 按阶段只散列该阶段消费的
-配置变量（U-Boot/内核/rootfs/media/driver 各自一组，其他阶段保留完整快照）；
-`RK_JOBS` 等派生路径/运行期状态不进入阶段配置指纹。
+`board.mk` 只为直接 `make -C sysdrv/media/app` 保持兼容。stage stamp 的配置列
+直接使用 `board_config_fingerprint` 散列整份 `inputs.mk`/`paths.mk`；任何板级配置
+变化会使已有 stamp 全部失效（安全优先，避免分散的按阶段变量白名单漏检）。
 
 Buildroot 目标可同时使用 `RK_BUILDROOT_FRAGMENTS`（profile/storage 通过
 `project_add_buildroot_fragment` 追加）与 `RK_SOLUTION_BUILDROOT_FRAGMENTS`（solution

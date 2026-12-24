@@ -51,7 +51,6 @@ function build_select_board() {
 function usagemedia() {
 	check_config RK_KERNEL_DTS RK_KERNEL_DEFCONFIG || return 0
 	echo -e "make -C ${SDK_MEDIA_DIR}"
-	finish_build
 }
 
 
@@ -60,27 +59,23 @@ function usagesysdrv() {
 	usageuboot
 	usagekernel
 	usagerootfs
-	finish_build
 }
 
 
 function usagekernel() {
 	check_config RK_KERNEL_DTS RK_KERNEL_DEFCONFIG || return 0
 	echo -e "make kernel -C ${SDK_SYSDRV_DIR} \\n\tKERNEL_CFG=${RK_KERNEL_DEFCONFIG} \\n\tKERNEL_DTS=${RK_KERNEL_DTS} \\n\tKERNEL_CFG_FRAGMENT=${RK_KERNEL_DEFCONFIG_FRAGMENT}"
-	finish_build
 }
 
 
 function usageuboot() {
 	check_config RK_UBOOT_DEFCONFIG || return 0
 	echo -e "make uboot -C ${SDK_SYSDRV_DIR} \\n\tUBOOT_CFG=${RK_UBOOT_DEFCONFIG} \\n\tUBOOT_CFG_FRAGMENT=${RK_UBOOT_DEFCONFIG_FRAGMENT}"
-	finish_build
 }
 
 
 function usagerootfs() {
 	echo -e "make rootfs -C ${SDK_SYSDRV_DIR}"
-	finish_build
 }
 
 
@@ -132,8 +127,6 @@ Generated files:
   output/boards/<id>/build/  - Intermediate build trees/stamps/apps
   output/{image,out,config}  - Compatibility symlinks to the current board
 EOF
-	finish_build
-	exit 0
 }
 
 
@@ -180,78 +173,7 @@ function build_info() {
 		echo "Manifest: ${RK_OUTPUT_ROOT}/config/manifest.txt"
 	fi
 	__SHOW_ACTIVE_CONFIG
-	build_check_power_domain
 }
-
-function build_check_power_domain() {
-	local dump_kernel_dtb_file
-	local tmp_phandle_file
-	local tmp_io_domain_file
-	local tmp_regulator_microvolt_file
-	local tmp_final_target
-	local tmp_none_item
-	local kernel_file_dtb_dts
-
-	if [ ! -f "${RK_PROJECT_PATH_BOARD_BIN}/${RK_KERNEL_DTS/%.dts/.dtb}" ]; then
-		echo "Not found ${RK_PROJECT_PATH_BOARD_BIN}/${RK_KERNEL_DTS/%.dts/.dtb}, ignore"
-		return
-	fi
-	kernel_file_dtb_dts="${RK_PROJECT_PATH_BOARD_BIN}/${RK_KERNEL_DTS%.dts}"
-
-	dump_kernel_dtb_file=${kernel_file_dtb_dts}.dump.dts
-
-	dtc -I dtb -O dts -o ${dump_kernel_dtb_file} ${kernel_file_dtb_dts}.dtb 2>/dev/null
-	tmp_grep_file=$(mktemp)
-	if ! grep -Pzo "io-domains\s*{(\n|\w|-|;|=|<|>|\"|_|\s|,)*};" $dump_kernel_dtb_file 1>$tmp_grep_file 2>/dev/null; then
-		rm -f $dump_kernel_dtb_file
-		rm -f $tmp_grep_file
-		return 0
-	fi
-	tmp_regulator_microvolt_file=$(mktemp)
-	tmp_io_domain_file=$(mktemp)
-	tmp_final_target=$(mktemp)
-	tmp_phandle_file=$(mktemp)
-	grep -a supply $tmp_grep_file >$tmp_io_domain_file
-	rm -f $tmp_grep_file
-	awk '{print "phandle = " $3}' $tmp_io_domain_file >$tmp_phandle_file
-
-	while IFS= read -r item_phandle && IFS= read -u 3 -r item_domain; do
-		echo "${item_domain% *}" >>$tmp_regulator_microvolt_file
-		tmp_none_item=${item_domain% *}
-		cmds="grep -Pzo \"{(\\n|\w|-|;|=|<|>|\\\"|_|\s)*"$item_phandle\"
-
-		eval "$cmds $dump_kernel_dtb_file | strings | grep "regulator-m..-microvolt" >> $tmp_regulator_microvolt_file" ||
-			eval "sed -i \"/${tmp_none_item}/d\" $tmp_regulator_microvolt_file" && continue
-
-		echo >>$tmp_regulator_microvolt_file
-	done <$tmp_phandle_file 3<$tmp_io_domain_file
-
-	while read -r regulator_val; do
-		if echo ${regulator_val} | grep supply &>/dev/null; then
-			echo -e "\n\n\e[1;33m${regulator_val%*=}\e[0m" >>$tmp_final_target
-		else
-			tmp_none_item=${regulator_val##*<}
-			tmp_none_item=${tmp_none_item%%>*}
-			echo -e "${regulator_val%%<*} \e[1;31m$(($tmp_none_item / 1000))mV\e[0m" >>$tmp_final_target
-		fi
-	done <$tmp_regulator_microvolt_file
-
-	echo -e "\e[41;1;30m PLEASE CHECK BOARD GPIO POWER DOMAIN CONFIGURATION !!!!!\e[0m"
-	echo -e "\e[41;1;30m <<< ESPECIALLY Wi-Fi/Flash/Ethernet IO power domain >>> !!!!!\e[0m"
-	echo -e "\e[41;1;30m Check Node [pmu_io_domains] in the file: ${kernel_file_dtb_dts}.dts \e[0m"
-	echo
-	echo -e "\e[41;1;30m 请再次确认板级的电源域配置！！！！！！\e[0m"
-	echo -e "\e[41;1;30m <<< 特别是Wi-Fi，FLASH，以太网这几路IO电源的配置 >>> ！！！！！\e[0m"
-	echo -e "\e[41;1;30m 检查内核文件 ${kernel_file_dtb_dts}.dts 的节点 [pmu_io_domains] \e[0m"
-	cat $tmp_final_target
-
-	rm -f $dump_kernel_dtb_file
-	rm -f $tmp_phandle_file
-	rm -f $tmp_io_domain_file
-	rm -f $tmp_regulator_microvolt_file
-	rm -f $tmp_final_target
-}
-
 
 function build_check() {
 	common_product_build_tools="${PROJECT_TOP_DIR}/scripts/build-depend-tools.txt"
