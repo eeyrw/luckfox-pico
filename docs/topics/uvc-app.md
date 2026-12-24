@@ -308,9 +308,13 @@ export BOARD_PASSWORD=luckfox
 ./project/scripts/debug/app.sh rk_webrtc stop    # 再 /etc/init.d/S99uvc start 可恢复 UVC
 ```
 
-默认 640×480@30，`--width/--height/--fps` 或 `RK_WEBCAM_WIDTH/HEIGHT/FPS` 可调；
-tap 会关闭 NN/RVE/OSD 和 `rve_effect`，把单核预算留给实时编码与 RTP。完整架构、
-构建部署、信令 API、双客户端、720p 实测数据和排错见
+默认 1280×720@30、4000 kbps；网页顶部可直接选 16:9 分辨率
+（640×360/960×540/1280×720/1920×1080）和码率（1/2/4/6/8/12 Mbps），应用后自动
+重启 tap 并重连。命令行/环境变量 `--width/--height/--fps/--bitrate` 或
+`RK_WEBCAM_WIDTH/HEIGHT/FPS/BITRATE` 可设启动默认值；tap 会关闭 NN/RVE/OSD 和
+`rve_effect`，把单核预算留给实时编码与 RTP。传感器的 2304×1296 画面是 16:9，
+WebRTC 不提供 640×480 等非 16:9 输出以免画面被压扁。完整架构、构建部署、`/config`
+信令 API、双客户端、各分辨率实测数据和排错见
 [WebRTC 浏览器实时摄像头](webrtc-camera.md)。
 
 ## 5. 图像发暗 / 噪点大 / 颜色异常

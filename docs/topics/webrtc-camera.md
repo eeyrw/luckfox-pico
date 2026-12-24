@@ -42,8 +42,8 @@ SC3336 -> ISP/RKAIQ -> VI(ch1) -> VPSS -> VENC(H.264)      板端 rk_mpi_uvc --t
 
 | 路径 | 作用 |
 | --- | --- |
-| `project/app/rk_webrtc/main.go` | Go 服务：HTTP `/`、`/healthz`、`/offer`，Pion 推流，tap 子进程看护，H.264 SPS/PPS 缓存 |
-| `project/app/rk_webrtc/index.html` | 内置 Chrome 页面：`recvonly` offer、等待 ICE、POST `/offer`、断线自动重连 |
+| `project/app/rk_webrtc/main.go` | Go 服务：HTTP `/`、`/healthz`、`/config`、`/offer`，Pion 推流，tap 子进程看护，H.264 SPS/PPS 缓存 |
+| `project/app/rk_webrtc/index.html` | 内置 Chrome 页面：分辨率/码率选择、`recvonly` offer、等待 ICE、POST `/offer`、断线自动重连 |
 | `project/app/rk_webrtc/Makefile` | 交叉编译静态 ARMv7 二进制到 `output/out/apps/rk_webrtc/bin/rk_webrtc` |
 | `project/solutions/uvc/app/uvc_app/uvc/uvc_tap.cpp` | UVC 应用的 `--tap` 模式，输出长度前缀 H.264 |
 | `project/scripts/debug/app.sh` | `rk_webrtc` 的 `build`/`deploy`/`run`/`stop`/`status` 入口 |
@@ -103,29 +103,51 @@ GO=/path/to/go ./project/scripts/debug/app.sh rk_webrtc all
 > 应用）。重启后要使用 WebRTC 时重新执行 `./project/scripts/debug/app.sh rk_webrtc run`
 > 或板端手动启动；两者互斥，不要同时开。
 
-### 3.2 分辨率/帧率参数
+### 3.2 分辨率/码率/帧率参数
 
-默认 `640×480@30` H.264 Baseline（`profile=66`），`gop=fps`（约 1 秒一个 IDR），
-码率按分辨率自动设置：640p 级 `2000 kbps`、720p `4000 kbps`、1080p `6000 kbps`。
+默认 `1280×720@30` H.264 Baseline（`profile=66`），`gop=fps`（约 1 秒一个 IDR），
+默认 CBR `4000 kbps`。网页已内置分辨率/码率选择：修改后点击“应用设置”，服务端更新
+配置并重启 tap 编码管线，当前页面自动重新建立 WebRTC 连接。
+
+| 网页分辨率 | 纵横比 | 默认码率 | 说明 |
+| --- | --- | --- | --- |
+| `640×360` | 16:9 | 1000 kbps | 低带宽/低 CPU |
+| `960×540` | 16:9 | 2000 kbps | 中等 |
+| `1280×720` | 16:9 | 4000 kbps | 默认，推荐 |
+| `1920×1080` | 16:9 | 6000 kbps | 最高，实测可 30fps |
+
+SC3336 原始输出是 `2304×1296`（16:9）；VI 会把整幅 16:9 画面按目标尺寸缩放。
+如果目标是 `640×480`（4:3），整幅 16:9 画面会被非等比压成 4:3，看起来就是“16:9
+压扁成 4:3”。因此 WebRTC 预置全部采用与 sensor 一致的 16:9 分辨率；需要 4:3 时
+应在 VI/VPSS 做裁切而不是直接改输出尺寸，目前页面不做 4:3 裁切。页面 CSS 同时用
+`max-width`/`max-height` + `width:auto;height:auto` 保持视频纵横比。
+
+tap 会把 VI 的 `assign_width/assign_height` 显式设置为请求分辨率，确保 `640×360`
+不会被 `uvc_get_vi_ctx()` 的 `min_height=480` 下限改成 `640×480` 后再缩放。
+
+网页码率下拉框提供 `1000/2000/4000/6000/8000/12000 kbps`；切换分辨率时页面会自动
+带出推荐码率，也可手动改。命令行/环境变量仍可设置启动默认值，并会被 `/config` 更新：
 
 ```bash
 # 通过 app.sh 本地环境变量传给板端命令行
-RK_WEBCAM_WIDTH=1280 RK_WEBCAM_HEIGHT=720 RK_WEBCAM_FPS=30 \
+RK_WEBCAM_WIDTH=960 RK_WEBCAM_HEIGHT=540 RK_WEBCAM_FPS=30 RK_WEBCAM_BITRATE=2000 \
   ./project/scripts/debug/app.sh rk_webrtc run
 ```
 
 也可以直接给板端程序传参或环境变量：
 
 ```bash
-/usr/bin/rk_webrtc --width 1280 --height 720 --fps 30 --stop-uvc
-RK_WEBCAM_WIDTH=1280 RK_WEBCAM_HEIGHT=720 RK_WEBCAM_FPS=30 /usr/bin/rk_webrtc --stop-uvc
+/usr/bin/rk_webrtc --width 1280 --height 720 --fps 30 --bitrate 4000 --stop-uvc
+RK_WEBCAM_WIDTH=1280 RK_WEBCAM_HEIGHT=720 RK_WEBCAM_FPS=30 RK_WEBCAM_BITRATE=4000 \
+  /usr/bin/rk_webrtc --stop-uvc
 /usr/bin/rk_webrtc --http :8081 --stop-uvc          # 改 HTTP 端口
-/usr/bin/rk_webrtc --socket /tmp/cam.sock --width 640 --height 480 --fps 30
+/usr/bin/rk_webrtc --socket /tmp/cam.sock --width 640 --height 360 --fps 30 --bitrate 1000
 ```
 
-注意分辨率需要满足 VENC/VI 对齐（宽度 16 对齐、高度 2 对齐），建议使用常见
-`640×480`、`1280×720`、`1920×1080`。实测 `640×480@30` 与 `1280×720@30` 在 Chrome
-均可 30fps 接收；真实场景默认推荐 640×480，CPU/带宽余量更大。
+`--bitrate 0`/未设置时按分辨率自动给默认值（640×360→1000、960×540→2000、
+1280×720→4000、1920×1080→6000 kbps）；`--tap` 子进程也支持直接由
+`RK_WEBCAM_BITRATE` 指定码率（kbps）。自定义 CLI 尺寸时仍需满足 VI/VENC 对齐
+（宽度 16 对齐、高度 2 对齐），并尽量使用 16:9 以免画面被压扁。
 
 ### 3.3 浏览器访问
 
@@ -144,14 +166,19 @@ PC 与板子在同一网络（USB CDC-NCM 时 PC 侧 `172.32.0.50/24`、板侧
   启动参数 `--no-proxy-server`）。
 - 页面每 3 秒自动重连失败/断开的连接；点击“重新连接”按钮或视频区域也可立即重试。
 - 多个浏览器页签/PC 可以同时打开：服务端只有一个编码器和一条 `TrackLocalStaticSample`，
-  会把同一路由广播给所有 PeerConnection；实测两个 Chrome 页签同时 640×480@30fps。
+  会把同一路由广播给所有 PeerConnection；实测两个 Chrome 页签同时 1280×720@30fps。
+- 页面顶部有“分辨率”和“码率”下拉框与“应用设置”按钮；应用会调用 `POST /config`，
+  重启 `rk_mpi_uvc --tap` 子进程并自动重连当前页面。其他已连接页签会继续接收同一
+  新码流；若其解码器未自动适配新分辨率，刷新页面即可重新协商。
 
 ### 3.4 HTTP/信令接口
 
 | 方法与路径 | 说明 |
 | --- | --- |
 | `GET /` | 返回内置 `index.html`（`Cache-Control: no-store`） |
-| `GET /healthz` | 返回 `ok frames=<tap 已读取帧数>`，用于判断编码/子进程是否在出帧 |
+| `GET /healthz` | 返回 `ok frames=<tap 已读取帧数> config=<宽>x<高>@<fps> bitrate=<kbps>`，用于判断编码/子进程是否在出帧 |
+| `GET /config` | 返回当前配置 `{width,height,fps,bitrate}` |
+| `POST /config` | 请求体 `{width,height,fps,bitrate}`（`fps` 可省略保持当前，`bitrate` 为 kbps）；校验 16:9 预置分辨率与 200..20000 kbps 后更新配置，配置有变化时优雅重启 tap 子进程，返回新配置 |
 | `POST /offer` | 请求体为浏览器 `setLocalDescription` 后的 JSON `{type:"offer", sdp:"..."}`；服务端等待 ICE gather（最多 3 秒）后返回 `{type:"answer", sdp:"..."}` |
 
 实现要点：
@@ -179,8 +206,13 @@ PC 与板子在同一网络（USB CDC-NCM 时 PC 侧 `172.32.0.50/24`、板侧
   销毁 VI/VPSS/VENC、去初始化 ISP/RKAIQ、删除 socket。Go 服务看护进程会在异常断开后
   1 秒重试启动（先清理残留 socket），浏览器侧连接无需断开。
 - tap socket 协议：每个帧包为 `uint32_be length` + `Annex-B H.264` 字节流；编码器
-  默认按帧率 30 产生 IDR 间隔 30 帧；`uvc_mpi_venc.cpp` 的 `MmzFlushCache` 缓存同步
-  在读取 VENC packet 前执行。
+  默认按帧率 30 产生 IDR 间隔 30 帧、CBR 码率来自 `RK_WEBCAM_BITRATE`（未指定时按
+  分辨率给 2/4/6 Mbps）；`uvc_mpi_venc.cpp` 的 `MmzFlushCache` 缓存同步在读取 VENC
+  packet 前执行。
+- tap 的 VI `assign_width/assign_height` 直接设为请求的宽高（不走 UVC 配置的
+  `min_width/min_height=640×480` 下限），所以 `640×360` 等 16:9 预置能以精确的
+  `w:h` 进入 MPP（dmesg 可见 `MPP_ENC_SET_PREP_CFG w:h [w:h]`）；配置变更由 Go
+  服务关闭当前 tap 连接/发 SIGTERM，看护循环在 1 秒后按新配置重启。
 - 默认 `S99uvc` 启动的是普通 UVC 模式，不传 `--tap`，完全不影响原有 UVC 功能。
 - RVE/OSD/人脸检测不接入此 WebRTC tap：当前目标是浏览器实时 H.264 预览，tap 主动关闭
   NN/OSD/RVE 以降低单核 A7 负载并减少首帧延迟；如果需要叠加效果，可以在后续单独
@@ -193,17 +225,20 @@ PC 与板子在同一网络（USB CDC-NCM 时 PC 侧 `172.32.0.50/24`、板侧
 
 | 项目 | 结果 |
 | --- | --- |
-| 默认 640×480@30 | `pc.connectionState=connected`，`video 640×480`，`framesPerSecond=30`，`framesDecoded` 约 145–160/5s，`packetsLost=0`，`jitter` 约 2–3 ms，`video.currentTime` 约 4.8 s/6 s |
-| 1280×720@30 | `video 1280×720`，`framesPerSecond=30`，`framesDecoded` 约 157/5s，`packetsLost=0`，`keyFramesDecoded=6` |
-| 双客户端 | 两个 Chrome 页签同时连接均 640×480@30、丢包 0，服务端同一 H.264 track 广播 |
-| 板端资源（双客户端） | `rk_webrtc` 约 9% CPU、RSS 约 16.6 MB；`rk_mpi_uvc --tap` 约 9% CPU；单核空闲约 72% |
-| tap 异常重启 | 强停 tap 子进程后约 3 秒内 Go 服务重新拉起源码管线，新页签继续 30fps 解码 |
+| 默认 1280×720@30 / 4000 kbps | `connected`，`video 1280×720`，页面显示 `683.6×384.5`（16:9），`framesPerSecond=30`，`framesDecoded` 约 150–160/5s，`packetsLost=0` |
+| 640×360@30 / 1000 kbps | `video 640×360`（页面 16:9），30fps，`packetsLost=0`，dmesg `w:h [640:360]`、`bps 1000000` |
+| 960×540@30 / 2000 kbps | `video 960×540`，30fps，`packetsLost=0`，dmesg `w:h [960:540]`、`bps 2000000` |
+| 1920×1080@30 / 6000 kbps | `video 1920×1080`，30fps，`packetsLost=0`，dmesg `w:h [1920:1080]`、`bps 6000000` |
+| 网页切换分辨率/码率 | 下拉框“应用设置”依次切 640×360/1M、960×540/2M、1920×1080/6M、1280×720/4M 均自动重连成功，`/config` 与日志一致 |
+| 双客户端（1280×720） | 两个 Chrome 页签同时连接均 30fps（约 155–159 帧/5s）、丢包 0，同一 H.264 track 广播 |
+| 板端资源（双客户端 720p） | `rk_webrtc` 约 13% CPU、RSS 约 19.8 MB；`rk_mpi_uvc --tap` 约 13% CPU；单核空闲约 54% |
 | 编码 SPS | `67 42 c0 28`（Baseline，level 4.0）；Chrome 可正常解码；SDP 中 Pion 回显浏览器协商的 `42e01f`，浏览器以码流 SPS 为准 |
-| 编码码率 | 640×480 配置 CBR 2000 kbps，dmesg `MPP_ENC_SET_RC_CFG bps 2000000` |
+| 绿色错误块修复 | `splitAnnexB()` 不再截断 NAL 末 2 字节；Chrome 画布抓取连续帧/双客户端帧右下角 16×16 纯绿块计数为 0，原始 H264 流与 `ffmpeg` 解码一致 |
 
-补充：`/tmp/rk_webrtc.log` 每 150 帧打印 `h264 frame <n> len=<bytes>`；首次连接
-`ice state: connected`、`peer state: connected`、`offer answered (640x480@30)` 正常。
-停止服务后 `tap socket closed` 与子进程清理日志正常，无 RVE timeout；`/oem` 不被占用。
+补充：`/tmp/rk_webrtc.log` 每 150 帧打印 `h264 frame <n> len=<bytes>`；`/config`
+变更后可见 `config changed ... restarting tap`、`tap process started ... bitrate=...`
+和 `offer answered (1280x720@30 bitrate=4000)` 等日志；停止服务后 `tap socket closed`
+与子进程清理正常，无 RVE timeout；`/oem` 不被占用。
 
 ## 6. 已知限制与排错
 
@@ -216,12 +251,13 @@ PC 与板子在同一网络（USB CDC-NCM 时 PC 侧 `172.32.0.50/24`、板侧
   可以输出 H265，但当前目标接收端是桌面 Chrome；Chrome 的 `RTCRtpReceiver`
   WebRTC 视频能力只有 VP8/VP9/H264/AV1，不包含 H265/HEVC，Pion 无法与 Chrome 协商
   H265。若强行使用 H265，浏览器端会因没有共同 codec 而无法建立视频轨。H264 Baseline
-  兼容性最好，640×480@30 在 2 Mbps 下已足够；以后若要 H265，需要接收端支持 HEVC
+  兼容性最好，720p 在 4 Mbps 下已足够；以后若要 H265，需要接收端支持 HEVC
   的 WebRTC（例如部分 Safari/原生播放器）并在 Pion MediaEngine/payloader 中启用 H265。
-- **画面比例与底部绿色块**：页面用 `max-width`/`max-height` 配合 auto 尺寸缩放，
-  保持摄像头原始宽高比（640×480 显示为 4:3，不再被 `max-height` 单独拉伸）；H264
-  路径修复了 `splitAnnexB` 漏掉每个 access unit 最后 2 字节的问题，运动画面不再出现
-  `16×16` 绿色解码错误块。
+- **画面比例与底部绿色块**：页面用 `max-width`/`max-height` 配合 auto 尺寸缩放，保持
+  视频原始宽高比；源头使用 16:9 预置分辨率（sensor 2304×1296），不再输出
+  `640×480` 导致 16:9 画面被压成 4:3。H264 路径修复了 `splitAnnexB` 漏掉每个 access
+  unit 最后 2 字节的问题，运动画面不再出现 `16×16` 绿色解码错误块；若需要 4:3
+  画面应在 VI/VPSS 做裁切而不是直接缩放，目前 WebRTC 页面只提供 16:9 预置。
 - **只支持 HTTP 局域网直连**：没有 TURN/公网穿透、没有信令鉴权，也不含音频；跨网段/
   NAT 场景需要自行增加 STUN/TURN 和安全信令。
 - **浏览器兼容性**：只在 Chrome 156 桌面版验证；Firefox/Safari/移动端未验证。

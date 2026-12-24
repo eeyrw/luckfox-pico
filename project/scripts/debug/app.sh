@@ -158,6 +158,7 @@ do_run() {
 		[ -n "${RK_WEBCAM_WIDTH:-}" ] && webrtc_args="$webrtc_args --width $RK_WEBCAM_WIDTH"
 		[ -n "${RK_WEBCAM_HEIGHT:-}" ] && webrtc_args="$webrtc_args --height $RK_WEBCAM_HEIGHT"
 		[ -n "${RK_WEBCAM_FPS:-}" ] && webrtc_args="$webrtc_args --fps $RK_WEBCAM_FPS"
+		[ -n "${RK_WEBCAM_BITRATE:-}" ] && webrtc_args="$webrtc_args --bitrate $RK_WEBCAM_BITRATE"
 		info "Starting rk_webrtc on board (stops S99uvc to own the camera) ..."
 		board_ssh "set -e
 if [ ! -x /usr/bin/rk_webrtc ]; then

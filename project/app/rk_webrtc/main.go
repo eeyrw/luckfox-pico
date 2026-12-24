@@ -35,8 +35,36 @@ type tapConfig struct {
 	width    int
 	height   int
 	fps      int
+	bitrate  int
 	stopUVC  bool
 	httpAddr string
+}
+
+type tapSettings struct {
+	Width   int `json:"width"`
+	Height  int `json:"height"`
+	FPS     int `json:"fps"`
+	Bitrate int `json:"bitrate"`
+}
+
+type resolution struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
+var allowedResolutions = []resolution{
+	{Width: 640, Height: 360},
+	{Width: 960, Height: 540},
+	{Width: 1280, Height: 720},
+	{Width: 1920, Height: 1080},
+}
+
+type runtimeConfig struct {
+	mu      sync.RWMutex
+	width   int
+	height  int
+	fps     int
+	bitrate int
 }
 
 type h264Cache struct {
@@ -74,6 +102,63 @@ func envBool(name string, def bool) bool {
 	return v == "1" || v == "true" || v == "yes" || v == "on"
 }
 
+func defaultBitrate(width, height int) int {
+	switch {
+	case width >= 1920 && height >= 1080:
+		return 6000
+	case width >= 1280 && height >= 720:
+		return 4000
+	case width >= 960 && height >= 540:
+		return 2000
+	default:
+		return 1000
+	}
+}
+
+func isAllowedResolution(width, height int) bool {
+	for _, r := range allowedResolutions {
+		if r.Width == width && r.Height == height {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *runtimeConfig) snapshot() tapSettings {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return tapSettings{Width: c.width, Height: c.height, FPS: c.fps, Bitrate: c.bitrate}
+}
+
+func (c *runtimeConfig) update(width, height, fps, bitrate int) (bool, error) {
+	if !isAllowedResolution(width, height) {
+		return false, fmt.Errorf("unsupported resolution %dx%d (16:9 presets only)", width, height)
+	}
+	c.mu.RLock()
+	cur := tapSettings{Width: c.width, Height: c.height, FPS: c.fps, Bitrate: c.bitrate}
+	c.mu.RUnlock()
+	if fps == 0 {
+		fps = cur.FPS
+	}
+	if fps < 10 || fps > 60 {
+		return false, fmt.Errorf("fps must be 10..60")
+	}
+	if bitrate == 0 {
+		bitrate = defaultBitrate(width, height)
+	}
+	if bitrate < 200 || bitrate > 20000 {
+		return false, fmt.Errorf("bitrate must be 200..20000 kbps")
+	}
+	next := tapSettings{Width: width, Height: height, FPS: fps, Bitrate: bitrate}
+	if next == cur {
+		return false, nil
+	}
+	c.mu.Lock()
+	c.width, c.height, c.fps, c.bitrate = width, height, fps, bitrate
+	c.mu.Unlock()
+	return true, nil
+}
+
 func h264Codec() webrtc.RTPCodecCapability {
 	return webrtc.RTPCodecCapability{
 		MimeType:    webrtc.MimeTypeH264,
@@ -104,9 +189,10 @@ func main() {
 		bin:      getenvDefault("RK_WEBCAM_TAP_BIN", "/oem/usr/bin/rk_mpi_uvc"),
 		socket:   getenvDefault("RK_WEBCAM_SOCKET", "/tmp/rk_cam_h264.sock"),
 		logPath:  getenvDefault("RK_WEBCAM_TAP_LOG", "/tmp/rk_webrtc_tap.log"),
-		width:    envInt("RK_WEBCAM_WIDTH", 640, 320, 1920),
-		height:   envInt("RK_WEBCAM_HEIGHT", 480, 240, 1080),
+		width:    envInt("RK_WEBCAM_WIDTH", 1280, 320, 1920),
+		height:   envInt("RK_WEBCAM_HEIGHT", 720, 240, 1080),
 		fps:      envInt("RK_WEBCAM_FPS", 30, 10, 60),
+		bitrate:  envInt("RK_WEBCAM_BITRATE", 0, 0, 20000),
 		stopUVC:  envBool("RK_WEBCAM_STOP_UVC", false),
 		httpAddr: getenvDefault("RK_WEBCAM_HTTP", ":8080"),
 	}
@@ -116,9 +202,14 @@ func main() {
 	flag.IntVar(&cfg.width, "width", cfg.width, "camera width")
 	flag.IntVar(&cfg.height, "height", cfg.height, "camera height")
 	flag.IntVar(&cfg.fps, "fps", cfg.fps, "camera fps")
+	flag.IntVar(&cfg.bitrate, "bitrate", cfg.bitrate, "H264 bitrate in kbps (0=auto)")
 	flag.BoolVar(&cfg.stopUVC, "stop-uvc", cfg.stopUVC, "stop /etc/init.d/S99uvc before starting tap")
 	flag.StringVar(&cfg.httpAddr, "http", cfg.httpAddr, "HTTP listen address")
 	flag.Parse()
+
+	if cfg.bitrate == 0 {
+		cfg.bitrate = defaultBitrate(cfg.width, cfg.height)
+	}
 
 	if cfg.stopUVC {
 		log.Printf("stopping S99uvc to free camera")
@@ -128,6 +219,13 @@ func main() {
 		if err := cmd.Run(); err != nil {
 			log.Printf("stop S99uvc failed: %v", err)
 		}
+	}
+
+	rc := &runtimeConfig{
+		width:   cfg.width,
+		height:  cfg.height,
+		fps:     cfg.fps,
+		bitrate: cfg.bitrate,
 	}
 
 	track, err := newTrack()
@@ -146,7 +244,7 @@ func main() {
 	stop := make(chan struct{})
 	tapDone := make(chan struct{})
 	var active activeTap
-	go runTapSupervisor(cfg, track, tapLog, stop, &active, tapDone)
+	go runTapSupervisor(cfg, rc, track, tapLog, stop, &active, tapDone)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -162,14 +260,19 @@ func main() {
 		globalCache.mu.Lock()
 		frames := globalCache.frameCnt
 		globalCache.mu.Unlock()
-		_, _ = fmt.Fprintf(w, "ok frames=%d\n", frames)
+		cur := rc.snapshot()
+		_, _ = fmt.Fprintf(w, "ok frames=%d config=%dx%d@%d bitrate=%d\n",
+			frames, cur.Width, cur.Height, cur.FPS, cur.Bitrate)
+	})
+	mux.HandleFunc("/config", func(w http.ResponseWriter, r *http.Request) {
+		handleConfig(w, r, rc, &active)
 	})
 	mux.HandleFunc("/offer", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		handleOffer(w, r, api, track, cfg)
+		handleOffer(w, r, api, track, rc)
 	})
 
 	srv := &http.Server{Addr: cfg.httpAddr, Handler: mux}
@@ -194,6 +297,48 @@ func main() {
 	}
 }
 
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeJSONError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func handleConfig(w http.ResponseWriter, r *http.Request, rc *runtimeConfig, active *activeTap) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, rc.snapshot())
+	case http.MethodPost:
+		var req struct {
+			Width   int `json:"width"`
+			Height  int `json:"height"`
+			FPS     int `json:"fps"`
+			Bitrate int `json:"bitrate"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "bad json")
+			return
+		}
+		changed, err := rc.update(req.Width, req.Height, req.FPS, req.Bitrate)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		cur := rc.snapshot()
+		if changed {
+			log.Printf("config changed: %dx%d@%d bitrate=%d kbps; restarting tap",
+				cur.Width, cur.Height, cur.FPS, cur.Bitrate)
+			active.stop()
+		}
+		writeJSON(w, http.StatusOK, cur)
+	default:
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
 func (a *activeTap) set(conn net.Conn, cmd *exec.Cmd) {
 	a.mu.Lock()
 	a.conn = conn
@@ -213,16 +358,18 @@ func (a *activeTap) stop() {
 	}
 }
 
-func runTapSupervisor(cfg tapConfig, track *webrtc.TrackLocalStaticSample,
-	tapLog *os.File, stop <-chan struct{}, active *activeTap, done chan<- struct{}) {
+func runTapSupervisor(cfg tapConfig, rc *runtimeConfig,
+	track *webrtc.TrackLocalStaticSample, tapLog *os.File,
+	stop <-chan struct{}, active *activeTap, done chan<- struct{}) {
 	defer close(done)
 	for {
-		conn, cmd, err := startTap(cfg, tapLog)
+		s := rc.snapshot()
+		conn, cmd, err := startTap(cfg, s, tapLog)
 		if err != nil {
 			log.Printf("tap start failed: %v", err)
 		} else {
 			active.set(conn, cmd)
-			readTapFrames(conn, track, cfg.fps)
+			readTapFrames(conn, track, s.FPS)
 			_ = conn.Close()
 			_ = cmd.Process.Signal(syscall.SIGTERM)
 			waitCh := make(chan error, 1)
@@ -247,7 +394,7 @@ func runTapSupervisor(cfg tapConfig, track *webrtc.TrackLocalStaticSample,
 	}
 }
 
-func startTap(cfg tapConfig, tapLog *os.File) (net.Conn, *exec.Cmd, error) {
+func startTap(cfg tapConfig, s tapSettings, tapLog *os.File) (net.Conn, *exec.Cmd, error) {
 	_ = os.Remove(cfg.socket)
 	cmd := exec.Command(cfg.bin, "--tap", "--tap-socket", cfg.socket)
 	env := os.Environ()
@@ -257,9 +404,10 @@ func startTap(cfg tapConfig, tapLog *os.File) (net.Conn, *exec.Cmd, error) {
 		"PATH=/oem/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 		"rk_mpi_uvc_log_level=2",
 		"RK_WEBCAM_SOCKET="+cfg.socket,
-		fmt.Sprintf("RK_WEBCAM_WIDTH=%d", cfg.width),
-		fmt.Sprintf("RK_WEBCAM_HEIGHT=%d", cfg.height),
-		fmt.Sprintf("RK_WEBCAM_FPS=%d", cfg.fps),
+		fmt.Sprintf("RK_WEBCAM_WIDTH=%d", s.Width),
+		fmt.Sprintf("RK_WEBCAM_HEIGHT=%d", s.Height),
+		fmt.Sprintf("RK_WEBCAM_FPS=%d", s.FPS),
+		fmt.Sprintf("RK_WEBCAM_BITRATE=%d", s.Bitrate),
 	)
 	cmd.Env = env
 	cmd.Stdout = tapLog
@@ -267,8 +415,8 @@ func startTap(cfg tapConfig, tapLog *os.File) (net.Conn, *exec.Cmd, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, nil, fmt.Errorf("start tap %s: %w", cfg.bin, err)
 	}
-	log.Printf("tap process started pid=%d %dx%d@%d socket=%s",
-		cmd.Process.Pid, cfg.width, cfg.height, cfg.fps, cfg.socket)
+	log.Printf("tap process started pid=%d %dx%d@%d bitrate=%d kbps socket=%s",
+		cmd.Process.Pid, s.Width, s.Height, s.FPS, s.Bitrate, cfg.socket)
 
 	var conn net.Conn
 	var dialErr error
@@ -305,7 +453,7 @@ type sdpMessage struct {
 }
 
 func handleOffer(w http.ResponseWriter, r *http.Request, api *webrtc.API,
-	track *webrtc.TrackLocalStaticSample, cfg tapConfig) {
+	track *webrtc.TrackLocalStaticSample, rc *runtimeConfig) {
 	var offer sdpMessage
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&offer); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
@@ -367,7 +515,8 @@ func handleOffer(w http.ResponseWriter, r *http.Request, api *webrtc.API,
 	resp := sdpMessage{Type: "answer", SDP: local.SDP}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
-	log.Printf("offer answered (%dx%d@%d)", cfg.width, cfg.height, cfg.fps)
+	cur := rc.snapshot()
+	log.Printf("offer answered (%dx%d@%d bitrate=%d)", cur.Width, cur.Height, cur.FPS, cur.Bitrate)
 }
 
 func readTapFrames(conn net.Conn, track *webrtc.TrackLocalStaticSample, fps int) {

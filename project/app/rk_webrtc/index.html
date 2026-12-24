@@ -6,13 +6,17 @@
 <title>Luckfox WebRTC Camera</title>
 <style>
   html,body { margin:0; background:#111; color:#eee; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
-  header { padding:14px 18px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  header { padding:14px 18px 8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
   h1 { font-size:18px; margin:0; font-weight:600; }
   button { background:#2b6cb0; color:#fff; border:0; border-radius:6px; padding:8px 14px; cursor:pointer; font-size:14px; }
   button:hover { background:#3182ce; }
+  button:disabled { opacity:.55; cursor:wait; }
   #status { color:#a0aec0; font-size:13px; }
   #status.ok { color:#68d391; }
   #status.err { color:#fc8181; }
+  .controls { padding:0 18px 10px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; color:#a0aec0; font-size:13px; }
+  .controls label { display:flex; align-items:center; gap:6px; }
+  select { background:#1a202c; color:#eee; border:1px solid #2d3748; border-radius:6px; padding:7px 8px; font-size:14px; }
   main { width:100%; max-width:1316px; margin:0 auto; padding:0 18px 18px; box-sizing:border-box; }
   video { display:block; width:auto; height:auto; max-width:100%; max-height:78vh; margin:0 auto; background:#000; border-radius:6px; object-fit:contain; }
   .hint { color:#718096; font-size:12px; margin-top:8px; }
@@ -24,13 +28,43 @@
   <button id="reconnect">重新连接 / Reconnect</button>
   <span id="status">连接中...</span>
 </header>
+<div class="controls">
+  <label>分辨率
+    <select id="resolution">
+      <option value="640x360">640×360 (16:9)</option>
+      <option value="960x540">960×540 (16:9)</option>
+      <option value="1280x720">1280×720 (16:9)</option>
+      <option value="1920x1080">1920×1080 (16:9)</option>
+    </select>
+  </label>
+  <label>码率
+    <select id="bitrate">
+      <option value="1000">1 Mbps</option>
+      <option value="2000">2 Mbps</option>
+      <option value="4000">4 Mbps</option>
+      <option value="6000">6 Mbps</option>
+      <option value="8000">8 Mbps</option>
+      <option value="12000">12 Mbps</option>
+    </select>
+  </label>
+  <button id="apply">应用设置</button>
+</div>
 <main>
   <video id="video" autoplay muted playsinline></video>
-  <div class="hint">浏览器通过 WebRTC 直接接收板端 H.264 实时画面；同一局域网/USB NCM 网络内访问。点击页面或按钮可重新协商。</div>
+  <div class="hint">浏览器通过 WebRTC 直接接收板端 H.264 实时画面；切换分辨率/码率会重启板端编码管线并自动重连。</div>
 </main>
 <script>
 const video = document.getElementById('video');
 const statusEl = document.getElementById('status');
+const resolutionEl = document.getElementById('resolution');
+const bitrateEl = document.getElementById('bitrate');
+const applyBtn = document.getElementById('apply');
+const DEFAULT_BITRATES = {
+  '640x360': 1000,
+  '960x540': 2000,
+  '1280x720': 4000,
+  '1920x1080': 6000,
+};
 let pc = null;
 let reconnectTimer = null;
 
@@ -50,22 +84,52 @@ function scheduleReconnect(delayMs) {
   }, delayMs || 3000);
 }
 
-function waitIceGathering(pc, timeoutMs) {
+function ensureBitrateOption(kbps) {
+  const v = String(kbps);
+  if (![...bitrateEl.options].some((o) => o.value === v)) {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = (kbps / 1000) + ' Mbps';
+    bitrateEl.appendChild(o);
+  }
+  bitrateEl.value = v;
+}
+
+function setConfigUI(cfg) {
+  if (!cfg) return;
+  const key = cfg.width + 'x' + cfg.height;
+  if ([...resolutionEl.options].some((o) => o.value === key)) {
+    resolutionEl.value = key;
+  }
+  if (cfg.bitrate) ensureBitrateOption(cfg.bitrate);
+}
+
+async function loadConfig() {
+  try {
+    const resp = await fetch('/config', { cache: 'no-store' });
+    if (!resp.ok) return;
+    setConfigUI(await resp.json());
+  } catch (e) {
+    // Keep page usable with built-in defaults.
+  }
+}
+
+function waitIceGathering(localPc, timeoutMs) {
   return new Promise((resolve) => {
-    if (pc.iceGatheringState === 'complete') {
+    if (localPc.iceGatheringState === 'complete') {
       resolve();
       return;
     }
     const done = () => {
-      pc.removeEventListener('icegatheringstatechange', onChange);
+      localPc.removeEventListener('icegatheringstatechange', onChange);
       clearTimeout(timer);
       resolve();
     };
     const onChange = () => {
-      if (pc.iceGatheringState === 'complete') done();
+      if (localPc.iceGatheringState === 'complete') done();
     };
     const timer = setTimeout(done, timeoutMs);
-    pc.addEventListener('icegatheringstatechange', onChange);
+    localPc.addEventListener('icegatheringstatechange', onChange);
   });
 }
 
@@ -122,10 +186,47 @@ function reconnectNow() {
     scheduleReconnect(3000);
   });
 }
+
+resolutionEl.addEventListener('change', () => {
+  const def = DEFAULT_BITRATES[resolutionEl.value];
+  if (def) ensureBitrateOption(def);
+});
+
+applyBtn.addEventListener('click', async () => {
+  applyBtn.disabled = true;
+  setStatus('正在应用分辨率/码率...', '');
+  try {
+    const [width, height] = resolutionEl.value.split('x').map(Number);
+    const body = {
+      width,
+      height,
+      fps: 30,
+      bitrate: Number(bitrateEl.value),
+    };
+    const resp = await fetch('/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    let cfg = null;
+    try { cfg = await resp.json(); } catch (e) {}
+    if (!resp.ok) {
+      throw new Error((cfg && cfg.error) ? cfg.error : ('HTTP ' + resp.status));
+    }
+    setConfigUI(cfg);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await connect();
+  } catch (e) {
+    setStatus('应用失败: ' + e.message, 'err');
+  } finally {
+    applyBtn.disabled = false;
+  }
+});
+
 document.getElementById('reconnect').addEventListener('click', reconnectNow);
 video.addEventListener('click', reconnectNow);
 
-reconnectNow();
+loadConfig().finally(reconnectNow);
 </script>
 </body>
 </html>

@@ -124,7 +124,8 @@ make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
 - `app.sh rk_webrtc build` 需要 Go 1.24+（可 `GO=/path/to/go` 指定）；部署路径是
   **rootfs `/usr/bin/rk_webrtc`**（不是 `/oem/usr`，因为二进制约 11 MB、`/oem` 余量小）；
 - 启动 `rk_webrtc --stop-uvc` 会停 `S99uvc` 并拉起 `rk_mpi_uvc --tap` 编码子进程；
-  支持 `RK_WEBCAM_WIDTH/HEIGHT/FPS` 或 `--width/--height/--fps`，默认 640×480@30；
+  默认 1280×720@30、4000 kbps，支持 `RK_WEBCAM_WIDTH/HEIGHT/FPS/BITRATE` 或
+  `--width/--height/--fps/--bitrate`，网页上也可选 16:9 分辨率和码率；
 - 构建/部署/运行：`./project/scripts/debug/app.sh rk_webrtc all`，查看状态
   `./project/scripts/debug/app.sh rk_webrtc status`，停止
   `./project/scripts/debug/app.sh rk_webrtc stop`（恢复 UVC 执行

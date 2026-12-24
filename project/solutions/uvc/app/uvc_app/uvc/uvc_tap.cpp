@@ -115,7 +115,7 @@ static void cleanup_pipeline(UVC_MPI_CFG *cfg, unsigned started) {
 }
 
 static int setup_pipeline(UVC_MPI_CFG *cfg, int width, int height, int fps,
-                          unsigned *started) {
+                          int req_bitrate, unsigned *started) {
   memset(cfg, 0, sizeof(*cfg));
   uvc_mpi_cfg_set_default(cfg);
 
@@ -142,8 +142,10 @@ static int setup_pipeline(UVC_MPI_CFG *cfg, int width, int height, int fps,
   /* Use VI channel 1, matching the regular UVC path; NN is disabled. */
   cfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].dev_id = 0;
   cfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].channel_id = 1;
-  cfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].assign_width = 0;
-  cfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].assign_height = 0;
+  /* Force VI output to the requested 16:9 resolution; leaving assign_* at 0
+   * makes uvc_get_vi_ctx() clamp below min_height (480) via the VI min table. */
+  cfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].assign_width = width;
+  cfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].assign_height = height;
   cfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].format = RK_FMT_YUV420SP;
   cfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].buf_cnt = 1;
   cfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].change = MPI_VI_CFG_CHANGE_ALL;
@@ -165,6 +167,8 @@ static int setup_pipeline(UVC_MPI_CFG *cfg, int width, int height, int fps,
     bps = 6000;
   else if (pixels >= 1280UL * 720UL)
     bps = 4000;
+  if (req_bitrate > 0)
+    bps = (RK_U32)req_bitrate;
 
   cfg->venc_cfg.h264_cfg.fps_in = fps;
   cfg->venc_cfg.h264_cfg.fps_out = fps;
@@ -258,9 +262,10 @@ int uvc_tap_run(const char *socket_path) {
                                     getenv("RK_WEBCAM_SOCKET")[0]
                                 ? getenv("RK_WEBCAM_SOCKET")
                                 : TAP_DEFAULT_SOCKET);
-  int width = env_int("RK_WEBCAM_WIDTH", 640, 320, 1920);
-  int height = env_int("RK_WEBCAM_HEIGHT", 480, 240, 1080);
+  int width = env_int("RK_WEBCAM_WIDTH", 1280, 320, 1920);
+  int height = env_int("RK_WEBCAM_HEIGHT", 720, 240, 1080);
   int fps = env_int("RK_WEBCAM_FPS", 30, 10, 60);
+  int req_bitrate = env_int("RK_WEBCAM_BITRATE", 0, 0, 50000);
   width &= ~15;
   height &= ~1;
 
@@ -301,8 +306,8 @@ int uvc_tap_run(const char *socket_path) {
     return 0;
   }
   close(srv_fd);
-  LOG_INFO("webrtc tap: client connected, starting %dx%d@%d H264\n", width,
-           height, fps);
+  LOG_INFO("webrtc tap: client connected, starting %dx%d@%d H264 bitrate=%d kbps\n",
+           width, height, fps, req_bitrate > 0 ? req_bitrate : -1);
 
   UVC_MPI_CFG cfg;
   unsigned started = 0;
@@ -316,7 +321,7 @@ int uvc_tap_run(const char *socket_path) {
   uint64_t last_ms = 0;
   uint32_t win_frames = 0;
 
-  if (setup_pipeline(&cfg, width, height, fps, &started) != 0)
+  if (setup_pipeline(&cfg, width, height, fps, req_bitrate, &started) != 0)
     goto out;
 
   packs = (VENC_PACK_S *)calloc(TAP_MAX_PACKS, sizeof(VENC_PACK_S));

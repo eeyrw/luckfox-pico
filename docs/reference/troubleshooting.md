@@ -394,10 +394,12 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
 
 ## 18. WebRTC 浏览器实时预览（2026-12-24）
 
-- **WebRTC 浏览器实时预览（`rk_webrtc` + `rk_mpi_uvc --tap`）**：默认 640×480@30 已验证
-  Chrome 通过 `http://172.32.0.93:8080/` 直接接收 H.264（DTLS-SRTP），两个 Chrome
-  页签同时连接均约 30fps、丢包 0；服务部署在 rootfs `/usr/bin/rk_webrtc`，不占
-  `/oem`。启动时必须先停 `S99uvc` 释放摄像头（`app.sh rk_webrtc run` 自动处理），
+- **WebRTC 浏览器实时预览（`rk_webrtc` + `rk_mpi_uvc --tap`）**：默认 1280×720@30、
+  4000 kbps 已验证 Chrome 通过 `http://172.32.0.93:8080/` 直接接收 H.264（DTLS-SRTP），
+  网页可选择 640×360/960×540/1280×720/1920×1080（均为 16:9）和 1/2/4/6/8/12 Mbps，
+  切换后自动重启 tap/重连；两个 Chrome 页签同时连接均约 30fps、丢包 0；服务部署在
+  rootfs `/usr/bin/rk_webrtc`，不占 `/oem`。SC3336 是 16:9（2304×1296），不要用
+  640×480 直接看，否则整幅画面会被压成 4:3。启动时必须先停 `S99uvc` 释放摄像头（`app.sh rk_webrtc run` 自动处理），
   运行期间 `S99uvc status` 可能因看到 `rk_mpi_uvc --tap` 子进程而误报 running；停止
   WebRTC 后再 `/etc/init.d/S99uvc start` 恢复 UVC。Chrome 页面走代理、PC 不在
   `172.32.0.50/24` 或 `rk_webrtc.log` 有 `tap start failed` 时，先看
