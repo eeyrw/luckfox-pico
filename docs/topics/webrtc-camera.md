@@ -212,6 +212,16 @@ PC 与板子在同一网络（USB CDC-NCM 时 PC 侧 `172.32.0.50/24`、板侧
   判断，看到处于 `--tap` 状态的子进程时可能显示 running，这是误报；以
   `ps | grep 'rk_mpi_uvc --tap'` 为准。停止 WebRTC 后再用 `/etc/init.d/S99uvc start`
   恢复 UVC。
+- **为什么 WebRTC 默认用 H.264 而不是 H.265**：板端 VI/VENC 本身支持 H.265，UVC 也
+  可以输出 H265，但当前目标接收端是桌面 Chrome；Chrome 的 `RTCRtpReceiver`
+  WebRTC 视频能力只有 VP8/VP9/H264/AV1，不包含 H265/HEVC，Pion 无法与 Chrome 协商
+  H265。若强行使用 H265，浏览器端会因没有共同 codec 而无法建立视频轨。H264 Baseline
+  兼容性最好，640×480@30 在 2 Mbps 下已足够；以后若要 H265，需要接收端支持 HEVC
+  的 WebRTC（例如部分 Safari/原生播放器）并在 Pion MediaEngine/payloader 中启用 H265。
+- **画面比例与底部绿色块**：页面用 `max-width`/`max-height` 配合 auto 尺寸缩放，
+  保持摄像头原始宽高比（640×480 显示为 4:3，不再被 `max-height` 单独拉伸）；H264
+  路径修复了 `splitAnnexB` 漏掉每个 access unit 最后 2 字节的问题，运动画面不再出现
+  `16×16` 绿色解码错误块。
 - **只支持 HTTP 局域网直连**：没有 TURN/公网穿透、没有信令鉴权，也不含音频；跨网段/
   NAT 场景需要自行增加 STUN/TURN 和安全信令。
 - **浏览器兼容性**：只在 Chrome 156 桌面版验证；Firefox/Safari/移动端未验证。

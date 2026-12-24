@@ -410,32 +410,36 @@ func readTapFrames(conn net.Conn, track *webrtc.TrackLocalStaticSample, fps int)
 // splitAnnexB returns NAL payloads (without start codes).
 func splitAnnexB(data []byte) [][]byte {
 	var out [][]byte
-	i := 0
-	for i+3 <= len(data) {
-		start := -1
-		if i+4 <= len(data) && data[i] == 0 && data[i+1] == 0 && data[i+2] == 0 && data[i+3] == 1 {
-			start = i + 4
-		} else if data[i] == 0 && data[i+1] == 0 && data[i+2] == 1 {
-			start = i + 3
-		}
-		if start < 0 {
-			i++
-			continue
-		}
-		j := start
-		for j+3 <= len(data) {
-			if j+4 <= len(data) && data[j] == 0 && data[j+1] == 0 && data[j+2] == 0 && data[j+3] == 1 {
-				break
+	nextStart := func(from int) (int, int) {
+		for i := from; i+3 <= len(data); i++ {
+			if i+4 <= len(data) && data[i] == 0 && data[i+1] == 0 && data[i+2] == 0 && data[i+3] == 1 {
+				return i, 4
 			}
-			if data[j] == 0 && data[j+1] == 0 && data[j+2] == 1 {
-				break
+			if data[i] == 0 && data[i+1] == 0 && data[i+2] == 1 {
+				return i, 3
 			}
-			j++
 		}
-		if j > start {
-			out = append(out, data[start:j])
+		return -1, 0
+	}
+	pos := 0
+	for {
+		sc, scLen := nextStart(pos)
+		if sc < 0 {
+			break
 		}
-		i = j
+		start := sc + scLen
+		next, _ := nextStart(start)
+		end := next
+		if end < 0 {
+			end = len(data)
+		}
+		if end > start {
+			out = append(out, data[start:end])
+		}
+		if next < 0 {
+			break
+		}
+		pos = next
 	}
 	return out
 }
