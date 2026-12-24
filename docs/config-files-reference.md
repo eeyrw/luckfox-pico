@@ -25,7 +25,9 @@
 旧 `project/cfg/BoardConfig_IPC/` 包装层与配置文件已删除。
 
 加载顺序：SoC common → `board.mk` → storage → rootfs → product → features（按 target
-参数顺序）→ `load_solution`（一个或多个方案）→ target 末尾覆盖。target 示例：
+参数顺序）→ `load_solution`（一个或多个方案）→ target 末尾覆盖。`rv1103/common/common.mk`
+复用 `rv1106/common/common.mk` 的 arch/chip token/toolchain 默认值（`RK_CHIP` 历史语义
+仍为 `rv1106`）。target 示例：
 
 ```bash
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../scripts/lib/config_model.sh"

@@ -20,7 +20,7 @@ function build_rootfs() {
 	make rootfs -C "${SDK_SYSDRV_DIR}"
 	__SHOW_ACTIVE_CONFIG
 
-	local rootfs_src="${SYSDRV_OUT_DIR}/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}"
+	local rootfs_src="${SYSDRV_DIR_OUT_ROOTFS:-${SYSDRV_OUT_DIR}/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}}"
 	local rootfs_out_dir="$RK_PROJECT_STAGE_DIR/rootfs"
 
 	mkdir -p "$RK_PROJECT_OUTPUT"

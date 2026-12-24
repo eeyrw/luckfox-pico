@@ -149,7 +149,7 @@ make -C sysdrv kernel
 - `sysdrv/source/kernel/` vendor 基线 + `project/patches/linux/5.10.160/` patches
 - 板级工作树：`<RK_WORK_DIR>/kernel_src/`（硬链接基线 + patch + 外部 DTS/config）
 - `RK_KERNEL_DEFCONFIG`（`arch/arm/configs/luckfox_rv1106_linux_defconfig`）
-- `RK_KERNEL_DEFCONFIG_FRAGMENT`（当前为空）
+- `RK_KERNEL_DEFCONFIG_FRAGMENT`（当前默认 target 为 `rv1106-st7565-dual.config` 等板级 fragment）
 - `RK_KERNEL_DTS`（`rv1106g-luckfox-pico-pro-max.dts`）
 - `sysdrv/source/kernel/boot.its`
 - `sysdrv/tools/pc/uboot_tools/mkimage`（显式 `MKIMAGE=` 传入）
@@ -455,8 +455,9 @@ legacy busybox:    rootfs_prepare  pctools  legacy_rootfs_base  busybox  boardto
 - `SYS_BOOTARGS`（来自分区/方案 hook）与 `RK_DMA_HEAP_CMA` 对应的 `rk_dma_heap_cma`
 - `output/boards/<board-id>/build/work/sysdrv/bin/pc/mkenvimage`
 
-> `build_env` 按固定三行（`mtdparts...`、`sys_bootargs=...`、`sd_parts=...`）重写
-> `.env.txt`，重复执行不会重复追加。
+> `build_env` 每次按固定顺序重写 `.env.txt`：`mtdparts/blkdevparts...` 与
+> `sys_bootargs=...`；`RK_BOOT_MEDIUM=sd_card` 时追加由当前分区表派生的
+> `sd_parts=mmcblk1:...`（与首行一致，不再使用硬编码旧布局）。重复执行不会追加重复行。
 
 **输出**
 

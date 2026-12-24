@@ -97,7 +97,7 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
 | `sysdrv/mk/buildroot.mk` 的 `buildroot_clean` 未纳入 `clean` | `clean sysdrv/distclean` 残留 Buildroot 解压/构建树 | 纳入 `clean` 目标并引用路径 |
 | `sysdrv/mk/config.mk` 对多值列表误用 `findstring`（`findstring ext4 ext2 ...,$(...)` 永远不会匹配多 token 字符串） | rootfs 分区大小时校验实际是死代码；`UBOOT_NAND_PAGE_SIZE` 通过 shell 变量间接展开，容易受环境影响 | 改用 `filter`；允许 growup 分区 `FAIL` 但分区不存在（`PART_NUM=FAIL`）时报错；NAND 参数改为显式 shell 算术展开 |
 | `sysdrv/mk/drv.mk` 直接 `find $(KERNEL_DIR_DRV_KO)/lib/modules/*/kernel` | 无模块/目录不存在时 make 失败或报错 | 先判断 `lib/modules` 目录存在再 find/copy，使用 `-exec ... +` |
-| `project/scripts/lib/stages/bootloader.sh` 每次追加 `.env.txt` | 同一进程/重复调用可能累积重复的 `sys_bootargs`/`sd_parts` | 改为一次性按固定三行重写 `.env.txt` |
+| `project/scripts/lib/stages/bootloader.sh` 每次追加 `.env.txt` | 同一进程/重复调用可能累积重复的 `sys_bootargs`/`sd_parts` | 改为确定性重写 `.env.txt`（第二轮进一步去掉硬编码 `sd_parts`） |
 | `project/scripts/lib/mkimg.sh` 提示 `"ot found"`、未知架构仅打印不退出、命令/参数未引用 | 错误信息/异常分支不可靠 | 修正文案，未知架构 `exit 1`，补参数/路径引用与 arithmetic 判断 |
 | `project/scripts/build-dtb.sh` 未显式创建输出目录 | 自定义输出路径时 dtc 可能写失败 | 生成 dtb 前 `mkdir -p "$(dirname "$dtb")"` |
 | `project/scripts/merge-buildroot-fragments.sh` 对空白 fragment 的 `grep -v` 返回 1（`set -e` 下失败） | 空 fragment 会使 rootfs 构建失败 | 追加行改为 `grep ... || true` |
@@ -178,7 +178,8 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
 5. **工具同步与环境**：
    - 修改源码后在板级 `pc/` 副本为旧内容的情况下执行 `./build.sh env`，确认
      `mk-fitimage.sh`/`mk-tftp_sd_update.sh`/`mkfs_ext4.sh` 自动同步；
-   - `.env.txt` 运行后固定为 3 行（`mtdparts` / `sys_bootargs` / `sd_parts`），无重复；
+   - `.env.txt` 按固定顺序重写且无重复：NAND 目标为 2 行（`mtdparts` / `sys_bootargs`），
+     `sd_card` 目标追加由当前分区表派生的 `sd_parts` 共 3 行；
    - hook 环境测试脚本能看到导出的 `RK_*`/`LF_*` 与 `HOOK_*`/额外参数；
    - `./build.sh --board BoardConfig-pico-sd.mk tool` 在缺少 `config/` 时成功生成配置并把
      工具装到正确的板级工作目录。
@@ -190,7 +191,7 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
    - 再执行 `./build.sh --board BoardConfig-pro-max-nand-uvc.mk firmware` 成功生成
      `output/boards/pro-max-nand-uvc/image/update.img`（约 66MB，与重建前大小一致），
      `rootfs.img`/`oem.img`/`userdata.img` 为真实文件、无残留 `*.ubi`，`.env.txt`
-     为 3 行、`tftp_update.txt`/`sd_update.txt` 内容与旧版格式一致。
+     为确定性的分区/bootargs 两行、`tftp_update.txt`/`sd_update.txt` 内容与旧版格式一致。
 7. **Fastboot/legacy 路径**：
    - `BoardConfig-pro-max-nand-fastboot.mk rootfs`（legacy BusyBox）构建成功，验证了
      legacy rootfs 输入纳入 stage 依赖后的重建；
@@ -201,14 +202,28 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
    - 完整 `BoardConfig-pro-max-nand-fastboot.mk all` 在本机被缺失的 `scons`（U-Boot
      MCU/rkbin 阶段前置，`build-depend-tools.txt` 已列出）阻塞，属于宿主机环境依赖，
      不是本次脚本修改引入的失败；UVC 目标不依赖该步骤。
-7. **烧写脚本**：`./rkflash.sh bogus` 返回未知目标错误；`./rkflash.sh loader
+8. **烧写脚本**：`./rkflash.sh bogus` 返回未知目标错误；`./rkflash.sh loader
    /nonexistent` 返回镜像不存在；默认无设备时 `upgrade_tool` 失败返回非 0。
-8. **清理与 stamp 集成验证**：在 `BoardConfig-pico-sd.mk` 的板级输出中放入伪造的
+9. **清理与 stamp 集成验证**：在 `BoardConfig-pico-sd.mk` 的板级输出中放入伪造的
    `kernel.stamp`/`driver.stamp`/`media.stamp` 并执行
    `./build.sh --board BoardConfig-pico-sd.mk clean kernel`：命令成功（此前因残留/损坏的
    `kernel_src` 工作树会失败），`kernel.stamp`/`driver.stamp` 被删除，`media.stamp`
    保留，`kernel_src` 工作树被清理；随后已恢复 UVC 配置兼容符号链接。本次未执行
    破坏性 `clean all`，避免删除现有输出。
+10. **第二轮硬编码/多来源验证**：
+    - 16 个 target 再次全部通过 `info`；`sysdrv`/`media`/`uvc app` 的
+      `ARCH`/`LIB_TYPE`/`CFLAGS` 均由 `project/mk/toolchain.mk` 输出一致结果
+      （app 已补回 `-march=armv7-a`）；`sysdrv` 重建 `kernel` 后 `firmware` 按新
+      stamp 校验正常（重建 `uboot`/`rootfs`/`media` 后最终打包通过，见下条）；
+    - `./build.sh --board BoardConfig-pro-max-nand-uvc.mk config` 生成的
+      `linux.fragments`/`uboot.fragments` 与 Make 的
+      `KERNEL_CFG_FRAGMENT_PATHS`/`UBOOT_CFG_FRAGMENT_PATHS` 逐项一致；
+    - `RK_BOOT_MEDIUM=sd_card` 下 app 参数得到 `RK_APP_BOOT_MEDIA=sd_card`；
+    - `BoardConfig-pico-sd.mk env` 生成 3 行 `.env.txt`，其中 `sd_parts` 与首行当前
+      分区表一致；UVC NAND `env` 生成 2 行；`KERNEL_PATCH_DIR`/`UBOOT_PATCH_DIR`/
+      `BUILDROOT_VER` 均由 `project/mk/versions.mk` 派生；
+    - 完成 `uboot/rootfs/media` 重建后，UVC `firmware` 打包通过（`update.img` 约
+      66MB，`.env.txt` 为两行，`stage/rootfs` 使用导出的 `SYSDRV_DIR_OUT_ROOTFS`）。
 
 > 说明：本次没有重新烧写板子；之前已烧写的 UVC 固件运行验证（CDC-NCM 固定 MAC、
 > 内核、Buildroot、ST7565、ADB、UVC 模块）仍有效。当前主机无 `scons`，只在
@@ -233,25 +248,61 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
    - 解压后的 Buildroot 源码树内部修改不纳入散列（约定不要改解压树，使用
      `project/buildroot` 与 `project/patches/buildroot`）；
    - `hash_stage_paths` 按文件内容散列，不单独记录软链接目标元数据/权限变化。
-3. **架构支持仍以 32-bit ARM 为主**：`kernel_menuconfig` 路径已按 `ARCH` 修正，
-   但 `kernel.mk` 镜像目标（`zImage Image.gz`）、`build-dtb.sh` 的 U-Boot
-   `arch/arm` 路径、`recovery` 的 arm64 镜像名等仍是面向当前 `arm` 板型；
-   RV1106/RV1103 当前全部为 ARM32，新增 arm64 板前需要统一抽象。
+3. **架构支持**：已统一 `KERNEL_DTB`/DTS 搜索子目录、kernel 构建目标、mkimg/recovery
+   arm64 镜像名与 `build-dtb.sh` 的 rockchip DTS include；U-Boot 当前 vendor 基线与
+   `uboot.mk`/`build-dtb.sh uboot` 的 `arch/arm` 路径仍面向当前 ARM32 板型
+   （RV1106/RV1103），新增 arm64 U-Boot 板前再泛化。
 4. **内核 `menuconfig` 与 fragment 的关系**：`kernelconfig` 从基础 defconfig 开始并
    写回 defconfig，不自动合并板级/方案 fragment；fragment 在正式 kernel 构建时合并并
    可覆盖 defconfig。修改重叠选项时应同时检查 fragment。
 5. **Buildroot `buildrootconfig`**：与上类似，`buildrootconfig` 以基础 defconfig
    为起点，fragment 在构建阶段合并；kernel 构建菜单外的选项不会自动写进 fragment。
-6. **遗留但未删除的显示/兼容变量**：`RK_KERNEL_CMDLINE_FRAGMENT` 仍由
-   `sysdrv/mk/config.mk`/`build.sh` 展示，但当前 `kernel.mk` 不消费它；实际启动参数由
-   `SYS_BOOTARGS` 写入 `env.img`/`.env.txt` 并经 U-Boot 传入。后续可清理或明确标注
-   为兼容显示字段。
+6. **遗留显示/兼容变量**：`RK_KERNEL_CMDLINE_FRAGMENT` 仍由 `sysdrv/mk/config.mk`
+   镜像显示为 `KERNEL_CMDLINE_FRAGMENT`（已删除旧的重复 root= 计算），实际启动参数
+   唯一来源是 `SYS_BOOTARGS` → `.env.txt`/`env.img`；后续可进一步删除该兼容变量。
 7. **vendor 打包工具**：`tools/linux/Linux_Pack_Firmware/mk-update_pack.sh` 等原厂脚本
    带有自己的 `IFS` 全局使用和失败时交互等待逻辑；它们属于外部打包工具，本次只从
    调用侧做输入/路径校验，未重写。
 8. **归档应用**：`project/app/archive/wifi_app/` 等历史应用仍引用旧的
    `./build.sh app` / `RK_PROJECT_WIFI_CONFIG` 约定；它们不在当前板级构建链中，按
    backlog 归档处理，不纳入本审计修复范围。
+
+## 5.1 第二轮审计：硬编码与多来源语义
+
+第二轮专门检查“同一事实在多个文件/命令里各写一份”导致的漂移风险；确认并修复的问题：
+
+| 多来源/硬编码问题 | 实际影响 | 修复 |
+| --- | --- | --- |
+| `project/app/Makefile.param` 读取不存在的 `RK_BOOT_MEDIA`，而 storage profile/其他子系统都用 `RK_BOOT_MEDIUM` | app 构建的 `RK_APP_BOOT_MEDIA` 永远为空，SD/NAND 条件失效 | 改为 `RK_BOOT_MEDIUM`，并统一使用共享 `PROJECT_SUPPORTED_BOOT_MEDIA` |
+| `RK_BOOT_MEDIA`/chip 支持列表在 sysdrv/media/app 三处手写，且 sysdrv/app 列表漏了 `sd_card` | 不同子系统对合法 chip/启动介质判断不一致 | 在 `project/mk/common.mk` 定义 `PROJECT_SUPPORTED_CHIPS`、`PROJECT_SUPPORTED_BOOT_MEDIA`，三处统一 `filter` 判断并包含 `sd_card` |
+| toolchain 前缀→libc/arch/CFLAGS 映射在 `sysdrv/Makefile.param`、`media/Makefile.param`、`project/app/Makefile.param` 三份复制，且 app 的 CFLAGS 已缺少 `-march=armv7-a` | 同一工具链在不同子系统编译选项不一致 | 新增 `project/mk/toolchain.mk` 作为唯一映射；三处只设置 `TOOLCHAIN_PREFIX` 并读取 `TOOLCHAIN_{LIB_TYPE,ARCH,CFLAGS}` |
+| Buildroot 版本 `2025.02.21` 分别硬编码在 `project/build.sh` 与 `sysdrv/mk/config.mk`；kernel/U-Boot patch 版本目录也硬编码 | 升级版本时 shell 与 Make 路径可能指向不同目录 | 新增 `project/mk/versions.mk`（同时可被 bash `source` 和 Make `include`），统一 `BUILDROOT_VERSION`/`PROJECT_KERNEL_VERSION`/`PROJECT_UBOOT_VERSION`；`BUILDROOT_VER`/patch dir 均由它派生 |
+| `sysdrv/mk/config.mk` 另写了一套 rootfs bootargs/`root=` 逻辑（`KERNEL_CMDLINE_FRAGMENT`） | 与 `partitions.sh` 生成的 `SYS_BOOTARGS` 形成第二来源，容易漂移 | 删除该段重复计算；`KERNEL_CMDLINE_FRAGMENT` 仅作为 `RK_KERNEL_CMDLINE_FRAGMENT` 的展示/兼容镜像，实际 bootargs 只来自 `SYS_BOOTARGS` |
+| `build_env` 硬编码旧 SD 分区 `sd_parts=mmcblk0:16K@512(...),...` | 与当前 storage profile 分区表不一致（且非 SD 板也写入） | 删除硬编码；仅 `RK_BOOT_MEDIUM=sd_card` 时从当前 `RK_PARTITION_CMD_IN_ENV` 生成 `sd_parts=mmcblk1:...`，与 `.env.txt` 首行保持一致；NAND 目标 `.env.txt` 为两行 |
+| `RK_PROJECT_PATH_FASTBOOT` 固定为 `build/out/fastboot`，而 solution 通过 `RK_SOLUTION_KERNEL_OUTPUT_DIR` 声明目录 | 换 solution 输出目录时 kernel 输出与 hook 输入可能不一致 | `build.sh` 由 `RK_SOLUTION_KERNEL_OUTPUT_DIR` 派生该路径；kernel/recovery 输出、MCU overlay、hook 共用同一路径 |
+| `RK_PROJECT_PATH_MEDIA`/`RK_PROJECT_PATH_SYSDRV` 重复拼 `RK_WORK_DIR/...`；rootfs 输出路径在 shell 与 Make 各自拼装 | 派生路径有多份来源 | 改为复用 `RK_MEDIA_OUTPUT`/`SYSDRV_OUT_DIR`；`build.sh` 导出 `SYSDRV_DIR_OUT_ROOTFS`，Make 用 `?=` 兼容直调，`stages/rootfs.sh` 直接使用该变量 |
+| fragment 路径解析在 shell `write_board_config_mk` 与 Make `config.mk` 各写一份，shell 回退硬编码 `arch/arm/configs`，且 uboot fragment 不查 project-relative 路径 | 非 ARM 架构或 solution 提供的 uboot fragment 在 `linux.fragments`/`uboot.fragments` 中路径错误 | shell 解析回退改为 `arch/${RK_ARCH:-arm}/configs`，补 absolute/project/board/vendor 同序解析；已用当前 target 对比生成结果与 Make `KERNEL_CFG_FRAGMENT_PATHS`/`UBOOT_CFG_FRAGMENT_PATHS` 一致 |
+| `arm`/`arm64` 路径和镜像名散落在 kernel.mk/mkfit/mkimg/recovery/build-dtb/board/config.mk | `arm64` 下 `KERNEL_DTS_SRC` 找不到 `dts/rockchip`、kernel.mk 仍请求 `zImage`、mkimg/recovery 镜像名不一致 | 统一 `KERNEL_DTS_ARCH_SUBDIR`、`KERNEL_VENDOR_DTS_DIR`、`KERNEL_DTB`；kernel.mk 按 ARCH 选 `zImage Image.gz` 或 `Image Image.gz`；mkimg/recovery arm64 统一使用 `Image`；build-dtb 增加 rockchip DTS include；board.sh 显示同规则 |
+| `project/boards/rv1103/common/common.mk` 与 rv1106 版本复制同一组 arch/chip/toolchain/misc 默认值 | 家族默认值存在两份 | rv1103 文件改为 source rv1106 canonical 文件，保留 `RK_CHIP=rv1106` 历史 alias 语义 |
+| `package.sh` SPI NAND 物化镜像与 OTA 默认使用硬编码 `oem.img`/`rootfs.img` | 与实际分区名（`GLOBAL_OEM_NAME`/`GLOBAL_ROOT_FILESYSTEM_NAME`）可能漂移 | 改为使用全局分区名变量 |
+| `project/mk/common.mk` 重复写两遍 `RK_JOBS` 为空/0 的回退逻辑 | 维护重复 | 合并为一次 `ifeq ($(filter-out 0,$(RK_JOBS)),)` 回退 |
+
+仍保留但已明确边界的重复/硬编码（后续可选重构）：
+
+- 存储介质→设备节点/分区变量/挂载方式在 `partitions.sh`、`sysdrv/mk/config.mk`、
+  `mk-tftp_sd_update.sh`、`S20linkmount_mount_part.sh` 中仍分别实现（当前 5 种介质
+  语义一致；跨层共享需要把运行时 shell 模板也纳入生成）。
+- `sysdrv/cfg/cfg.mk` 仍保留原厂 EVB 回退默认值（仅在缺少 BoardConfig 且显式设置
+  `RK_CHIP` 的直接 make 场景生效）；`media/cfg/cfg.mk` 类似保留媒体默认开关。
+- `sysdrv/Makefile.param`、`media/Makefile.param`、`project/app/Makefile.param` 仍各自
+  定义 `MAROC_*` 拷贝/打包宏（逻辑近似但参数变量名不同）。
+- `project/buildroot/configs/*_defconfig` 必须按 Buildroot 规范自带工具链绝对相对路径
+  与 prefix；这是 Buildroot `BR2_EXTERNAL` 的数据文件，无法从 `toolchain.mk` 导入。
+- 调试脚本默认板地址 `172.32.0.93` 仍在 `board-common.sh`/帮助文本中体现；属于网络
+  调试约定，不参与固件构建。
+- U-Boot 当前 vendor 基线（2017.09/RV1106）仍以 ARM32 为主，`uboot.mk`/
+  `build-dtb.sh uboot` 的 `arch/arm` 路径及 `boot4recovery.its` 默认架构尚未做
+  arm64 泛化。
 
 ## 6. 结论
 

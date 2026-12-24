@@ -1,6 +1,4 @@
-# Common SoC/toolchain defaults for this board family.
-export RK_ARCH=arm
-# Keep rv1106 as media/chip token for both rv1106/rv1103 boards (existing SDK behavior).
-export RK_CHIP=rv1106
-export RK_TOOLCHAIN_CROSS=arm-rockchip830-linux-uclibcgnueabihf
-export RK_MISC=wipe_all-misc.img
+# RV1103 shares the RV1106 family arch/chip-token/toolchain defaults.
+# Keep the canonical values in the RV1106 common file so the two SoC families
+# cannot drift (RK_CHIP intentionally remains rv1106 for media/chip tokens).
+source "$(dirname "${BASH_SOURCE[0]}")/../../rv1106/common/common.mk"

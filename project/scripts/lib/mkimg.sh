@@ -119,7 +119,7 @@ function build_mkimg() {
 				kernel_image="$RK_PROJECT_PATH_RAMDISK/zImage"
 				;;
 			arm64)
-				kernel_image="$RK_PROJECT_PATH_RAMDISK/Image.lz4"
+				kernel_image="$RK_PROJECT_PATH_RAMDISK/Image"
 				;;
 			*)
 				msg_error "No such kernel image. ($RK_ARCH)"

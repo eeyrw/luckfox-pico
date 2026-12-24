@@ -12,10 +12,17 @@ C_NORMAL = \033[0m
 
 # Canonical job count: build.sh exports RK_JOBS, direct make derives it from
 # the host CPU count once here so every sub-project sees the same value.
-ifeq ($(RK_JOBS),)
-RK_JOBS := $(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1); if [ "$$n" -gt 1 ]; then echo $$((n - 1)); else echo 1; fi)
-endif
-ifeq ($(RK_JOBS),0)
+# Shared loader for SDK component versions (also sourced by project/build.sh).
+PROJECT_MK_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+include $(PROJECT_MK_DIR)/versions.mk
+
+# Supported hardware/storage tokens shared by sysdrv/media/app makefront-ends.
+PROJECT_SUPPORTED_CHIPS := rv1126 rk3588 rv1106
+PROJECT_SUPPORTED_BOOT_MEDIA := emmc sd_card spi_nor spi_nand slc_nand
+
+# Derive the canonical CPU-count-minus-one fallback for empty or historical
+# externally supplied "0" values.
+ifeq ($(filter-out 0,$(RK_JOBS)),)
 RK_JOBS := $(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1); if [ "$$n" -gt 1 ]; then echo $$((n - 1)); else echo 1; fi)
 endif
 export RK_JOBS

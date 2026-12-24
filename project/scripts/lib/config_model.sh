@@ -69,6 +69,7 @@ load_buildroot_tool_fragments() {
 	fi
 
 	# Boardtools built idb_bootconfig only for RV1106/RV1103 SPI NOR targets.
+	# Historically both RV1103 and RV1106 boards export RK_CHIP=rv1106.
 	if [ "${RK_BOOT_MEDIUM:-}" = "spi_nor" ] && [ "${RK_CHIP:-}" = "rv1106" ]; then
 		project_add_buildroot_fragment "buildroot/configs/fragments/idb-bootconfig.config" || return 1
 	fi

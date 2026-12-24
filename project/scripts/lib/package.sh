@@ -82,8 +82,8 @@ function build_firmware() {
 	# remove the remaining temporary variants.
 	if [ "${RK_BOOT_MEDIUM}" = "spi_nand" ]; then
 		msg_info "SPI_NAND: replacing image symlinks with real files"
-		local -a files=("${RK_PROJECT_OUTPUT_IMAGE}/oem.img"
-			"${RK_PROJECT_OUTPUT_IMAGE}/rootfs.img"
+		local -a files=("${RK_PROJECT_OUTPUT_IMAGE}/${GLOBAL_OEM_NAME}.img"
+			"${RK_PROJECT_OUTPUT_IMAGE}/${GLOBAL_ROOT_FILESYSTEM_NAME}.img"
 			"${RK_PROJECT_OUTPUT_IMAGE}/userdata.img")
 
 		local file tmp_file
@@ -121,7 +121,7 @@ function build_ota() {
 	tar_cmd=(tar -cvhf "$RK_PROJECT_OUTPUT_IMAGE/update_ota.tar" -C "$RK_PROJECT_OUTPUT_IMAGE")
 
 	if [ -z "${RK_OTA_RESOURCE:-}" ]; then
-		for img in uboot.img boot.img rootfs.img; do
+		for img in uboot.img boot.img "${GLOBAL_ROOT_FILESYSTEM_NAME}.img"; do
 			if [ -f "$RK_PROJECT_OUTPUT_IMAGE/$img" ]; then
 				update_img+=("$img")
 			else

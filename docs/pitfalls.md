@@ -311,8 +311,9 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
 - **FIT 模板节点带缩进**：`mk-fitimage.sh` 用 `^[[:space:]]*<node>[[:space:]]*\{` 识别
   `fdt/kernel/ramdisk/resource` 节点，`preload` 同样匹配缩进行；替换路径后会保持 ITS
   其它内容，arm64 的 `sed` 已补上目标文件名。自定义 ITS 时保持 `node {` 单独一行结构。
-- **`.env.txt` 固定三行**：`build_env` 每次全量重写
-  `mtdparts=...`、`sys_bootargs=...`、`sd_parts=...`，重复执行不会追加重复环境行。
+- **`.env.txt` 确定性重写**：`build_env` 每次按固定顺序重写
+  `mtdparts/blkdevparts...`、`sys_bootargs=...`；仅 `sd_card` 目标追加由当前分区表
+  派生的 `sd_parts=mmcblk1:...`。NAND 目标为 2 行，SD 目标为 3 行；重复执行不会重复追加。
 - **hook 环境已扩展**：solution/board hook 除 `HOOK_*` 外会继承已导出的 `RK_*`/`LF_*`，
   新增方案配置无需再改 `hooks.sh`；显式配置但缺失的 hook 文件会报错而非静默跳过。
   凭据不写入 `config/*.mk`，但会传给本地可信 hook 脚本。

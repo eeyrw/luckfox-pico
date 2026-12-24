@@ -119,12 +119,14 @@ function build_env() {
 
 	ensure_pc_tools
 
-	# Write the whole env file deterministically so repeated build_env calls
-	# cannot duplicate bootargs/sd_parts lines.
+	# Env layout is deterministic: partition table + sys_bootargs, plus
+	# sd_parts derived from the active partition table only for SD targets.
 	{
 		printf '%s\n' "$RK_PARTITION_ARGS"
 		printf '%s\n' "$SYS_BOOTARGS"
-		printf '%s\n' "sd_parts=mmcblk0:16K@512(env),512K@32K(idblock),4M(uboot)"
+		if [ "$RK_BOOT_MEDIUM" = "sd_card" ]; then
+			printf '%s\n' "sd_parts=mmcblk1:${RK_PARTITION_CMD_IN_ENV}"
+		fi
 	} >"$ENV_CFG_FILE"
 	# build env.img
 	"$RK_PROJECT_PATH_PC_TOOLS/mkenvimage" -s "$ENV_SIZE" -p 0x0 -o "$env_cfg_img" "$ENV_CFG_FILE"

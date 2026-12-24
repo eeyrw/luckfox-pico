@@ -21,14 +21,16 @@ endif
 
 RK_APP_TOP_DIR := $(MAKE_PARAM_DIR)
 
-ifneq ($(findstring $(RK_CHIP),rv1126 rk3588 rv1106),)
+TOOLCHAIN_PREFIX := $(RK_TOOLCHAIN_CROSS)
+include $(PROJECT_MK_DIR)/toolchain.mk
+
+ifneq ($(filter $(RK_CHIP),$(PROJECT_SUPPORTED_CHIPS)),)
 RK_APP_CHIP := $(RK_CHIP)
 endif
 
-ifneq ($(findstring $(RK_TOOLCHAIN_CROSS),aarch64-rockchip1031-linux-gnu \
-	arm-rockchip830-linux-gnueabihf \
-	arm-rockchip1050-linux-uclibcgnueabihf \
-	arm-rockchip830-linux-uclibcgnueabihf),)
+ifeq ($(filter $(RK_TOOLCHAIN_CROSS),$(TOOLCHAIN_SUPPORTED_PREFIXES)),)
+RK_APP_CROSS :=
+else
 RK_APP_CROSS := $(RK_TOOLCHAIN_CROSS)
 endif
 
@@ -66,32 +68,15 @@ RK_APP_OPTS := -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64
 RK_APP_MEDIA_INCLUDE_PATH := $(RK_APP_PATH_LIB_INCLUDE)/include
 RK_APP_MEDIA_LIBS_PATH := $(RK_APP_PATH_LIB_INCLUDE)/lib
 
-ifneq ($(findstring $(RK_BOOT_MEDIA),emmc spi_nor spi_nand slc_nand),)
-RK_APP_BOOT_MEDIA := $(RK_BOOT_MEDIA)
+ifneq ($(filter $(RK_BOOT_MEDIUM),$(PROJECT_SUPPORTED_BOOT_MEDIA)),)
+RK_APP_BOOT_MEDIA := $(RK_BOOT_MEDIUM)
 endif
 
-ifeq ($(RK_APP_CROSS),arm-rockchip830-linux-uclibcgnueabihf)
-RK_APP_LIB_TYPE := uclibc
-RK_APP_CROSS_CFLAGS := -mfpu=neon -mfloat-abi=hard
-RK_APP_ARCH_TYPE := arm
-endif
-
-ifeq ($(RK_APP_CROSS),arm-rockchip1050-linux-uclibcgnueabihf)
-RK_APP_LIB_TYPE := uclibc
-RK_APP_CROSS_CFLAGS := -mfpu=neon -mfloat-abi=hard
-RK_APP_ARCH_TYPE := arm
-endif
-
-ifeq ($(RK_APP_CROSS),arm-rockchip830-linux-gnueabihf)
-RK_APP_LIB_TYPE := glibc
-RK_APP_CROSS_CFLAGS := -mfpu=neon -mfloat-abi=hard
-RK_APP_ARCH_TYPE := arm
-endif
-
-ifeq ($(RK_APP_CROSS),aarch64-rockchip1031-linux-gnu)
-RK_APP_LIB_TYPE := glibc
-RK_APP_CROSS_CFLAGS := -mtune=cortex-a76.cortex-a55
-RK_APP_ARCH_TYPE := arm64
+# Toolchain/libc/arch mapping is centralized in project/mk/toolchain.mk.
+ifneq ($(TOOLCHAIN_LIB_TYPE),)
+RK_APP_LIB_TYPE := $(TOOLCHAIN_LIB_TYPE)
+RK_APP_CROSS_CFLAGS := $(TOOLCHAIN_CFLAGS)
+RK_APP_ARCH_TYPE := $(TOOLCHAIN_ARCH)
 endif
 
 ifeq ($(RK_APP_JOBS),)

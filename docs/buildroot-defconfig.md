@@ -1,7 +1,9 @@
 # 修改 Buildroot defconfig
 
-当前 Buildroot 版本为 **2025.02.21 LTS**，采用 `BR2_EXTERNAL` 模式（目录
-`project/buildroot/`），不要把配置和补丁写进解压后的 Buildroot 源码树。
+当前 Buildroot 版本为 **2025.02.21 LTS**（版本唯一来源是
+`project/mk/versions.mk` 的 `BUILDROOT_VERSION`，`build.sh` 与 `sysdrv/mk/config.mk`
+都从这里派生），采用 `BR2_EXTERNAL` 模式（目录 `project/buildroot/`），不要把配置和
+补丁写进解压后的 Buildroot 源码树。
 
 ## 1. 文件位置与选择
 

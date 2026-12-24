@@ -230,10 +230,16 @@ make -C sysdrv distclean
 - `uboot` 在 `scripts/kconfig/conf` 不存在时（例如刚执行过 `clean uboot`）会自动用
   `sandbox_defconfig` 引导生成该宿主配置工具，再加载项目外部 defconfig/fragment；
   U-Boot 2017.09 顶层没有单独的 `scripts/kconfig/conf` 目标，旧写法在清理后会失败。
-- `kernel_menuconfig`/`kernel_savedefconfig` 使用 `arch/$(ARCH)/configs`；当前板型都是
-  ARM32，ARM64 的镜像目标/DTB 目录等仍需后续统一泛化。
-- `config.mk` 的 rootfs 大小校验已改为 `filter` + growup 判断：`rootfs:-:...` 的 SD 卡
-  布局允许 `ROOTFS_PART_SIZE=FAIL`，真正缺少 rootfs 分区时才报错。
+- `kernel_menuconfig`/`kernel_savedefconfig` 使用 `arch/$(ARCH)/configs`；kernel DTB/
+  镜像名与 `build-dtb.sh` 的 rockchip DTS include 已按 arm/arm64 分支统一，U-Boot
+  2017.09 路径仍面向当前 ARM32 板型。
+- 配置校验：`config.mk` 的 rootfs 大小校验已改为 `filter` + growup 判断：
+  `rootfs:-:...` 的 SD 卡布局允许 `ROOTFS_PART_SIZE=FAIL`，真正缺少 rootfs 分区时才报错。
+- 单一来源：Buildroot/kernel/U-Boot 版本在 `project/mk/versions.mk`；toolchain 前缀到
+  libc/ARCH/CFLAGS 的映射在 `project/mk/toolchain.mk`；启动参数唯一来源是
+  `partitions.sh` 生成的 `SYS_BOOTARGS`（`config.mk` 不再重复拼 root= cmdline）。
+- 各阶段依赖/清理与版本清单见 [build-flow.md](build-flow.md) 和
+  [build-system-audit.md](build-system-audit.md)。
 - 清理会由 `./build.sh clean <stage>` 同时失效对应 stage stamp；为验证 Makefile 变量
   请不要使用 `make -n -C sysdrv clean`（GNU Make 在 `-n` 下仍会执行含 `$(MAKE)` 的
   递归清理行），改用 `printvars` 或 `./build.sh info`。

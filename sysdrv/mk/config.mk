@@ -163,14 +163,6 @@ SYSDRV_ROOTFS_BUILD_TARGET := rootfs_ubi
 ifeq ($(SYSDRV_ROOTFS_FS_TYPE),)
 SYSDRV_ROOTFS_FS_TYPE := ubifs
 endif
-ifeq ($(SYSDRV_ROOTFS_FS_TYPE),ubifs)
-KERNEL_CMDLINE_FRAGMENT += root=ubi0:rootfs
-endif
-ifneq ($(findstring $(SYSDRV_ROOTFS_FS_TYPE),squashfs erofs),)
-KERNEL_CMDLINE_FRAGMENT += ubi.block=0,rootfs root=/dev/ubiblock0_0
-endif
-KERNEL_CMDLINE_FRAGMENT += rootfstype=$(SYSDRV_ROOTFS_FS_TYPE) \
-						   ubi.mtd=$(ROOTFS_PART_NUM)
 endif
 
 ifeq ($(BOOT_MEDIUM), emmc)
@@ -178,8 +170,6 @@ SYSDRV_ROOTFS_BUILD_TARGET := rootfs_ext4
 ifeq ($(SYSDRV_ROOTFS_FS_TYPE),)
 SYSDRV_ROOTFS_FS_TYPE := ext4
 endif
-KERNEL_CMDLINE_FRAGMENT += rootfstype=$(SYSDRV_ROOTFS_FS_TYPE) \
-						   root=/dev/mmcblk0p$(ROOTFS_PART_NUM)
 endif
 
 ifeq ($(BOOT_MEDIUM), sd_card)
@@ -187,8 +177,6 @@ SYSDRV_ROOTFS_BUILD_TARGET := rootfs_ext4
 ifeq ($(SYSDRV_ROOTFS_FS_TYPE),)
 SYSDRV_ROOTFS_FS_TYPE := ext4
 endif
-KERNEL_CMDLINE_FRAGMENT += rootfstype=$(SYSDRV_ROOTFS_FS_TYPE) \
-						   root=/dev/mmcblk1p$(ROOTFS_PART_NUM)
 endif
 
 ifeq ($(BOOT_MEDIUM), spi_nor)
@@ -196,10 +184,11 @@ SYSDRV_ROOTFS_BUILD_TARGET := rootfs_jffs2
 ifeq ($(SYSDRV_ROOTFS_FS_TYPE),)
 SYSDRV_ROOTFS_FS_TYPE := jffs2
 endif
-KERNEL_CMDLINE_FRAGMENT += rootfstype=$(SYSDRV_ROOTFS_FS_TYPE) \
-						   root=/dev/mtdblock$(ROOTFS_PART_NUM)
 endif
 
+# Bootargs have a single source in project/scripts/lib/partitions.sh
+# (SYS_BOOTARGS -> RK_KERNEL_CMDLINE_FRAGMENT -> env.img/.env.txt). Keep this
+# variable only as a display/compatibility mirror; do not derive root= here.
 ifneq ($(RK_KERNEL_CMDLINE_FRAGMENT),)
 KERNEL_CMDLINE_FRAGMENT := $(RK_KERNEL_CMDLINE_FRAGMENT)
 endif
@@ -224,13 +213,12 @@ KERNEL_VENDOR_DIR := $(SYSDRV_DIR)/source/kernel
 KERNEL_SRC_WORK_DIR := $(SYSDRV_KERNEL_OBJS_BASE)/kernel_src
 KERNEL_DIR := $(KERNEL_SRC_WORK_DIR)
 KERNEL_DIR_DRV_KO ?= $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/drv_ko
-KERNEL_DTB :=
-ifeq ($(ARCH),arm)
-KERNEL_DTB := $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/arch/$(ARCH)/boot/dts/$(KERNEL_DTS:dts=dtb)
-endif
 ifeq ($(ARCH),arm64)
-KERNEL_DTB := $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/arch/$(ARCH)/boot/dts/rockchip/$(KERNEL_DTS:dts=dtb)
+KERNEL_DTS_ARCH_SUBDIR := arch/$(ARCH)/boot/dts/rockchip
+else
+KERNEL_DTS_ARCH_SUBDIR := arch/$(ARCH)/boot/dts
 endif
+KERNEL_DTB := $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/$(KERNEL_DTS_ARCH_SUBDIR)/$(KERNEL_DTS:dts=dtb)
 
 TOOLCHAIN_FILE := $(shell which $(SYSDRV_CROSS)-gcc )
 TOOLCHAIN_DIR := $(shell dirname $(shell dirname $(TOOLCHAIN_FILE)))
@@ -268,14 +256,16 @@ BOARD_DTB_SCRIPT ?= $(SDK_PROJECT_DIR)/scripts/build-dtb.sh
 SYNC_PATCHED_SOURCE_SCRIPT ?= $(SDK_PROJECT_DIR)/scripts/sync-patched-source.sh
 # Common patches are always applied; solution patches are appended after them
 # in the order selected by load_solution in the active BoardConfig.
-KERNEL_PATCH_DIR ?= $(SDK_PROJECT_DIR)/patches/linux/5.10.160
+KERNEL_PATCH_DIR ?= $(SDK_PROJECT_DIR)/patches/linux/$(PROJECT_KERNEL_VERSION)
 KERNEL_PATCH_DIRS ?= $(KERNEL_PATCH_DIR) $(foreach d,$(RK_SOLUTION_KERNEL_PATCH_DIRS),$(if $(filter /%,$(d)),$(d),$(SDK_PROJECT_DIR)/$(d)))
-UBOOT_PATCH_DIR ?= $(SDK_PROJECT_DIR)/patches/uboot/2017.09
+UBOOT_PATCH_DIR ?= $(SDK_PROJECT_DIR)/patches/uboot/$(PROJECT_UBOOT_VERSION)
 KERNEL_PATCH_MANIFEST ?= $(SYSDRV_OUT_DIR)/kernel_patches.list
 UBOOT_PATCH_MANIFEST ?= $(SYSDRV_OUT_DIR)/uboot_patches.list
 
+KERNEL_VENDOR_DTS_DIR := $(KERNEL_VENDOR_DIR)/$(KERNEL_DTS_ARCH_SUBDIR)
+
 KERNEL_BOARD_DTS_SEARCH := $(wildcard $(BOARD_DEFS_DIR)/*/*/dts/$(KERNEL_DTS))
-KERNEL_DTS_SRC ?= $(strip $(or $(firstword $(KERNEL_BOARD_DTS_SEARCH)),$(firstword $(wildcard $(KERNEL_VENDOR_DIR)/arch/$(ARCH)/boot/dts/$(KERNEL_DTS)))))
+KERNEL_DTS_SRC ?= $(strip $(or $(firstword $(KERNEL_BOARD_DTS_SEARCH)),$(firstword $(wildcard $(KERNEL_VENDOR_DTS_DIR)/$(KERNEL_DTS)))))
 
 KERNEL_FRAGMENT_DIRS := $(wildcard $(BOARD_DEFS_DIR)/*/common/linux/config) $(wildcard $(BOARD_DEFS_DIR)/*/*/linux/config) $(foreach s,$(RK_SOLUTION_NAMES),$(SDK_PROJECT_DIR)/solutions/$(s)/kernel/config)
 SOLUTION_DTS_FRAGMENTS := $(foreach f,$(RK_SOLUTION_DTS_FRAGMENTS),$(if $(filter /%,$(f)),$(f),$(abspath $(SDK_PROJECT_DIR)/$(f))))
@@ -310,7 +300,7 @@ BUSYBOX_DIR := $(SYSDRV_DIR)/source/busybox
 SYSDRV_BUSYBOX_OBJS_OUTPUT_DIR ?= $(BUSYBOX_DIR)/objs_$(BUSYBOX_CFG)
 
 BUILDROOT_CFG ?= config_normal
-BUILDROOT_VER ?= buildroot-2025.02.21
+BUILDROOT_VER ?= buildroot-$(BUILDROOT_VERSION)
 BUILDROOT_DIR ?= $(SYSDRV_DIR)/source/buildroot
 BUILDROOT_EXTERNAL ?= $(abspath $(SYSDRV_DIR)/../project/buildroot)
 BUILDROOT_FRAGMENT_SCRIPT ?= $(SDK_PROJECT_DIR)/scripts/merge-buildroot-fragments.sh
@@ -335,7 +325,7 @@ export OUT_ROOTFS:=rootfs_$(SYSDRV_LIB_TYPE)_$(CHIP)
 SYSDRV_DIR_OUT_IMAGE := $(SYSDRV_OUT_DIR)/$(OUT_IMAGE)
 SYSDRV_DIR_OUT_BOARD := $(SYSDRV_OUT_DIR)/bin/$(OUT_BOARD)
 SYSDRV_DIR_OUT_PC := $(SYSDRV_OUT_DIR)/bin/pc
-SYSDRV_DIR_OUT_ROOTFS:=$(SYSDRV_OUT_DIR)/$(OUT_ROOTFS)
+SYSDRV_DIR_OUT_ROOTFS ?= $(SYSDRV_OUT_DIR)/$(OUT_ROOTFS)
 
 SYSDRV_KERNEL_MOD_PATH:=$(SYSDRV_OUT_DIR)/kernel_drv_ko
 SYSDRV_ROOTFS_OUT_IMAGE := $(SYSDRV_DIR_OUT_IMAGE)/rootfs_base.img

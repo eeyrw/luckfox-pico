@@ -101,9 +101,14 @@ project/
 
 - `board_config.mk`：各子 Makefile 统一加载 `output/config/board.mk`（内部 include
   `inputs.mk`/`paths.mk`）；缺失且未设置 `RK_CHIP` 时直接报错，并把交叉工具链加入 `PATH`。
-- `common.mk`：统一颜色变量与 `RK_JOBS` 默认值（`CPU 数 - 1`，可由环境变量覆盖），
-  以及 `RK_MAKE_JOBS_FLAG`（已有 GNU Make jobserver 时为空，独立 `make` 时兜底
-  `-j$(RK_JOBS)`）。
+- `common.mk`：统一颜色变量、`RK_JOBS` 默认值（`CPU 数 - 1`，可由环境变量覆盖）、
+  `RK_MAKE_JOBS_FLAG`（已有 GNU Make jobserver 时为空，独立 `make` 时兜底
+  `-j$(RK_JOBS)`），以及 `PROJECT_SUPPORTED_CHIPS`/`PROJECT_SUPPORTED_BOOT_MEDIA` 共享
+  白名单。
+- `versions.mk`：单一版本清单（`PROJECT_KERNEL_VERSION`、`PROJECT_UBOOT_VERSION`、
+  `BUILDROOT_VERSION`），既可被 bash `source` 也可被 Make `include`。
+- `toolchain.mk`：交叉工具链前缀到 libc/ARCH/CFLAGS 的单一映射表；sysdrv、media、app
+  三个 `Makefile.param` 只设置 `TOOLCHAIN_PREFIX` 并读取映射结果。
 
 ## 6. `project/make_meta/`
 

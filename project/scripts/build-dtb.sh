@@ -45,11 +45,21 @@ kernel)
 	vendor_dts_dir="$kernel_dir/arch/$arch/boot/dts"
 	dtc_bin="$obj_dir/scripts/dtc/dtc"
 	[ -x "$dtc_bin" ] || { echo "build-dtb: kernel dtc not found: $dtc_bin" >&2; exit 1; }
+	# arm64 vendor DTS files live under .../boot/dts/rockchip.
+	vendor_dts_subdirs=()
+	vendor_dts_inc_args=(-I"$vendor_dts_dir")
+	if [ -d "$vendor_dts_dir/rockchip" ]; then
+		vendor_dts_subdirs+=("$vendor_dts_dir/rockchip")
+		vendor_dts_inc_args+=(-I"$vendor_dts_dir/rockchip")
+	fi
 
 	dtc_include_args+=(
 		-i "$vendor_dts_dir"
 		-i "$kernel_dir/scripts/dtc/include-prefixes"
 	)
+	for d in "${vendor_dts_subdirs[@]}"; do
+		dtc_include_args+=(-i "$d")
+	done
 	dtc_flags=(
 		-Wno-interrupt_provider
 		-Wnode_disabled
@@ -72,7 +82,7 @@ kernel)
 		local out=$1
 		"$host_cc" -E -nostdinc \
 			"${board_include_dirs[@]}" \
-			-I"$vendor_dts_dir" \
+			"${vendor_dts_inc_args[@]}" \
 			-I"$kernel_dir/scripts/dtc/include-prefixes" \
 			-undef -D__DTS__ -x assembler-with-cpp \
 			-o "$out" "$dts_input"

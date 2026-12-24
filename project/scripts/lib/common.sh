@@ -239,6 +239,7 @@ function stage_config_fingerprint() {
 			RK_POST_BUILD_SCRIPT RK_SOLUTION_MODULE_LOADER
 			RK_ENABLE_RNDIS RK_ENABLE_ROCKCHIP_TEST RK_ENABLE_OTA
 			RK_ENABLE_EUDEV RK_ENABLE_ADBD RK_ENABLE_GDB RK_ENABLE_STRACE
+			RK_ENABLE_SYSSTAT RK_ENABLE_FIO RK_ENABLE_I2C_TOOLS RK_ENABLE_EXFATPROGS
 		)
 		;;
 	media)
@@ -487,8 +488,9 @@ EOF
 	mv -f "$tmp_paths" "$paths_file"
 	mv -f "$tmp_resolved" "$resolved_file"
 
-	# Materialized lists for review/debug (same semantics as sysdrv/mk/config.mk).
-	local fragment path
+	# Materialized lists for review/debug (same precedence as the Makefile
+	# resolver: absolute -> project-relative -> board dirs -> vendor configs).
+	local fragment path arch="${RK_ARCH:-arm}"
 	: >"${config_dir}/linux.fragments"
 	for fragment in ${RK_KERNEL_DEFCONFIG_FRAGMENT:-}; do
 		if [[ "$fragment" = /* ]]; then
@@ -498,12 +500,18 @@ EOF
 		else
 			path=$(find "$SDK_ROOT_DIR/project/boards" -type f -path "*/linux/config/$fragment" -print -quit 2>/dev/null || true)
 		fi
-		[ -n "$path" ] || path="$SDK_ROOT_DIR/sysdrv/source/kernel/arch/arm/configs/$fragment"
+		[ -n "$path" ] || path="$SDK_ROOT_DIR/sysdrv/source/kernel/arch/$arch/configs/$fragment"
 		echo "$path" >>"${config_dir}/linux.fragments"
 	done
 	: >"${config_dir}/uboot.fragments"
 	for fragment in ${RK_UBOOT_DEFCONFIG_FRAGMENT:-}; do
-		path=$(find "$SDK_ROOT_DIR/project/boards" -type f -path "*/uboot/config/$fragment" -print -quit 2>/dev/null || true)
+		if [[ "$fragment" = /* ]]; then
+			path=$fragment
+		elif [ -f "$SDK_ROOT_DIR/project/$fragment" ]; then
+			path="$SDK_ROOT_DIR/project/$fragment"
+		else
+			path=$(find "$SDK_ROOT_DIR/project/boards" -type f -path "*/uboot/config/$fragment" -print -quit 2>/dev/null || true)
+		fi
 		[ -n "$path" ] || path="$SDK_ROOT_DIR/sysdrv/source/uboot/u-boot/configs/$fragment"
 		echo "$path" >>"${config_dir}/uboot.fragments"
 	done

@@ -19,7 +19,8 @@ GLOBAL_FS_TYPE_SUFFIX=_fs_type
 GLOBAL_INITRAMFS_BOOT_NAME=""
 GLOBAL_PARTITIONS=""
 GLOBAL_SDK_VERSION=""
-BUILDROOT_VERSION=2025.02.21
+# Keep component versions in one shared file (also included by Makefiles).
+source "${PROJECT_TOP_DIR}/mk/versions.mk"
 BUILDROOT_EXTERNAL_DIR=${PROJECT_TOP_DIR}/buildroot
 KERNEL_PATH=${SDK_SYSDRV_DIR}/source/kernel
 UBOOT_PATH=${SDK_SYSDRV_DIR}/source/uboot/u-boot
@@ -139,15 +140,17 @@ export SDK_ROOT_DIR=$SDK_ROOT_DIR
 # board.mk consume them. Shell-internal paths stay plain shell variables and
 # are passed to hooks explicitly by run_hook_script.
 export RK_PROJECT_OUTPUT=$RK_BUILD_DIR/out
-export RK_PROJECT_PATH_MEDIA=$RK_WORK_DIR/media
+# Reuse the canonical derived directories instead of spelling them again.
+export RK_PROJECT_PATH_MEDIA="$RK_MEDIA_OUTPUT"
 RK_PROJECT_STAGE_DIR=$RK_OUTPUT_ROOT/stage
-RK_PROJECT_PATH_SYSDRV=$RK_WORK_DIR/sysdrv
+RK_PROJECT_PATH_SYSDRV="$SYSDRV_OUT_DIR"
 RK_PROJECT_PATH_MCU=$RK_PROJECT_OUTPUT/mcu_out
 RK_PROJECT_PATH_PC_TOOLS=$RK_PROJECT_PATH_SYSDRV/bin/pc
 export RK_PROJECT_PATH_PC_TOOLS
 export RK_PROJECT_OUTPUT_IMAGE=$RK_OUTPUT_ROOT/image
 RK_PROJECT_PATH_RAMDISK=$RK_PROJECT_OUTPUT/ramdisk
-RK_PROJECT_PATH_FASTBOOT=$RK_PROJECT_OUTPUT/fastboot
+# Solution kernel output directory is the single source for MCU/FIT hook inputs.
+RK_PROJECT_PATH_FASTBOOT="$RK_PROJECT_OUTPUT/${RK_SOLUTION_KERNEL_OUTPUT_DIR:-fastboot}"
 RK_PROJECT_PATH_RAMDISK_TINY_ROOTFS=$RK_PROJECT_STAGE_DIR/recovery_rootfs
 RK_PROJECT_WIFI_CONFIG=$RK_PROJECT_OUTPUT/wifi/wpa_supplicant.conf
 WIFI_CONFIG_FILE=$RK_PROJECT_WIFI_CONFIG
@@ -200,6 +203,7 @@ case $RK_TOOLCHAIN_CROSS in
 	export RK_LIBC_TYPE=glibc
 	;;
 esac
+export SYSDRV_DIR_OUT_ROOTFS="$SYSDRV_OUT_DIR/rootfs_${RK_LIBC_TYPE}_${RK_CHIP}"
 RK_PROJECT_PACKAGE_ROOTFS_DIR=$RK_PROJECT_STAGE_DIR/rootfs
 RK_PROJECT_PACKAGE_OEM_DIR=$RK_PROJECT_STAGE_DIR/oem
 RK_PROJECT_PACKAGE_USERDATA_DIR=$RK_PROJECT_STAGE_DIR/userdata

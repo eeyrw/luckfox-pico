@@ -28,7 +28,7 @@ ifeq ($(RK_MEDIA_CROSS),)
 RK_MEDIA_CROSS := $(CONFIG_RK_MEDIA_CROSS)
 endif
 
-ifneq ($(findstring $(RK_CHIP),rv1126 rk3588 rv1106),)
+ifneq ($(filter $(RK_CHIP),$(PROJECT_SUPPORTED_CHIPS)),)
 RK_MEDIA_CHIP := $(RK_CHIP)
 endif
 
@@ -80,28 +80,13 @@ PKG_BIN := $(shell realpath -m --relative-to=$(CURDIR) "$(RK_WORK_DIR)/media_pkg
 PKG_BUILD := $(shell realpath -m --relative-to=$(CURDIR) "$(RK_WORK_DIR)/media_build/$(notdir $(CURDIR))")
 endif
 
-ifeq ($(RK_MEDIA_CROSS),arm-rockchip830-linux-uclibcgnueabihf)
-RK_MEDIA_LIB_TYPE := uclibc
-RK_MEDIA_ARCH_TYPE := arm
-RK_MEDIA_CROSS_CFLAGS += -march=armv7-a -mfpu=neon -mfloat-abi=hard
-endif
-
-ifeq ($(RK_MEDIA_CROSS),arm-rockchip1050-linux-uclibcgnueabihf)
-RK_MEDIA_LIB_TYPE := uclibc
-RK_MEDIA_ARCH_TYPE := arm
-RK_MEDIA_CROSS_CFLAGS += -march=armv7-a -mfpu=neon -mfloat-abi=hard
-endif
-
-ifeq ($(RK_MEDIA_CROSS),arm-rockchip830-linux-gnueabihf)
-RK_MEDIA_LIB_TYPE := glibc
-RK_MEDIA_ARCH_TYPE := arm
-RK_MEDIA_CROSS_CFLAGS += -march=armv7-a -mfpu=neon -mfloat-abi=hard
-endif
-
-ifeq ($(RK_MEDIA_CROSS),aarch64-rockchip1031-linux-gnu)
-RK_MEDIA_LIB_TYPE := glibc
-RK_MEDIA_ARCH_TYPE := arm64
-RK_MEDIA_CROSS_CFLAGS += -mtune=cortex-a76.cortex-a55
+# Toolchain/libc/arch mapping is centralized in project/mk/toolchain.mk.
+TOOLCHAIN_PREFIX := $(RK_MEDIA_CROSS)
+include $(PROJECT_MK_DIR)/toolchain.mk
+ifneq ($(TOOLCHAIN_LIB_TYPE),)
+RK_MEDIA_LIB_TYPE := $(TOOLCHAIN_LIB_TYPE)
+RK_MEDIA_ARCH_TYPE := $(TOOLCHAIN_ARCH)
+RK_MEDIA_CROSS_CFLAGS += $(TOOLCHAIN_CFLAGS)
 endif
 
 ifeq ($(RK_MEDIA_JOBS),)

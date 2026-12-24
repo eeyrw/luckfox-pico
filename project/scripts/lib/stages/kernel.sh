@@ -14,7 +14,7 @@ function build_kernel() {
 
 	local kernel_build_options kernel_output_dir
 	if [ -n "${RK_SOLUTION_KERNEL_OUTPUT_DIR:-}" ]; then
-		kernel_output_dir="$RK_PROJECT_OUTPUT/$RK_SOLUTION_KERNEL_OUTPUT_DIR"
+		kernel_output_dir="$RK_PROJECT_PATH_FASTBOOT"
 		kernel_build_options="OUTPUT_SYSDRV_RAMDISK_DIR=$kernel_output_dir"
 		mkdir -p "$kernel_output_dir"
 	fi

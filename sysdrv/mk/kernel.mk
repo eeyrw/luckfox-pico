@@ -17,9 +17,19 @@ kernel_savedefconfig: kernel_prepare_src
 			"$(KERNEL_VENDOR_DIR)/arch/$(ARCH)/configs/$(KERNEL_CFG)"; \
 	fi
 
+# Kernel boot image names are architecture-specific; keep the build targets
+# and staged file list in one place.
+ifeq ($(ARCH),arm)
+KERNEL_BUILD_IMAGE_TARGETS := zImage Image.gz
+KERNEL_EXTRA_IMAGE_FILES := $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/arch/$(ARCH)/boot/zImage
+else
+KERNEL_BUILD_IMAGE_TARGETS := Image Image.gz
+KERNEL_EXTRA_IMAGE_FILES :=
+endif
+
 kernel: prepare kernel_prepare_src
 	@echo -e "$(C_GREEN) ==sysdrv== build kernel  $(C_NORMAL)"
-	@rm -f $(KERNEL_DTB)
+	@rm -f "$(KERNEL_DTB)"
 	$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) ARCH=$(ARCH) \
 		CROSS_COMPILE=$(CROSS_COMPILE) $(KERNEL_CFG) || exit 1
 ifneq ($(strip $(KERNEL_CFG_FRAGMENT_PATHS)),)
@@ -30,7 +40,7 @@ ifneq ($(strip $(KERNEL_CFG_FRAGMENT_PATHS)),)
 		CROSS_COMPILE=$(CROSS_COMPILE) olddefconfig || exit 1
 endif
 	$(MAKE) O=$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR) -C $(KERNEL_DIR) ARCH=$(ARCH) \
-		CROSS_COMPILE=$(CROSS_COMPILE) zImage Image.gz $(RK_MAKE_JOBS_FLAG) || exit 1
+		CROSS_COMPILE=$(CROSS_COMPILE) $(KERNEL_BUILD_IMAGE_TARGETS) $(RK_MAKE_JOBS_FLAG) || exit 1
 	@test -f "$(KERNEL_DTS_SRC)" || { echo "Kernel DTS not found: $(KERNEL_DTS_SRC)" >&2; exit 1; }
 	@mkdir -p $(dir $(KERNEL_DTB))
 	RK_SOLUTION_DTS_FRAGMENTS="$(SOLUTION_DTS_FRAGMENTS)" \
@@ -49,7 +59,7 @@ endif
 	$(call MAROC_COPY_PKG_TO_SYSDRV_OUTPUT, $(SYSDRV_RAMDISK_DIR), \
 		$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/arch/$(ARCH)/boot/Image* \
 		$(KERNEL_DTB) \
-		$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/arch/$(ARCH)/boot/zImage \
+		$(KERNEL_EXTRA_IMAGE_FILES) \
 		$(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/resource.img)
 	cp -fv $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/vmlinux $(SYSDRV_DIR_OUT_BOARD)
 	cp -fv $(KERNEL_DTB) $(SYSDRV_DIR_OUT_BOARD)
