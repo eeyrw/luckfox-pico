@@ -181,14 +181,14 @@ VI (NV12) -> VPSS 用户态取帧 -> RVE Sobel（S16 H/V）
   `RK_MPI_IVE_Sobel`（3x3 Sobel，`IVE_SOBEL_OUT_CTRL_BOTH`，S16 输出），再把
   梯度幅值裁剪到 `0..255` 写入 NV12 的 Y 平面；输出画面是黑底白边的灰度边缘图，
   不是原始彩色画面（UVC 仍协商 MJPEG/H264/H265）。
-- 2026-12-24 在 Pro Max UVC solution 固件上实测：640×480 MJPEG 与 H264 均能
-  正常出流并看到清晰边缘；`/tmp/app.log` 中 `rve edge: frame N done in X ms`
-  显示 RVE+CPU 合成约 6–10 ms/帧（首帧约 24 ms），连续抓 60 帧 MJPEG 耗时约
-  2.26 s（约 26 fps，主机请求 30 fps）；期间 `total_int_cnt` 逐帧递增、
-  `pd_ref = 0`、dmesg 无 timeout/error。
-- 1280×720/1920×1080 下 CPU 合成像素数显著增加，实时余量更小；建议先用
-  640×480 验证。该模式会占用 RVE 且增加 CPU 负载，UVC+CDC-NCM+ADB、RockIVA
-  人脸检测和 OSD 仍可共存。
+- 不同分辨率实测（MJPEG，主机请求 30 fps）：
+  - 640×480：约 6–10 ms/帧，连续抓 60 帧约 2.26 s（约 26 fps）；
+  - 1280×720：约 17–25 ms/帧，连续抓 60 帧约 2.49 s（扣除启动后约 30 fps）；
+  - 1920×1080：约 50–70 ms/帧，稳态约 15–18 fps，能正常出边缘画面且无 RVE
+    timeout/OOM，但达不到 1080p30。
+  当前瓶颈是用户态逐像素合成 `|H|+|V|` 与填 UV 的 CPU 开销，不是 RVE 超时。
+  需要 1080p30 时应先降分辨率处理、优化 CPU 合成（NEON/裁剪 ROI）或改走
+  RVE 直接输出路径；当前已验证的组合以 640×480 最稳妥。
 - 驱动/算子能力与寄存器注意事项见 [RKIVE / RVE 调研与实测记录](ive-rve.md)。
 
 ## 5. 图像发暗 / 噪点大 / 颜色异常
