@@ -151,8 +151,8 @@ fragment 在板级工作区与 defconfig 合并，不修改 vendor configs。
 project/patches/
 ├── linux/5.10.160/               # 公共 kernel patch（所有方案先应用）
 ├── uboot/2017.09/                # U-Boot 项目 patch（当前无 delta）
-├── buildroot/<pkg>/<ver>/        # Buildroot 全局 patch（仅保留必要 uClibc 兼容 patch）
-└── packages/android-tools/4.2.2/ # sysdrv 板级工具包 patch（仅 adbd 必要 patch）
+├── buildroot/<pkg>/<ver>/        # Buildroot 全局 patch（必要 uClibc 兼容 + android-tools 行为 patch）
+└── packages/android-tools/4.2.2/ # legacy sysdrv 板级工具包 patch（静态 adbd）
 ```
 
 方案专属 kernel patch 位于 `project/solutions/<name>/kernel/patches/`，方案专属 kernel

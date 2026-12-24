@@ -450,9 +450,16 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
     - 已为 `RK_ENABLE_SYSSTAT/FIO/I2C_TOOLS/STRACE/EXFATPROGS` 建立可选 fragment 映射
       （`sysstat.config`、`fio.config`、`i2c-tools.config`、`strace.config`、
       `exfatprogs.config`）；当前默认固件均不启用，尚未做启用态 uClibc 构建回归。
-  - **P3.6.4** vendor 工具收敛：`android-tools`/adbd（保留现有 patch 与 ADB 行为，
-    迁为 BR2_EXTERNAL package 或 Buildroot 包适配）、`toolkits`（`io`/`rk-reboot`）、
+  - **P3.6.4** [~] vendor 工具收敛：`android-tools`/adbd、`toolkits`（`io`/`rk-reboot`）、
     `rockchip_test`、`rk_ota`、`idb_bootconfig`。`rndis` 不再迁移：当前方案使用
     CDC-NCM，`boardtools/rndis` 仅作为 legacy 残留清理。
+    - 已完成 `android-tools`/adbd：Buildroot `android-tools` 包（同版本 4.2.2）启用
+      `BR2_PACKAGE_ANDROID_TOOLS_ADBD=y`，`S50usbdevice` 放入公共 rootfs overlay；
+      Buildroot 包已覆盖原 vendor 0001/0002/0003/0005 构建问题，仅保留 3 个行为 patch
+      （SIGINT/abstract local socket/login shell）。Pro Max UVC `./build.sh rootfs` 通过，
+      `/usr/bin/adbd` 110K 动态链接，动态库依赖完整；`boardtools/android-tools` 仅 legacy
+      BusyBox 构建。
+    - 待完成：`toolkits`、`rockchip_test`/stressapptest、`rk_ota`、`idb_bootconfig`
+      的 BR2_EXTERNAL package / overlay 收敛。
   - **P3.6.5** 收敛 busybox legacy/recovery 的 `rootfs_script.tar`/busybox init 依赖，
     删除 Buildroot 路径不再使用的 `boardtools` 组件及重复源码/补丁，更新文档并跑全组合回归。

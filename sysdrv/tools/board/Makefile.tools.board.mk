@@ -58,7 +58,9 @@ endif
 
 board-build-adbd:
 ifeq ($(ENABLE_ADBD),y)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/android-tools
+endif
 endif
 
 board-build-rk_ota:

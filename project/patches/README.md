@@ -34,6 +34,15 @@ media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot
 | `mpv/0.35.1/0002-change-j1.patch` | uClibc libm 无 `j1()`（实测链接 undefined reference），mpx 的 filter kernel 需要替代实现 |
 | `pppd/2.5.5/0001-guard-getauxval-on-uclibc.patch` | uClibc 无 `sys/auxv.h` / `getauxval()` |
 | `procps-ng/4.0.5/0001-skip-xlocale-when-unavailable.patch` | uClibc 无 `locale_t`/`newlocale`/`LC_NUMERIC_MASK`，`uptime/sysinfo` 条件编译跳过 |
+| `android-tools/4.2.2+git20130218/0018-fix-adb-can-t-ctrl-c.patch` | adbd 启动时重置继承的 SIGINT，恢复 `adb shell` 交互 Ctrl-C（上游 Buildroot 包未包含） |
+| `android-tools/4.2.2+git20130218/0019-fix-adb-forward-bug.patch` | Linux 上 abstract unix socket namespace 兼容修复，`adb forward`/`localabstract:` 需要（RKNN toolkit 曾依赖） |
+| `android-tools/4.2.2+git20130218/0020-specify-login-shell-in-standard-way.patch` | `adb shell` 以 `/bin/sh -l` 启动并正确传参，保持 BusyBox ash 登录环境与 `/etc/profile` 行为 |
+
+Buildroot 上游 `android-tools` 包已经自带 out-of-tree 构建、非 Ubuntu services、
+uclibc `b64_pton`/base64、头文件兼容以及动态链接 OpenSSL/zlib 所需的 patch，
+因此原 vendor `packages/android-tools` 的 0001/0002/0003/0005 不再重复迁移；
+只保留上述 3 个行为修正。`project/patches/packages/android-tools/4.2.2/` 仍用于
+legacy BusyBox/fastboot `boardtools` 静态 adbd 构建。
 
 已移除（不再需要）：
 

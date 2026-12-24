@@ -68,6 +68,7 @@ Buildroot fragment，例如 `project/solutions/audio_rt/buildroot/libglib2.confi
 project/buildroot/configs/fragments/base-tools.config   # Buildroot rootfs 通用工具（eudev/dosfstools）
 project/buildroot/configs/fragments/mtd-utils.config    # NAND/NOR 存储相关工具（mtd-utils）
 project/buildroot/configs/fragments/gdb.config          # gdb/gdbserver（默认启用，RK_ENABLE_GDB!=n）
+project/buildroot/configs/fragments/android-tools.config # adbd（默认启用，RK_ENABLE_ADBD!=n）
 project/buildroot/configs/fragments/memtester.config    # memtester（RK_ENABLE_ROCKCHIP_TEST=y）
 project/buildroot/configs/fragments/{sysstat,fio,i2c-tools,strace,exfatprogs}.config
                                                         # RK_ENABLE_* 可选工具

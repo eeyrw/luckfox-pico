@@ -54,6 +54,11 @@ load_buildroot_tool_fragments() {
 	*) project_add_buildroot_fragment "buildroot/configs/fragments/gdb.config" || return 1 ;;
 	esac
 
+	case "${RK_ENABLE_ADBD:-y}" in
+	n | N) ;;
+	*) project_add_buildroot_fragment "buildroot/configs/fragments/android-tools.config" || return 1 ;;
+	esac
+
 	if [ "${RK_ENABLE_ROCKCHIP_TEST:-n}" = "y" ]; then
 		project_add_buildroot_fragment "buildroot/configs/fragments/memtester.config" || return 1
 	fi
