@@ -22,7 +22,8 @@
 | 增加/裁剪 Buildroot 软件包、减小 rootfs | [修改 Buildroot 配置](customization/buildroot-config.md) |
 | 编译、部署自己的应用 | [应用开发与部署](customization/applications.md) |
 | 新增一块板或新产品方案 | [板级移植指南](customization/porting-new-board.md) |
-| 遇到报错、启动失败、编译失败 | [常见问题与排错](reference/troubleshooting.md) |
+| 编译、烧写、启动或某个功能报错 | [常见问题与排错](reference/troubleshooting.md) |
+| 256M DRAM 的板子 `htop` 只看到约 180M | [内存布局与 CMA 预留](reference/memory-layout.md) |
 | 想看构建系统内部是怎么实现的 | [构建流程详解](reference/build-flow.md) |
 
 ## 新手学习路径
@@ -65,6 +66,7 @@
 ### [深入参考：排错和实现细节](reference/README.md)
 
 - [常见问题与排错](reference/troubleshooting.md)：按现象查原因；新手遇到报错先查这里。
+- [内存布局与 CMA 预留](reference/memory-layout.md)：为什么 256M 板子普通可用内存约 180M、`rk_dma_heap_cma` 和 `CONFIG_CMA_INACTIVE` 的关系。
 - [构建流程详解](reference/build-flow.md)：每个构建阶段的输入、输出、中间目录和 stage stamp。
 - [project/ 目录说明](reference/project-layout.md)：`project/` 下脚本、配置和方案目录。
 - [sysdrv/ 目录说明](reference/sysdrv-layout.md)：`sysdrv/` 下内核、U-Boot、驱动和工具。

@@ -25,6 +25,7 @@
 | UVC 画面发暗、重复启停后 ISP 异常 | [UVC 应用试跑指南](../topics/uvc-app.md#5-图像发暗--噪点大--颜色异常)、本文第 14 节 |
 | UVC/ADB 热切换、DWC3 卡死、RGN OSD 异常 | 本文第 15 节 |
 | `clean` 后状态异常、stage stamp/输出目录混乱 | 本文第 12/16 节、[在线调试与更新](../getting-started/debug-update.md) |
+| 板子标称 256M，`htop` 只看到约 180M | [内存布局与 CMA 预留](memory-layout.md)、本文第 1 节 |
 
 ## 1. Buildroot 版本与 GCC 8.3 工具链兼容性
 

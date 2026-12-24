@@ -8,6 +8,7 @@
 | 你遇到的情况 | 看这篇 |
 | --- | --- |
 | 编译、烧写、启动或某个功能报错 | [常见问题与排错](troubleshooting.md) |
+| 256M 板子 `htop` 只看到约 180M 内存 | [内存布局与 CMA 预留](memory-layout.md) |
 | 想知道一个构建阶段到底读取什么、输出什么、在哪里 | [构建流程详解](build-flow.md) |
 | 想找 `project/` 下的脚本、配置和方案目录 | [project/ 目录说明](project-layout.md) |
 | 想找 `sysdrv/` 下的内核、U-Boot、驱动和工具 | [sysdrv/ 目录说明](sysdrv-layout.md) |
