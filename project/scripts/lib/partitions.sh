@@ -22,16 +22,52 @@ function parse_partition_env() {
 	echo "GLOBAL_PARTITIONS: $GLOBAL_PARTITIONS"
 }
 
-function partition_name_exists() {
-	local name=$1 part part_name
-	for part in $GLOBAL_PARTITIONS; do
-		part_name=${part##*(}
-		part_name=${part_name%)}
-		if [ "$part_name" = "$name" ] || [ "${part_name%_[ab]}" = "$name" ]; then
+function partition_lookup_size() {
+	local target_part_name=$1 partitions=${GLOBAL_PARTITIONS:-}
+	local part part_size part_name
+	local IFS=,
+
+	for part in $partitions; do
+		part_size=${part%%@*}
+		part_name=${part#*@}
+		part_name=${part_name#*(}
+		part_name=${part_name%)*}
+		if [ "${part_name%_[ab]}" = "${target_part_name%_[ab]}" ]; then
+			printf '%s\n' "$part_size"
 			return 0
 		fi
 	done
 	return 1
+}
+
+function partition_name_exists() {
+	local target=$1
+	[ -n "$target" ] || return 1
+	partition_lookup_size "$target" >/dev/null
+}
+
+function get_partition_size() {
+	local target_part_name=$1 size
+
+	if [ -z "$target_part_name" ] || [ -z "${GLOBAL_PARTITIONS:-}" ]; then
+		msg_error "Invalid paramter, exit !!!"
+		exit 1
+	fi
+
+	if size=$(partition_lookup_size "$target_part_name") && [ "$size" != "-" ]; then
+		echo $((size))
+	else
+		echo "0"
+	fi
+}
+
+
+function is_growup_partition() {
+	local target_part_name=$1 size
+
+	[ -n "$target_part_name" ] && [ -n "${GLOBAL_PARTITIONS:-}" ] || return 1
+	size=$(partition_lookup_size "$target_part_name") || return 1
+	[ "$size" = "-" ]
 }
 
 function parse_partition_file() {
@@ -164,55 +200,6 @@ EOF
 	echo "fi }" >>"$RK_PROJECT_FILE_ROOTFS_SCRIPT"
 
 	cat "$PROJECT_TEMPLATE_DIR/S20linkmount_mount_part.sh" >>"$RK_PROJECT_FILE_ROOTFS_SCRIPT"
-}
-
-
-function get_partition_size() {
-	local target_part_name=$1 partitions=${GLOBAL_PARTITIONS:-}
-	local part part_size part_name part_size_bytes
-	local IFS=,
-
-	if [ -z "$target_part_name" ] || [ -z "$partitions" ]; then
-		msg_error "Invalid paramter, exit !!!"
-		exit 1
-	fi
-
-	for part in $partitions; do
-		part_size=$(echo "$part" | cut -d '@' -f1)
-		part_name=$(echo "$part" | cut -d '(' -f2 | cut -d ')' -f1)
-
-		[[ $part_size =~ "-" ]] && continue
-
-		part_size_bytes=$(($part_size))
-
-		if [ "${part_name%_[ab]}" == "${target_part_name%_[ab]}" ]; then
-			echo "$part_size_bytes"
-			return
-		fi
-	done
-
-	echo "0"
-	return
-}
-
-
-function is_growup_partition() {
-	local target_part_name=$1 partitions=${GLOBAL_PARTITIONS:-}
-	local part part_size part_name
-	local IFS=,
-
-	if [ -z "$target_part_name" ] || [ -z "$partitions" ]; then
-		return 1
-	fi
-
-	for part in $partitions; do
-		part_size=$(echo "$part" | cut -d '@' -f1)
-		part_name=$(echo "$part" | cut -d '(' -f2 | cut -d ')' -f1)
-		if [ "$part_size" = "-" -a "${part_name%_[ab]}" == "${target_part_name%_[ab]}" ]; then
-			return 0
-		fi
-	done
-	return 1
 }
 
 

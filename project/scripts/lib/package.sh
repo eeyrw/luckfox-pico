@@ -144,15 +144,11 @@ function build_ota() {
 
 
 function build_tftp_sd_update() {
+	local medium=$RK_BOOT_MEDIUM
+	[ "$medium" = "sd_card" ] && medium=emmc
 	ensure_pc_tools
-
-	if [ "$RK_BOOT_MEDIUM" = "sd_card" ]; then
-		"$RK_PROJECT_PATH_PC_TOOLS/mk-tftp_sd_update.sh" "$GLOBAL_PARTITIONS" "$RK_PROJECT_OUTPUT_IMAGE" emmc
-	else
-		"$RK_PROJECT_PATH_PC_TOOLS/mk-tftp_sd_update.sh" "$GLOBAL_PARTITIONS" "$RK_PROJECT_OUTPUT_IMAGE" "$RK_BOOT_MEDIUM"
-	fi
-
-	finish_build
+	"$RK_PROJECT_PATH_PC_TOOLS/mk-tftp_sd_update.sh" \
+		"$GLOBAL_PARTITIONS" "$RK_PROJECT_OUTPUT_IMAGE" "$medium"
 }
 
 
@@ -160,29 +156,29 @@ function build_updateimg() {
 	# Enable building if env partition does not exist
 	check_config ENV_SIZE || return 0
 
-	IMAGE_PATH=$RK_PROJECT_OUTPUT_IMAGE
-	PACK_TOOL_PATH=$SDK_ROOT_DIR/tools/linux/Linux_Pack_Firmware
+	local image_path=$RK_PROJECT_OUTPUT_IMAGE
+	local pack_tool_path=$SDK_ROOT_DIR/tools/linux/Linux_Pack_Firmware
 
 	# run update.img package script
-	"$PACK_TOOL_PATH/mk-update_pack.sh" -id "$RK_CHIP" -i "$IMAGE_PATH"
+	"$pack_tool_path/mk-update_pack.sh" -id "$RK_CHIP" -i "$image_path"
 
 	finish_build
 }
 
 
 function build_unpack_updateimg() {
-	IMAGE_PATH=$RK_PROJECT_OUTPUT_IMAGE/update.img
-	UNPACK_FILE_DIR=$RK_PROJECT_OUTPUT_IMAGE/unpack
-	PACK_TOOL_PATH=$SDK_ROOT_DIR/tools/linux/Linux_Pack_Firmware
+	local image_path=$RK_PROJECT_OUTPUT_IMAGE/update.img
+	local unpack_file_dir=$RK_PROJECT_OUTPUT_IMAGE/unpack
+	local pack_tool_path=$SDK_ROOT_DIR/tools/linux/Linux_Pack_Firmware
 
-	if [ ! -f "$IMAGE_PATH" ]; then
-		msg_error "update.img not found: $IMAGE_PATH"
+	if [ ! -f "$image_path" ]; then
+		msg_error "update.img not found: $image_path"
 		exit 1
 	fi
 
 	# run update.img unpack script
-	mkdir -p "$UNPACK_FILE_DIR"
-	"$PACK_TOOL_PATH/mk-update_unpack.sh" -i "$IMAGE_PATH" -o "$UNPACK_FILE_DIR"
+	mkdir -p "$unpack_file_dir"
+	"$pack_tool_path/mk-update_unpack.sh" -i "$image_path" -o "$unpack_file_dir"
 
 	finish_build
 }
@@ -191,12 +187,12 @@ function build_unpack_updateimg() {
 function build_factory() {
 	local nand_block_size nand_page_size nand_oob_size
 
-	IMAGE_PATH=$RK_PROJECT_OUTPUT_IMAGE/update.img
-	FACTORY_FILE_DIR=$RK_PROJECT_OUTPUT_IMAGE/factory
-	PROGRAMMER_TOOL_PATH=$SDK_ROOT_DIR/tools/linux/SocToolKit/bin/linux
+	local image_path=$RK_PROJECT_OUTPUT_IMAGE/update.img
+	local factory_file_dir=$RK_PROJECT_OUTPUT_IMAGE/factory
+	local programmer_tool_path=$SDK_ROOT_DIR/tools/linux/SocToolKit/bin/linux
 
-	if [ ! -f "$IMAGE_PATH" ]; then
-		msg_error "update.img not found: $IMAGE_PATH"
+	if [ ! -f "$image_path" ]; then
+		msg_error "update.img not found: $image_path"
 		exit 1
 	fi
 
@@ -207,21 +203,21 @@ function build_factory() {
 	nand_oob_size=${RK_NAND_OOB_SIZE:-128}
 
 	# run programmer image tool
-	mkdir -p "$FACTORY_FILE_DIR"
+	mkdir -p "$factory_file_dir"
 	case $RK_BOOT_MEDIUM in
 	emmc | sd_card)
-		"$PROGRAMMER_TOOL_PATH/programmer_image_tool" -i "$IMAGE_PATH" -o "$FACTORY_FILE_DIR" -t emmc
+		"$programmer_tool_path/programmer_image_tool" -i "$image_path" -o "$factory_file_dir" -t emmc
 		;;
 	spi_nor)
-		"$PROGRAMMER_TOOL_PATH/programmer_image_tool" -i "$IMAGE_PATH" -o "$FACTORY_FILE_DIR" -t spinor
+		"$programmer_tool_path/programmer_image_tool" -i "$image_path" -o "$factory_file_dir" -t spinor
 		;;
 	spi_nand)
 		msg_info "spi_nand default: block_size = ${nand_block_size}KB, page_size = ${nand_page_size}KB"
-		"$PROGRAMMER_TOOL_PATH/programmer_image_tool" -i "$IMAGE_PATH" -o "$FACTORY_FILE_DIR" -t spinand -b "$nand_block_size" -p "$nand_page_size"
+		"$programmer_tool_path/programmer_image_tool" -i "$image_path" -o "$factory_file_dir" -t spinand -b "$nand_block_size" -p "$nand_page_size"
 		;;
 	slc_nand)
 		msg_info "slc_nand default: block_size = ${nand_block_size}KB, page_size = ${nand_page_size}KB, oob_size = ${nand_oob_size}B"
-		"$PROGRAMMER_TOOL_PATH/programmer_image_tool" -i "$IMAGE_PATH" -o "$FACTORY_FILE_DIR" -t slc -b "$nand_block_size" -p "$nand_page_size" -s "$nand_oob_size"
+		"$programmer_tool_path/programmer_image_tool" -i "$image_path" -o "$factory_file_dir" -t slc -b "$nand_block_size" -p "$nand_page_size" -s "$nand_oob_size"
 		;;
 	*)
 		msg_error "Not support storage medium type: $RK_BOOT_MEDIUM"

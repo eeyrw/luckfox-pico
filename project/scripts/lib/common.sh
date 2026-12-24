@@ -407,6 +407,34 @@ function config_var_is_derived() {
 }
 
 
+# Resolve one board/vendor config fragment using the same precedence as the
+# Make resolver: absolute -> project-relative -> board dirs -> vendor configs.
+resolve_fragment_path() {
+	local kind=$1 fragment=$2 vendor_dir=$3 path
+	case "$fragment" in
+	/*)
+		printf '%s\n' "$fragment"
+		return 0
+		;;
+	esac
+	path="$SDK_ROOT_DIR/project/$fragment"
+	if [ ! -f "$path" ]; then
+		path=$(find "$SDK_ROOT_DIR/project/boards" -type f \
+			-path "*/${kind}/config/$fragment" -print -quit 2>/dev/null || true)
+	fi
+	[ -n "$path" ] || path="$vendor_dir/$fragment"
+	printf '%s\n' "$path"
+}
+
+write_fragment_list() {
+	local kind=$1 output=$2 vendor_dir=$3 fragments=$4 fragment
+	: >"$output"
+	for fragment in $fragments; do
+		resolve_fragment_path "$kind" "$fragment" "$vendor_dir" >>"$output"
+	done
+}
+
+
 # Export the effective shell configuration in GNU Make syntax so subsystem
 # Makefiles can be invoked directly without silently falling back to their
 # built-in defaults.
@@ -488,33 +516,13 @@ EOF
 	mv -f "$tmp_paths" "$paths_file"
 	mv -f "$tmp_resolved" "$resolved_file"
 
-	# Materialized lists for review/debug (same precedence as the Makefile
-	# resolver: absolute -> project-relative -> board dirs -> vendor configs).
-	local fragment path arch="${RK_ARCH:-arm}"
-	: >"${config_dir}/linux.fragments"
-	for fragment in ${RK_KERNEL_DEFCONFIG_FRAGMENT:-}; do
-		if [[ "$fragment" = /* ]]; then
-			path=$fragment
-		elif [ -f "$SDK_ROOT_DIR/project/$fragment" ]; then
-			path="$SDK_ROOT_DIR/project/$fragment"
-		else
-			path=$(find "$SDK_ROOT_DIR/project/boards" -type f -path "*/linux/config/$fragment" -print -quit 2>/dev/null || true)
-		fi
-		[ -n "$path" ] || path="$SDK_ROOT_DIR/sysdrv/source/kernel/arch/$arch/configs/$fragment"
-		echo "$path" >>"${config_dir}/linux.fragments"
-	done
-	: >"${config_dir}/uboot.fragments"
-	for fragment in ${RK_UBOOT_DEFCONFIG_FRAGMENT:-}; do
-		if [[ "$fragment" = /* ]]; then
-			path=$fragment
-		elif [ -f "$SDK_ROOT_DIR/project/$fragment" ]; then
-			path="$SDK_ROOT_DIR/project/$fragment"
-		else
-			path=$(find "$SDK_ROOT_DIR/project/boards" -type f -path "*/uboot/config/$fragment" -print -quit 2>/dev/null || true)
-		fi
-		[ -n "$path" ] || path="$SDK_ROOT_DIR/sysdrv/source/uboot/u-boot/configs/$fragment"
-		echo "$path" >>"${config_dir}/uboot.fragments"
-	done
+	# Materialized lists for review/debug.
+	write_fragment_list linux "${config_dir}/linux.fragments" \
+		"$SDK_ROOT_DIR/sysdrv/source/kernel/arch/${RK_ARCH:-arm}/configs" \
+		"${RK_KERNEL_DEFCONFIG_FRAGMENT:-}"
+	write_fragment_list uboot "${config_dir}/uboot.fragments" \
+		"$SDK_ROOT_DIR/sysdrv/source/uboot/u-boot/configs" \
+		"${RK_UBOOT_DEFCONFIG_FRAGMENT:-}"
 	: >"${config_dir}/rootfs.overlays"
 	for path in ${RK_POST_OVERLAY:-}; do
 		echo "$path" >>"${config_dir}/rootfs.overlays"

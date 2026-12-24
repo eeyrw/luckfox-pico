@@ -209,87 +209,95 @@ RK_PROJECT_PACKAGE_OEM_DIR=$RK_PROJECT_STAGE_DIR/oem
 RK_PROJECT_PACKAGE_USERDATA_DIR=$RK_PROJECT_STAGE_DIR/userdata
 export RK_PROJECT_PATH_BOARD_BIN=$RK_PROJECT_STAGE_DIR/boot
 
+# Command metadata: a single table replaces the separate command-name parsing
+# and read-only/side-effect allowlists.
+declare -A COMMAND_HANDLER=(
+	[all]=build_all
+	[allsave]=build_allsave
+	[check]=build_check
+	[clean]=build_clean
+	[config]=build_prepare_config
+	[driver]=build_driver
+	[env]=build_env
+	[factory]=build_factory
+	[firmware]=build_firmware
+	[info]=build_info
+	[kernel]=build_kernel
+	[kernelconfig]=kernel_config
+	[buildrootconfig]=buildroot_config
+	[mcu]=build_mcu
+	[media]=build_media
+	[meta]=build_meta
+	[modules]=build_modules
+	[ota]=build_ota
+	[recovery]=build_recovery
+	[rootfs]=build_rootfs
+	[save]=build_save
+	[sysdrv]=build_sysdrv
+	[tool]=build_tool
+	[uboot]=build_uboot
+	[unpackimg]=build_unpack_updateimg
+	[updateimg]=build_updateimg
+)
+declare -A COMMAND_TAKES_ARG=([save]=1 [clean]=1 [mcu]=1)
+declare -A COMMAND_READONLY=([check]=1 [info]=1 [save]=1 [usage]=1)
+declare -A COMMAND_SKIP_BOARD_CFG=(
+	[check]=1 [info]=1 [clean]=1 [save]=1
+	[ota]=1 [unpackimg]=1 [factory]=1 [usage]=1
+)
+
+command_key=""
 command_name=""
 command_arg=""
 while [ $# -gt 0 ]; do
 	case "$1" in
-	DEBUG) export RK_BUILD_VERSION_TYPE=DEBUG ;;
-	all) command_name=build_all ;;
-	save)
-		command_name=build_save
-		command_arg="${2:-}"
-		break
+	DEBUG)
+		export RK_BUILD_VERSION_TYPE=DEBUG
+		shift
+		continue
 		;;
-	allsave) command_name=build_allsave ;;
-	check) command_name=build_check ;;
-	clean)
-		command_name=build_clean
-		command_arg="${2:-}"
-		break
+	*)
+		if [ -n "${COMMAND_HANDLER[$1]:-}" ]; then
+			command_key=$1
+			command_name=${COMMAND_HANDLER[$1]}
+			if [ -n "${COMMAND_TAKES_ARG[$1]:-}" ]; then
+				command_arg="${2:-}"
+				break
+			fi
+		else
+			command_key=usage
+			command_name=usage
+		fi
 		;;
-	mcu)
-		command_name=build_mcu
-		command_arg="${2:-}"
-		break
-		;;
-	firmware) command_name=build_firmware ;;
-	ota) command_name=build_ota ;;
-	updateimg) command_name=build_updateimg ;;
-	unpackimg) command_name=build_unpack_updateimg ;;
-	factory) command_name=build_factory ;;
-	recovery) command_name=build_recovery ;;
-	env) command_name=build_env ;;
-	meta) command_name=build_meta ;;
-	driver) command_name=build_driver ;;
-	modules) command_name=build_modules ;;
-	sysdrv) command_name=build_sysdrv ;;
-	uboot) command_name=build_uboot ;;
-	kernel) command_name=build_kernel ;;
-	rootfs) command_name=build_rootfs ;;
-	media) command_name=build_media ;;
-	config) command_name=build_prepare_config ;;
-	info) command_name=build_info ;;
-	tool) command_name=build_tool ;;
-	buildrootconfig) command_name=buildroot_config ;;
-	kernelconfig) command_name=kernel_config ;;
-	*) command_name=usage ;;
 	esac
 	shift
 done
+command_key=${command_key:-allsave}
+command_name=${command_name:-build_allsave}
 
-if [ "${command_name:-}" != "build_check" ]; then
+if [ "$command_name" != "build_check" ]; then
 	build_check
 fi
 
 # Read-only commands must not create or migrate output directories. Build and
 # clean commands ensure the board-scoped layout and compatibility symlinks.
-case "${command_name:-build_allsave}" in
-usage | build_check | build_info | build_save)
-	;;
-*)
+if [ -z "${COMMAND_READONLY[$command_key]:-}" ]; then
 	prepare_board_output_layout
-	;;
-esac
+fi
 
 # Read-only/clean commands must not create output/image files or generated
 # startup scripts via __PREPARE_BOARD_CFG. Build commands also persist the
 # effective board config for direct subsystem make invocations.
-case "${command_name:-build_allsave}" in
-usage | build_check | build_info | build_clean | build_save | build_ota | build_unpack_updateimg | build_factory)
-	;;
-*)
+if [ -z "${COMMAND_SKIP_BOARD_CFG[$command_key]:-}" ]; then
 	__PREPARE_BOARD_CFG
 	write_board_config_mk
-	;;
-esac
+fi
 
 msg_info "Board: ${RK_BOARD_CONFIG_NAME} | chip: ${RK_CHIP} | boot: ${RK_BOOT_MEDIUM} | rootfs: ${LF_TARGET_ROOTFS}"
 msg_info "Output directory: ${RK_PROJECT_OUTPUT_IMAGE}"
 
-case "${command_name:-build_allsave}" in
-build_save) build_save "$command_arg" ;;
-build_clean) build_clean "$command_arg" ;;
-build_prepare_config) build_prepare_config ;;
-build_mcu) build_mcu "$command_arg" ;;
-*) "${command_name:-build_allsave}" ;;
-esac
+if [ -n "${COMMAND_TAKES_ARG[$command_key]:-}" ]; then
+	"$command_name" "$command_arg"
+else
+	"$command_name"
+fi

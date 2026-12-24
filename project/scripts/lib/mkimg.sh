@@ -147,6 +147,4 @@ function build_mkimg() {
 		msg_error "Not support fs type: $fs_type"
 		;;
 	esac
-
-	finish_build
 }

@@ -11,7 +11,7 @@ sysdrv/
 ├── Makefile                 # 顶层入口，只包含 mk/*.mk，提供单阶段目标与 clean/info/help
 ├── Makefile.param           # 平台/工具链/公共变量与拷贝宏
 ├── cfg/
-│   ├── cfg.mk               # 老平台/启动介质默认配置（evb/emmc 等）
+│   ├── cfg.mk               # 仅 chip/toolchain 名称兜底；板级配置来自 board.mk
 │   └── package.mk           # 板上工具包的 RK_ENABLE_* 开关映射
 ├── mk/                      # 拆分后的各阶段 Makefile
 ├── legacy/
@@ -172,15 +172,17 @@ sysdrv/
 
 这些工具在 `build.sh` 中通过 `RK_PROJECT_PATH_PC_TOOLS` 使用；`sysdrv/Makefile.param`
 也会把工具目录加入 `PATH`。`project/scripts/lib/build.sh` 维护
-`PC_MANAGED_SCRIPTS`/`PC_REQUIRED_TOOLS` 清单，`ensure_pc_tools` 会在打包/镜像生成前
+`PC_MANAGED_SCRIPTS` 单一清单（`PC_REQUIRED_TOOLS` 由其文件名派生），`ensure_pc_tools` 会在打包/镜像生成前
 检查缺失并同步内容变化后的 `mk-fitimage.sh`、`compress_tool`、`mk-tftp_sd_update.sh`、
 `mkimage`、`mkenvimage` 与各 `mkfs_*.sh`，避免继续使用板级 `pc/` 中的旧副本。
 修改这些脚本后不需要手工清理 `build/work/sysdrv/bin/pc/`。
 
 ## 7. `sysdrv/cfg/` 与 legacy 路径
 
-- `cfg/cfg.mk`：原厂按芯片/启动介质/工具链的默认配置（evb/emmc 默认 defconfig、分区等）。
-  当前由 BoardConfig -> `inputs.mk`/`paths.mk` -> 兼容聚合 `board.mk` 提供最终配置，`cfg.mk` 仅作为缺失变量的兜底层。
+- `cfg/cfg.mk`：仅保留 `CONFIG_SYSDRV_CHIP/CROSS` 名称兜底；原厂的 EVB kernel/
+  U-Boot/分区默认值已移除，避免与 BoardConfig 冲突。当前最终配置由 BoardConfig ->
+  `inputs.mk`/`paths.mk` -> 兼容聚合 `board.mk` 提供；缺失 `RK_BOOT_MEDIUM` 或
+  `LF_TARGET_ROOTFS` 时 `sysdrv/mk/config.mk` 明确报错，不再静默回退。
 - `cfg/package.mk`：板上工具开关的集中映射。
 - `legacy/rootfs.mk`：仅保留旧 `busybox` rootfs 构建路径；Buildroot 模式下不包含，
   以免 legacy rootfs/toolchain runtime 混入 Buildroot 结果。旧 `custom` rootfs 路径

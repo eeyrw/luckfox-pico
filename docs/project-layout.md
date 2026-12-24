@@ -109,6 +109,8 @@ project/
   `BUILDROOT_VERSION`），既可被 bash `source` 也可被 Make `include`。
 - `toolchain.mk`：交叉工具链前缀到 libc/ARCH/CFLAGS 的单一映射表；sysdrv、media、app
   三个 `Makefile.param` 只设置 `TOOLCHAIN_PREFIX` 并读取映射结果。
+- `macros.mk`：sysdrv/media/app 共用的拷贝、release prebuilt 检查、strip 等 Make
+  宏，避免三份重复实现漂移；各子系统仍保留原有宏名作为薄包装。
 
 ## 6. `project/make_meta/`
 

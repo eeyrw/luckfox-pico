@@ -107,86 +107,59 @@ solution_project_relpath() {
 	printf 'solutions/%s/%s' "$SOLUTION_NAME" "$rel"
 }
 
-solution_add_kernel_fragment() {
-	local rel=$1 path project_rel
+solution_resolve_path() {
+	local rel=$1 kind=$2 label=$3 path
 	solution_require_context || return 1
 	path="$SOLUTION_DIR/$rel"
-	[ -f "$path" ] || {
-		echo "config_model: solution $SOLUTION_NAME kernel fragment not found: $path" >&2
-		return 1
-	}
+	if [ "$kind" = dir ]; then
+		[ -d "$path" ] || {
+			echo "config_model: solution $SOLUTION_NAME $label not found: $path" >&2
+			return 1
+		}
+	else
+		[ -f "$path" ] || {
+			echo "config_model: solution $SOLUTION_NAME $label not found: $path" >&2
+			return 1
+		}
+	fi
+	printf '%s\n' "$path"
+}
+
+# Shared validator/registrar for solution-owned files and directories.
+solution_add_path() {
+	local rel=$1 var=$2 kind=$3 label=$4 project_rel
+	solution_resolve_path "$rel" "$kind" "$label" >/dev/null || return 1
 	project_rel=$(solution_project_relpath "$rel")
-	append_var RK_KERNEL_DEFCONFIG_FRAGMENT "$project_rel"
+	append_var "$var" "$project_rel"
+}
+
+solution_add_kernel_fragment() {
+	solution_add_path "$1" RK_KERNEL_DEFCONFIG_FRAGMENT file "kernel fragment"
 }
 
 solution_add_kernel_patch_dir() {
-	local rel=$1 path project_rel
-	solution_require_context || return 1
-	path="$SOLUTION_DIR/$rel"
-	[ -d "$path" ] || {
-		echo "config_model: solution $SOLUTION_NAME kernel patch dir not found: $path" >&2
-		return 1
-	}
-	project_rel=$(solution_project_relpath "$rel")
-	append_var RK_SOLUTION_KERNEL_PATCH_DIRS "$project_rel"
+	solution_add_path "$1" RK_SOLUTION_KERNEL_PATCH_DIRS dir "kernel patch dir"
 }
 
 solution_add_kernel_source_overlay() {
-	local rel=$1 path project_rel
-	solution_require_context || return 1
-	path="$SOLUTION_DIR/$rel"
-	[ -d "$path" ] || {
-		echo "config_model: solution $SOLUTION_NAME kernel source overlay not found: $path" >&2
-		return 1
-	}
-	project_rel=$(solution_project_relpath "$rel")
-	append_var RK_SOLUTION_KERNEL_SOURCE_OVERLAYS "$project_rel"
+	solution_add_path "$1" RK_SOLUTION_KERNEL_SOURCE_OVERLAYS dir "kernel source overlay"
 }
 
 solution_add_dts_fragment() {
-	local rel=$1 path project_rel
-	solution_require_context || return 1
-	path="$SOLUTION_DIR/$rel"
-	[ -f "$path" ] || {
-		echo "config_model: solution $SOLUTION_NAME DTS fragment not found: $path" >&2
-		return 1
-	}
-	project_rel=$(solution_project_relpath "$rel")
-	append_var RK_SOLUTION_DTS_FRAGMENTS "$project_rel"
+	solution_add_path "$1" RK_SOLUTION_DTS_FRAGMENTS file "DTS fragment"
 }
 
 solution_add_buildroot_fragment() {
-	local rel=$1 path project_rel
-	solution_require_context || return 1
-	path="$SOLUTION_DIR/$rel"
-	[ -f "$path" ] || {
-		echo "config_model: solution $SOLUTION_NAME Buildroot fragment not found: $path" >&2
-		return 1
-	}
-	project_rel=$(solution_project_relpath "$rel")
-	append_var RK_SOLUTION_BUILDROOT_FRAGMENTS "$project_rel"
+	solution_add_path "$1" RK_SOLUTION_BUILDROOT_FRAGMENTS file "Buildroot fragment"
 }
 
 solution_add_rootfs_overlay() {
-	local rel=$1 path project_rel
-	solution_require_context || return 1
-	path="$SOLUTION_DIR/$rel"
-	[ -d "$path" ] || {
-		echo "config_model: solution $SOLUTION_NAME rootfs overlay not found: $path" >&2
-		return 1
-	}
-	project_rel=$(solution_project_relpath "$rel")
-	append_var RK_POST_OVERLAY "$project_rel"
+	solution_add_path "$1" RK_POST_OVERLAY dir "rootfs overlay"
 }
 
 solution_set_module_loader() {
-	local rel=$1 path project_rel
-	solution_require_context || return 1
-	path="$SOLUTION_DIR/$rel"
-	[ -f "$path" ] || {
-		echo "config_model: solution $SOLUTION_NAME module loader not found: $path" >&2
-		return 1
-	}
+	local rel=$1 project_rel
+	solution_resolve_path "$rel" file "module loader" >/dev/null || return 1
 	if [ -n "${RK_SOLUTION_MODULE_LOADER:-}" ]; then
 		echo "config_model: multiple solutions define a module loader: $RK_SOLUTION_MODULE_LOADER and $rel" >&2
 		return 1
@@ -211,8 +184,7 @@ solution_set_partition_table() {
 # script; the legacy RK_PRE_BUILD_*/RK_POST_BUILD_* variables remain the
 # supported override surface for BoardConfigs and existing solutions.
 solution_set_hook() {
-	local phase=$1 rel=$2 path project_rel var
-	solution_require_context || return 1
+	local phase=$1 rel=$2 project_rel var
 	case "$phase" in
 	pre-oem) var=RK_PRE_BUILD_OEM_SCRIPT ;;
 	post-build) var=RK_POST_BUILD_SCRIPT ;;
@@ -222,11 +194,7 @@ solution_set_hook() {
 		return 1
 		;;
 	esac
-	path="$SOLUTION_DIR/$rel"
-	[ -f "$path" ] || {
-		echo "config_model: solution $SOLUTION_NAME $phase hook not found: $path" >&2
-		return 1
-	}
+	solution_resolve_path "$rel" file "$phase hook" >/dev/null || return 1
 	project_rel=$(solution_project_relpath "$rel")
 	export "$var=$project_rel"
 }
@@ -327,27 +295,27 @@ set_partition_table() {
 		cmd="${cmd:+$cmd,}$spec($name)"
 	done
 
+	local indices=()
 	if [ -n "${PARTITION_FS_ORDER:-}" ]; then
-		local order=($PARTITION_FS_ORDER)
-		for name in "${order[@]}"; do
+		local order=() n i
+		read -r -a order <<<"$PARTITION_FS_ORDER"
+		for n in "${order[@]}"; do
 			for i in "${!names[@]}"; do
-				if [ "${names[$i]}" = "$name" ]; then
-					fs=${fss[$i]}
-					if [ "$fs" != "raw" ] && [ "$fs" != "fit" ]; then
-						fs_cfg="${fs_cfg:+$fs_cfg,}${names[$i]}@${mounts[$i]}@$fs"
-					fi
+				if [ "${names[$i]}" = "$n" ]; then
+					indices+=("$i")
 					break
 				fi
 			done
 		done
 	else
-		for i in "${!names[@]}"; do
-			fs=${fss[$i]}
-			if [ "$fs" != "raw" ] && [ "$fs" != "fit" ]; then
-				fs_cfg="${fs_cfg:+$fs_cfg,}${names[$i]}@${mounts[$i]}@$fs"
-			fi
-		done
+		indices=("${!names[@]}")
 	fi
+	for i in "${indices[@]}"; do
+		fs=${fss[$i]}
+		if [ "$fs" != "raw" ] && [ "$fs" != "fit" ]; then
+			fs_cfg="${fs_cfg:+$fs_cfg,}${names[$i]}@${mounts[$i]}@$fs"
+		fi
+	done
 
 	export RK_PARTITION_TABLE="$*"
 	export RK_PARTITION_CMD_IN_ENV="$cmd"

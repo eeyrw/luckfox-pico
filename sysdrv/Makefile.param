@@ -68,7 +68,6 @@ endif
 SYSDRV_KERNEL_OBJS_BASE ?= $(CURRENT_DIR)/source
 ifeq ($(SYSDRV_BUILD_RECOVERY),y)
 SYSDRV_KERNEL_OBJS_OUTPUT_DIR ?= $(SYSDRV_KERNEL_OBJS_BASE)/objs_kernel_recovery
-SYSDRV_KERNEL_UPDATE_DTB := n
 else
 SYSDRV_KERNEL_OBJS_OUTPUT_DIR ?= $(SYSDRV_KERNEL_OBJS_BASE)/objs_kernel
 endif
@@ -78,112 +77,13 @@ export SYSDRV_KERNEL_OBJS_OUTPUT_DIR
 ##   Public function and export
 ################################################################################
 
-#
-# $(1) destination folder
-# $(2) source dirctory or files
-#
-# default:
-# copy $(2)/* to $(1)
-#
-# if $(3) = SELF
-# copy $(2) to $(1)
-#
-define MAROC_COPY_PKG_TO_SYSDRV_OUTPUT
-@dir_out=$(shell echo $(1)); \
-cpflag=$(shell echo $(3)); \
-if [ -n "$$dir_out" ] ;then \
-	echo -e "\n\n$(C_GREEN) [INSTALL] $(2) \n    TO \t    $$dir_out $(C_NORMAL)\n\n" ;\
-	mkdir -p "$$dir_out"; \
-	for item in $(2);do \
-		if [ -d "$$item" -a -z "$$cpflag" ]; then cp -raf $$item/* $$dir_out; \
-		elif [ -d "$$item" -a "$$cpflag" = "SELF" ]; then cp -arf $$item $$dir_out; \
-		elif [ -f "$$item" ]; then cp -af $$item $$dir_out; \
-		fi; \
-	done; \
-fi
-endef
-
-#
-# $(1) destination folder
-# $(2) source dirctory or files
-#
-# move $(2) to $(1)
-#
-define MAROC_MOVE_PKG_TO_SYSDRV_OUTPUT
-@dir_out=$(shell echo $(1)); \
-if [ -n "$$dir_out" ] ;then \
-	echo -e "\n\n$(C_GREEN) [MOVE] $(2) \n    TO \t    $$dir_out $(C_NORMAL)\n\n" ;\
-	mkdir -p "$$dir_out"; \
-	for item in $(2);do \
-		if [ -d "$$item" ]; then  rm -rf $$dir_out/$(shell basename $$item) && mv $$item $$dir_out; \
-		elif [ -f "$$item" ]; then mv -f $$item $$dir_out; \
-		fi; \
-	done; \
-fi
-endef
-
-#
-# $(1) destination folder
-#
-# file exclusions:
-# - libpthread.so: a non-stripped libpthread shared library is needed for
-#   proper debugging of pthread programs using gdb.
-# - ld.so: a non-stripped dynamic linker library is needed for valgrind
-# - kernel modules (*.ko): do not function properly when stripped like normal
-#   applications and libraries. Normally kernel modules are already excluded
-#   by the executable permission check above, so the explicit exclusion is only
-#   done for kernel modules with incorrect permissions.
-define MAROC_STRIP_DEBUG_SYMBOL
-target_dir=$(shell if [ -d $(1) ]; then echo "$(1)" | sed 's/[[:space:]]//g'; else echo "";fi); \
-test -n "$$target_dir" && \
-	find "$$target_dir" -type f \( -perm /111 -o -name '*.so*' \) \
-		-not \( -name 'libpthread*.so*' -o -name 'ld-*.so*' -o -name '*.ko' \) -print0 | \
-		xargs -0 $(SYSDRV_CROSS)-strip 2>/dev/null || true
-endef
-
-#
-########## {{{
-# DO NOT RUN THIS TARGET
-# $(1)   PKG $(CURRENT_DIR)
-# $(2)   PKG $(PKG_NAME)
-# $(3)   PKG $(PKG_BIN)
-#
-define MAROC_PKG_RELEASE
-@(pkg_path=$(strip $(1)/$(strip $(3))); \
-pkg_src=$(strip $(1)/$(strip $(2))); \
-pkg_dst=$(strip $(1)/release_$(strip $(2))_$(CHIP)_$(ARCH)); \
-test ! -d $$pkg_path || test ! -d $$pkg_src/.git || (\
-	rm -rf $$pkg_dst; \
-	mkdir -p $$pkg_dst; \
-	cp -rfa $$pkg_path/* $$pkg_dst/; \
-	git --git-dir=$$pkg_src/.git log -1 > $$pkg_dst/release_version.txt; \
-	););
-endef
-######### }}}
-
-#
-########## {{{
-# $(1)   PKG $(CURRENT_DIR)
-# $(2)   PKG $(PKG_NAME)
-# $(3)   PKG $(PKG_BIN)
-#
-define MAROC_PKG_CHECK_PREBUILT
-@(pkg_path=$(strip $(1)/$(strip $(3))); \
-pkg_src=$(strip $(1)/$(strip $(2))); \
-pkg_dst=$(strip $(1)/release_$(strip $(2))_$(CHIP)_$(ARCH)); \
-test -d $$pkg_src && echo "Found $$pkg_src source to build" || \
-	test ! -d $$pkg_dst || (\
-	echo "Start to release $$pkg_dst"; \
-	mkdir -p $$pkg_path; \
-	cp -rfa $$pkg_dst/* $$pkg_path/; \
-););
-endef
-######### }}}
-
+# Copy/package helpers are shared from project/mk/macros.mk.
+MAROC_PKG_CHIP := $(CHIP)
+MAROC_PKG_CROSS := $(ARCH)
+MAROC_STRIP_CROSS := $(SYSDRV_CROSS)
 
 ########## {{{
 # $(1)   PACKAGE enable variable
-#
 define MACRO_CHECK_ENABLE_PKG
 $(if $(findstring $($(strip $(1))),y n), \
 	ENABLE_$(strip $(patsubst RK_ENABLE_%,%,$(1)))=$($(strip $(1))), \

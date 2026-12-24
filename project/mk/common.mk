@@ -15,6 +15,7 @@ C_NORMAL = \033[0m
 # Shared loader for SDK component versions (also sourced by project/build.sh).
 PROJECT_MK_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 include $(PROJECT_MK_DIR)/versions.mk
+include $(PROJECT_MK_DIR)/macros.mk
 
 # Supported hardware/storage tokens shared by sysdrv/media/app makefront-ends.
 PROJECT_SUPPORTED_CHIPS := rv1126 rk3588 rv1106

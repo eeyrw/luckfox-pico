@@ -42,7 +42,7 @@ BOOT_MEDIUM := $(RK_BOOT_MEDIUM)
 endif
 
 ifeq ($(BOOT_MEDIUM),)
-BOOT_MEDIUM := emmc
+$(error RK_BOOT_MEDIUM is not configured; run ./build.sh config after selecting a BoardConfig)
 endif
 
 ifneq ($(RK_KERNEL_DTS),)
@@ -81,31 +81,19 @@ OUTPUT_BOARD_BIN_PATH := $(RK_PROJECT_PATH_BOARD_BIN)
 else
 OUTPUT_BOARD_BIN_PATH :=
 endif
-OUTPUT_ROOTFS_SOURCE_DIR :=
-OUTPUT_ROOTFS_TOOLS_DIR :=
-OUTPUT_FASTBOOT_IMAGE_PATH :=
-
 ifneq ($(OUTPUT_SYSDRV_RAMDISK_DIR),)
 SYSDRV_RAMDISK_DIR := $(OUTPUT_SYSDRV_RAMDISK_DIR)
 else
 SYSDRV_KERNEL_INSTALL_BOOTIMG := y
-SYSDRV_KERNEL_UPDATE_DTB := y
 endif
 
 ################################################################################
 ##   rootfs Select
 ################################################################################
-ifeq ($(RK_BOOT_MEDIUM),emmc)
-ENABLE_EMMC := YES
+ifeq ($(LF_TARGET_ROOTFS),)
+$(error LF_TARGET_ROOTFS is not configured; run ./build.sh config after selecting a BoardConfig)
 endif
-
-ifneq ($(LF_TARGET_ROOTFS),)
-   TARGET_ROOTFS := $(LF_TARGET_ROOTFS)
-else
-# Legacy default when invoked outside a generated board.mk.
-#    TARGET_ROOTFS := buildroot
-     TARGET_ROOTFS := busybox
-endif
+TARGET_ROOTFS := $(LF_TARGET_ROOTFS)
 
 ifeq ($(TARGET_ROOTFS),buildroot)
    ROOTFS_BUILD_ENV := rootfs_prepare pctools buildroot
@@ -222,8 +210,6 @@ KERNEL_DTB := $(SYSDRV_KERNEL_OBJS_OUTPUT_DIR)/$(KERNEL_DTS_ARCH_SUBDIR)/$(KERNE
 
 TOOLCHAIN_FILE := $(shell which $(SYSDRV_CROSS)-gcc )
 TOOLCHAIN_DIR := $(shell dirname $(shell dirname $(TOOLCHAIN_FILE)))
-RUNTIMELIB_DIR = $(shell dirname $(TOOLCHAIN_DIR))/$(RUNTIME_LIB)
-
 TOOLCHAIN_RUNTIME_LIB:=runtime_lib
 
 RKBIN_DIR := $(SYSDRV_DIR)/source/uboot/rkbin
@@ -329,7 +315,6 @@ SYSDRV_DIR_OUT_ROOTFS ?= $(SYSDRV_OUT_DIR)/$(OUT_ROOTFS)
 
 SYSDRV_KERNEL_MOD_PATH:=$(SYSDRV_OUT_DIR)/kernel_drv_ko
 SYSDRV_ROOTFS_OUT_IMAGE := $(SYSDRV_DIR_OUT_IMAGE)/rootfs_base.img
-SYSDRV_UBOOT_ENV_CFG_FILE :=$(SYSDRV_DIR_OUT_IMAGE)/.env.txt
 
 SYSDRV_RAMDISK_DIR ?= $(SYSDRV_DIR_OUT_BOARD)
 

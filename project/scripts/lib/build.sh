@@ -20,20 +20,13 @@ PC_MANAGED_SCRIPTS=(
 	"$SDK_SYSDRV_DIR/tools/pc/initramfs/mkfs_initramfs.sh"
 )
 
-PC_REQUIRED_TOOLS=(
-	mkimage
-	mkenvimage
-	mkfs_ext4.sh
-	mkfs_jffs2.sh
-	mkfs_ubi.sh
-	mkfs_squashfs.sh
-	mkfs_erofs.sh
-	mkfs_romfs.sh
-	mkfs_initramfs.sh
-	mk-fitimage.sh
-	compress_tool
-	mk-tftp_sd_update.sh
-)
+# Derive required tools from the managed file list so adding/removing a
+# copied host tool cannot leave the two lists out of sync.
+PC_REQUIRED_TOOLS=()
+for _pc_src in "${PC_MANAGED_SCRIPTS[@]}"; do
+	PC_REQUIRED_TOOLS+=("${_pc_src##*/}")
+done
+unset _pc_src
 
 
 function sync_pc_scripts() {

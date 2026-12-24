@@ -123,8 +123,8 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
 - 修改 `sysdrv/tools/pc/*/mkfs_*.sh` 后，`firmware` 直接调用旧副本；
 - 新入口或恢复流程容易漏掉某一类工具检查。
 
-现在 `project/scripts/lib/build.sh` 定义 `PC_MANAGED_SCRIPTS` 与
-`PC_REQUIRED_TOOLS` 作为单一清单，`sync_pc_scripts` 用 `cmp -s` 判断内容变化并同步，
+现在 `project/scripts/lib/build.sh` 以 `PC_MANAGED_SCRIPTS` 为单一清单，
+`PC_REQUIRED_TOOLS` 由各源文件名自动派生；`sync_pc_scripts` 用 `cmp -s` 判断内容变化并同步，
 `ensure_pc_tools` 负责“缺失则 `build_tool`，存在则同步脚本内容”。`mkimg`、
 `bootloader`、`kernel recovery`、`package` 都改为调用 `ensure_pc_tools`。
 
@@ -224,6 +224,17 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
       `BUILDROOT_VER` 均由 `project/mk/versions.mk` 派生；
     - 完成 `uboot/rootfs/media` 重建后，UVC `firmware` 打包通过（`update.img` 约
       66MB，`.env.txt` 为两行，`stage/rootfs` 使用导出的 `SYSDRV_DIR_OUT_ROOTFS`）。
+11. **第三轮繁复实现精简验证**：
+    - 重构前后当前 UVC target 的 `resolved.mk`/`manifest.txt`/`linux.fragments`/
+      `uboot.fragments`/`rootfs.overlays` 逐字节一致；16 target `info`、`help`、
+      未知命令及 `config` 命令分发正常；
+    - 分区 `partition_lookup_size` 的 env/rootfs/growup/missing/A-B 查询断言通过，
+      调用后 `IFS` 不变；`config_model` 的 solution 路径校验/hook/分区表测试通过；
+    - `sysdrv` / `media` / `uvc app` Makefile 参数解析正常，`make -C sysdrv printvars`
+      得到 `ARCH=arm`、`TARGET_ROOTFS=buildroot`、`BOOT_MEDIUM=spi_nand`；临时目录验证
+      共享 strip 宏可执行并移除 media 模式的 `lib*.la`；
+    - 恢复 media `RK_MEDIA_CHIP` 导出后重建完整 `media` 成功，随后 UVC `firmware`
+      打包通过，生成约 66MB `update.img` 及真实文件 `oem.img`/`rootfs.img`/`userdata.img`。
 
 > 说明：本次没有重新烧写板子；之前已烧写的 UVC 固件运行验证（CDC-NCM 固定 MAC、
 > 内核、Buildroot、ST7565、ADB、UVC 模块）仍有效。当前主机无 `scons`，只在
@@ -292,10 +303,12 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
 - 存储介质→设备节点/分区变量/挂载方式在 `partitions.sh`、`sysdrv/mk/config.mk`、
   `mk-tftp_sd_update.sh`、`S20linkmount_mount_part.sh` 中仍分别实现（当前 5 种介质
   语义一致；跨层共享需要把运行时 shell 模板也纳入生成）。
-- `sysdrv/cfg/cfg.mk` 仍保留原厂 EVB 回退默认值（仅在缺少 BoardConfig 且显式设置
-  `RK_CHIP` 的直接 make 场景生效）；`media/cfg/cfg.mk` 类似保留媒体默认开关。
-- `sysdrv/Makefile.param`、`media/Makefile.param`、`project/app/Makefile.param` 仍各自
-  定义 `MAROC_*` 拷贝/打包宏（逻辑近似但参数变量名不同）。
+- `media/cfg/cfg.mk` 仍保留媒体组件开关的 `?=` 默认值（可由 BoardConfig 覆盖）；
+  `sysdrv/cfg/cfg.mk` 已不再提供 EVB 的 kernel/U-Boot/分区回退，只在无 BoardConfig
+  的显式直接 make 场景保留 chip/toolchain 名称兜底。
+- `sysdrv/Makefile.param`、`media/Makefile.param`、`project/app/Makefile.param` 仍保留
+  各自历史变量别名和导出（vendor 组件 Makefile 依赖这些名字），但公共 `MAROC_*`
+  拷贝/打包/strip 宏已统一到 `project/mk/macros.mk`。
 - `project/buildroot/configs/*_defconfig` 必须按 Buildroot 规范自带工具链绝对相对路径
   与 prefix；这是 Buildroot `BR2_EXTERNAL` 的数据文件，无法从 `toolchain.mk` 导入。
 - 调试脚本默认板地址 `172.32.0.93` 仍在 `board-common.sh`/帮助文本中体现；属于网络
@@ -303,6 +316,31 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
 - U-Boot 当前 vendor 基线（2017.09/RV1106）仍以 ARM32 为主，`uboot.mk`/
   `build-dtb.sh uboot` 的 `arch/arm` 路径及 `boot4recovery.its` 默认架构尚未做
   arm64 泛化。
+
+## 5.2 第三轮审计：繁复/冗余实现精简
+
+第三轮聚焦实现层重复、无用变量/宏和重复解析逻辑，在不改变构建行为的前提下做了以下精简：
+
+| 繁复点 | 处理方式 | 验证 |
+| --- | --- | --- |
+| `config_model.sh` 中 6 个 `solution_add_*` 函数各自重复“取路径/存在性校验/报错/相对路径/append_var” | 抽取 `solution_add_path` 通用函数，原函数保留为一行语义包装；错误信息和导出变量保持不变 | 当前 target 的 `resolved.mk`/`manifest.txt`/`linux.fragments`/`uboot.fragments`/`rootfs.overlays` 与重构前逐字节一致；16 target `info` 通过 |
+| `partitions.sh` 中 `partition_name_exists`、`get_partition_size`、`is_growup_partition` 三处重复解析 `GLOBAL_PARTITIONS` | 新增单一 `partition_lookup_size`，其余函数复用；仍保留 `local IFS=,` 与 A/B 后缀语义 | 单元断言 env/rootfs/growup/missing/rootfs_a/rootfs_b 查询结果与原语义一致，调用后 `IFS` 不变 |
+| `build.sh` 中 `PC_MANAGED_SCRIPTS` 与 `PC_REQUIRED_TOOLS` 两份几乎相同的工具名单 | 从 `PC_MANAGED_SCRIPTS` 自动派生 required 列表（去目录取 basename） | 构建参数/工具同步路径仍正常，firmware 成功 |
+| `sysdrv/Makefile.param`、`media/Makefile.param`、`project/app/Makefile.param` 三份重复的 `MAROC_COPY_PKG_TO_*`、`MAROC_PKG_RELEASE`、`MAROC_PKG_CHECK_PREBUILT`、`MAROC_STRIP_DEBUG_SYMBOL` 宏 | 新增 `project/mk/macros.mk` 统一实现（strip 的交叉前缀/参数/元数据清理由各子系统变量配置）；各 param 只保留各自 API 别名与少量变量映射 | 三个子系统 Make 解析通过；临时目录验证 strip 宏可用并按 media 模式移除 `lib*.la`；重建 `media` 通过 |
+| `sysdrv/mk/config.mk` 遗留未消费变量：`OUTPUT_ROOTFS_SOURCE_DIR`、`OUTPUT_ROOTFS_TOOLS_DIR`、`OUTPUT_FASTBOOT_IMAGE_PATH`、`SYSDRV_KERNEL_UPDATE_DTB`、`ENABLE_EMMC`、`RUNTIMELIB_DIR`、`SYSDRV_UBOOT_ENV_CFG_FILE`；`sysdrv/cfg/cfg.mk` 的 `TINY_ROOTFS_BUSYBOX_CFG`；`sysdrv/Makefile.param` 的 `SYSDRV_KERNEL_UPDATE_DTB` | 已确认无引用后删除 | `make -C sysdrv` 变量解析与 kernel/firmware 构建正常 |
+| 未使用的 `MAROC_MOVE_PKG_TO_SYSDRV_OUTPUT`、`MAROC_MOVE_PKG_TO_APP_OUTPUT` 宏 | 删除死代码 | 全局搜索无调用，构建解析正常 |
+| `build_mkimg`/`build_tftp_sd_update` 内部重复调用 `finish_build`（实际不会产生 stage stamp，只重复打印成功并 `cd`） | 删除嵌套 `finish_build`；由调用者/真正阶段函数负责收尾 | firmware 重新打包通过 |
+| `project/build.sh` 的命令解析 case 与两段只读/跳过配置的 case 名单各自维护，新增命令容易漏改副作用规则 | 改为 `COMMAND_HANDLER`/`COMMAND_TAKES_ARG`/`COMMAND_READONLY`/`COMMAND_SKIP_BOARD_CFG` 元数据表，解析和副作用判断共用一份定义 | 16 target `info`、`config`、`help`、未知命令及 UVC 构建流程行为一致 |
+| `write_board_config_mk` 中 kernel/uboot fragment 解析各写一份相同优先级查找 | 抽出 `resolve_fragment_path`/`write_fragment_list`；生成的 `linux.fragments`/`uboot.fragments` 与重构前逐字节一致 | 当前 UVC 配置产物对比通过；16 target `info` 通过 |
+| `config_model.sh` 中 module loader/hook 重复文件校验，`set_partition_table` 的 `PARTITION_FS_ORDER` 与无排序分支重复拼 `fs_cfg` | 抽 `solution_resolve_path` 共用校验和错误文案；分区表先计算顺序索引再统一生成 `fs_cfg` | 配置产物逐字节一致；错误文案与顺序语义保持不变 |
+| `package.sh` 中 update/unpack/factory 使用全局临时变量，`build_tftp_sd_update` 为 `sd_card` 写重复双分支 | 改为函数内 `local`；将 SD 介质值归一化后统一调用 | 调用路径/命令参数不变；firmware 打包通过 |
+| `sysdrv/cfg/cfg.mk` 的 EVB kernel/U-Boot/分区兜底与 BoardConfig profile 并存；`sysdrv/mk/config.mk` 对缺失 `BOOT_MEDIUM`/`LF_TARGET_ROOTFS` 静默回退到 emmc/busybox | 删除 EVB 兜底，仅保留 chip/toolchain 名称兜底；缺失关键配置改为明确报错，强制由生成的 `board.mk` 提供 | 当前 target `make -C sysdrv printvars`、media/app 解析、重建 `media` 和最终 `firmware` 均通过 |
+
+仍可继续后续精简（非正确性问题）：
+
+- `stage_config_fingerprint`/`stage_dependency_fingerprint` 的变量/路径清单仍较长，可改为由 stage 描述表生成；
+- 存储介质语义在 shell/Make/板端模板多层各有一份（见 5.1 节）；
+- `media/cfg/cfg.mk` 的组件默认开关与 BoardConfig/feature profile 仍分属两层，若需要进一步收敛可改为显式 profile 表。
 
 ## 6. 结论
 
