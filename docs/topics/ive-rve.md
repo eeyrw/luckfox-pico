@@ -342,11 +342,11 @@ RGBA RGN tile 铺满画面。效果开启时跳过 NN VI 通道/人脸检测线�
 
 | 模式 | RVE 算子链 | 视觉结果 |
 | --- | --- | --- |
-| `sketch` | Canny 3×3 -> Dilate 5×5 -> Map 反色 | 米白纸面 + 墨色线稿 |
+| `sketch` | Canny 3×3 -> Dilate 5×5 -> 反色调色板（省掉 Map 反色） | 米白纸面 + 墨色线稿 |
 | `neon` | Canny -> Dilate -> Filter 5×5 高斯模糊 -> Add(0.55/0.45) | 黑底青色霓虹描边 + 光晕 |
-| `comic` | Canny -> Dilate 描边；OrdStat(raw=1 中值) -> Map 6 级海报色 | 美式卡通色块 + 粗黑轮廓 |
+| `comic` | Canny -> Dilate 描边；OrdStat(raw=1 中值) -> 6 级海报调色板（省掉 Map） | 美式卡通色块 + 粗黑轮廓 |
 | `thermal` | OrdStat(raw=1 中值) -> EqualizeHist | 铁红/热成像伪彩色 |
-| `dream` | Filter 5×5 方框模糊 -> Add(0.45 原图/0.55 模糊) -> Map 提亮 | 柔和粉彩梦幻效果 |
+| `dream` | Filter 5×5 方框模糊 -> Add(0.45 原图/0.55 模糊) -> 提亮/粉彩调色板（省掉 Map） | 柔和粉彩梦幻效果 |
 | `cycle` | 每 5 s 循环上面 5 种效果 | 实时轮播演示 |
 
 配置与运行：
@@ -364,15 +364,20 @@ grep 'rve effect' /tmp/app.log | tail -20
 
 实测（板端 `S99uvc` 运行，主机 640×480 MJPEG 30fps 抓流，`errors=0`）：
 
-- 640×480（2 个 RGN tile）：效果线程约 30.0fps，单帧平均 sketch 10ms / neon 11ms /
-  comic 12ms / thermal 8ms / dream 7ms；`/proc/rve/scheduler_status` `pd_ref=0`，
-  dmesg 无 RVE timeout/error。
-- 1280×720（4 tile）：sketch 约 15.0fps、平均 34ms（关闭 NN/人脸前约 14.4fps/36ms）；
-  1920×1080（4×`960×544` tile）：约 10fps、平均约 50ms 级；均可用但建议 640×480
-  做实时 30fps 演示。
+- 640×480（2 个 RGN tile）：效果线程约 30.0fps（源帧率上限），优化后单帧平均
+  sketch 约 7ms（RVE 4.0 + render 3.2）/ neon 约 8ms（5.0+3.3）/ comic 约 9ms
+  （4.7+4.3）/ thermal 约 6ms（2.7+3.3）/ dream 约 5ms（1.9+3.0）；
+  `/proc/rve/scheduler_status` `pd_ref=0`，dmesg 无 RVE timeout/error。
+- 1280×720（4 tile）：sketch 29.8fps、平均 20.9ms（RVE 10.9 + render 10.0），
+  优化前约 14.4fps/36ms；1920×1080（4×`960×544` tile）：sketch 14.0fps、
+  平均 55.8ms（RVE 24.6 + render 31.3），优化前约 10fps。建议 640×480/720p 演示。
+- 优化点：VI Y 平面以物理/虚拟地址直送 RVE，无 CPU 拷贝；中间结果全在 MMZ 设备
+  直写；把反色/海报化/提亮 `Map` 合并进 CPU 调色板，sketch/comic/dream 各少一次
+  全图 RVE pass；RGBA 渲染内循环去掉逐像素边界分支。RVE DMA 不能做 8→32bit
+  调色板扩展，最后 3–4ms 的 RGBA 写出仍是合理 CPU 成本；输入/中间链路已无拷贝可减。
 - 自动关闭 NN/人脸路径（不配置/启动 NN VI 通道、不启动 RockIVA face 线程、不创建
-  face/stats OSD）对 640×480 没有额外帧率收益（源已 30fps 封顶），但释放了单核
-  CPU/NPU 并减少一个 VI 通道；720p 约有 1–2ms/帧改善。
+  face/stats OSD）对 640×480 没有额外帧率收益（已 30fps 封顶），但释放单核 CPU/NPU
+  并减少一个 VI 通道；720p/1080p 配合算子裁剪与渲染优化后明显更快。
 - 注意 `RK_FMT_RGBA8888` 在此路径的 little-endian 内存字节序为 R,G,B,A，C 里
   `uint32` 应写成 `0xFF000000 | (B<<16) | (G<<8) | R`（`AABBGGRR`），不能直接按
   `AARRGGBB` 填彩色调色板，否则红蓝互换；纯灰度 OSD 看不出来。细节见

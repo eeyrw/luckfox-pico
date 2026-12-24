@@ -79,7 +79,7 @@ static const char *g_mode_names[EFF_MODE_COUNT] = {
 };
 
 static const ColorStop g_sketch_stops[] = {
-    {0, 20, 16, 24}, {120, 70, 54, 48}, {255, 248, 240, 222}};
+    {0, 248, 240, 222}, {120, 70, 54, 48}, {255, 20, 16, 24}};
 static const ColorStop g_neon_stops[] = {
     {0, 2, 4, 12},   {45, 10, 26, 78},   {105, 0, 110, 210},
     {165, 0, 220, 255}, {218, 160, 255, 240}, {255, 255, 255, 255}};
@@ -128,15 +128,6 @@ static IVE_CANNY_EDGE_CTRL_S g_canny_ctrl;
 
 static MB_BLK g_hist_blk = NULL;
 static IVE_MEM_INFO_S g_hist_mem;
-
-enum {
-  LUT_INVERT = 0,
-  LUT_POSTER,
-  LUT_BRIGHT,
-  LUT_COUNT,
-};
-static MB_BLK g_lut_blk[LUT_COUNT];
-static IVE_SRC_MEM_INFO_S g_lut_mem[LUT_COUNT];
 
 static EffectPalette g_palette[EFF_MODE_COUNT];
 
@@ -205,6 +196,16 @@ static void build_comic_palette(uint32_t pal[256]) {
   }
 }
 
+static void build_dream_palette(uint32_t pal[256]) {
+  uint32_t base[256];
+  build_gradient_palette(base, g_dream_stops,
+                         (int)(sizeof(g_dream_stops) / sizeof(g_dream_stops[0])));
+  for (int i = 0; i < 256; i++) {
+    int v = (i * 5 + 2) / 4;
+    pal[i] = base[v > 255 ? 255 : v];
+  }
+}
+
 static void build_palettes(void) {
   build_gradient_palette(g_palette[EFF_SKETCH].colors, g_sketch_stops,
                          (int)(sizeof(g_sketch_stops) / sizeof(g_sketch_stops[0])));
@@ -213,8 +214,7 @@ static void build_palettes(void) {
   build_comic_palette(g_palette[EFF_COMIC].colors);
   build_gradient_palette(g_palette[EFF_THERMAL].colors, g_thermal_stops,
                          (int)(sizeof(g_thermal_stops) / sizeof(g_thermal_stops[0])));
-  build_gradient_palette(g_palette[EFF_DREAM].colors, g_dream_stops,
-                         (int)(sizeof(g_dream_stops) / sizeof(g_dream_stops[0])));
+  build_dream_palette(g_palette[EFF_DREAM].colors);
 }
 
 static void init_controls(void) {
@@ -223,17 +223,6 @@ static void init_controls(void) {
   g_canny_ctrl.u16LowThr = 50;
   g_canny_ctrl.u16HighThr = 150;
   g_canny_ctrl.stMem = g_canny_mem;
-
-  uint8_t *invert = (uint8_t *)(uintptr_t)g_lut_mem[LUT_INVERT].u64VirAddr;
-  uint8_t *poster = (uint8_t *)(uintptr_t)g_lut_mem[LUT_POSTER].u64VirAddr;
-  uint8_t *bright = (uint8_t *)(uintptr_t)g_lut_mem[LUT_BRIGHT].u64VirAddr;
-  for (int i = 0; i < 256; i++) {
-    invert[i] = (uint8_t)(255 - i);
-    int lvl = (i * 5 + 127) / 255;
-    poster[i] = (uint8_t)(lvl * 51);
-    int v = (i * 5 + 2) / 4;
-    bright[i] = (uint8_t)(v > 255 ? 255 : v);
-  }
 }
 
 static RK_S32 wait_ive(IVE_HANDLE h) {
@@ -306,18 +295,11 @@ static void free_buffers(void) {
     RK_MPI_MMZ_Free(g_hist_blk);
     g_hist_blk = NULL;
   }
-  for (int i = 0; i < LUT_COUNT; i++) {
-    if (g_lut_blk[i]) {
-      RK_MPI_MMZ_Free(g_lut_blk[i]);
-      g_lut_blk[i] = NULL;
-    }
-  }
 }
 
 static int alloc_buffers(void) {
   g_stride = (g_width + 15) & ~15;
   memset(g_blk, 0, sizeof(g_blk));
-  memset(g_lut_blk, 0, sizeof(g_lut_blk));
   g_canny_blk = NULL;
   g_hist_blk = NULL;
   for (int i = 0; i < EFF_BUF_COUNT; i++) {
@@ -330,10 +312,6 @@ static int alloc_buffers(void) {
   if (alloc_mem_blk(&g_hist_blk, &g_hist_mem, 256 * sizeof(RK_U32),
                     true) != 0)
     return -1;
-  for (int i = 0; i < LUT_COUNT; i++) {
-    if (alloc_mem_blk(&g_lut_blk[i], &g_lut_mem[i], 256, true) != 0)
-      return -1;
-  }
   init_controls();
   build_palettes();
   return 0;
@@ -465,18 +443,6 @@ static int op_filter(IVE_SRC_IMAGE_S *src, IVE_DST_IMAGE_S *dst,
   return ret;
 }
 
-static int op_map(IVE_SRC_IMAGE_S *src, IVE_DST_IMAGE_S *dst, int lut_idx) {
-  IVE_MAP_CTRL_S ctrl;
-  memset(&ctrl, 0, sizeof(ctrl));
-  ctrl.enMode = IVE_MAP_MODE_U8;
-  IVE_HANDLE h = 0;
-  RK_S32 ret =
-      RK_MPI_IVE_Map(&h, src, &g_lut_mem[lut_idx], dst, &ctrl, RK_TRUE);
-  if (ret == RK_SUCCESS)
-    ret = wait_ive(h);
-  return ret;
-}
-
 static int op_ordstat_median(IVE_SRC_IMAGE_S *src, IVE_DST_IMAGE_S *dst) {
   IVE_ORD_STAT_FILTER_CTRL_S ctrl;
   memset(&ctrl, 0, sizeof(ctrl));
@@ -531,10 +497,8 @@ static int run_pipeline(int mode, IVE_SRC_IMAGE_S *src, uint8_t **out_a,
       return -1;
     if (op_dilate(&g_img[0], &g_img[1]) != RK_SUCCESS)
       return -1;
-    if (op_map(&g_img[1], &g_img[2], LUT_INVERT) != RK_SUCCESS)
-      return -1;
-    RK_MPI_SYS_MmzFlushCache(g_blk[2], RK_TRUE);
-    *out_a = (uint8_t *)(uintptr_t)g_img[2].au64VirAddr[0];
+    RK_MPI_SYS_MmzFlushCache(g_blk[1], RK_TRUE);
+    *out_a = (uint8_t *)(uintptr_t)g_img[1].au64VirAddr[0];
     return 0;
   case EFF_NEON:
     if (op_canny(src, &g_img[0]) != RK_SUCCESS)
@@ -555,11 +519,9 @@ static int run_pipeline(int mode, IVE_SRC_IMAGE_S *src, uint8_t **out_a,
       return -1;
     if (op_ordstat_median(src, &g_img[2]) != RK_SUCCESS)
       return -1;
-    if (op_map(&g_img[2], &g_img[3], LUT_POSTER) != RK_SUCCESS)
-      return -1;
-    RK_MPI_SYS_MmzFlushCache(g_blk[3], RK_TRUE);
+    RK_MPI_SYS_MmzFlushCache(g_blk[2], RK_TRUE);
     RK_MPI_SYS_MmzFlushCache(g_blk[1], RK_TRUE);
-    *out_a = (uint8_t *)(uintptr_t)g_img[3].au64VirAddr[0];
+    *out_a = (uint8_t *)(uintptr_t)g_img[2].au64VirAddr[0];
     *out_b = (uint8_t *)(uintptr_t)g_img[1].au64VirAddr[0];
     return 0;
   case EFF_THERMAL:
@@ -575,10 +537,8 @@ static int run_pipeline(int mode, IVE_SRC_IMAGE_S *src, uint8_t **out_a,
       return -1;
     if (op_add(src, &g_img[0], &g_img[1], 29491, 36045) != RK_SUCCESS)
       return -1;
-    if (op_map(&g_img[1], &g_img[2], LUT_BRIGHT) != RK_SUCCESS)
-      return -1;
-    RK_MPI_SYS_MmzFlushCache(g_blk[2], RK_TRUE);
-    *out_a = (uint8_t *)(uintptr_t)g_img[2].au64VirAddr[0];
+    RK_MPI_SYS_MmzFlushCache(g_blk[1], RK_TRUE);
+    *out_a = (uint8_t *)(uintptr_t)g_img[1].au64VirAddr[0];
     return 0;
   default:
     return -1;
@@ -605,6 +565,11 @@ static void render_overlay(int mode, const uint8_t *a, const uint8_t *b) {
     uint32_t *dst = (uint32_t *)(uintptr_t)info.u64VirAddr;
     uint32_t cw = info.u32VirWidth;
     uint32_t ch = info.u32VirHeight;
+    int copy_w = g_width - tile->x;
+    if (copy_w < 0)
+      copy_w = 0;
+    if ((uint32_t)copy_w > cw)
+      copy_w = (int)cw;
     for (uint32_t y = 0; y < ch; y++) {
       int gy = tile->y + (int)y;
       uint32_t *drow = dst + (size_t)y * cw;
@@ -612,23 +577,20 @@ static void render_overlay(int mode, const uint8_t *a, const uint8_t *b) {
         memset(drow, 0, (size_t)cw * sizeof(uint32_t));
         continue;
       }
-      const uint8_t *arow = a ? a + (size_t)gy * g_stride : NULL;
-      const uint8_t *brow = b ? b + (size_t)gy * g_stride : NULL;
-      for (uint32_t x = 0; x < cw; x++) {
-        int gx = tile->x + (int)x;
-        if (gx >= g_width) {
-          drow[x] = 0;
-          continue;
-        }
-        uint8_t av = arow[gx];
-        if (mode == EFF_COMIC && brow && brow[gx] > 16)
-          drow[x] = ink;
-        else
-          drow[x] = pal[av];
+      const uint8_t *arow = a ? a + (size_t)gy * g_stride + tile->x : NULL;
+      const uint8_t *brow = b ? b + (size_t)gy * g_stride + tile->x : NULL;
+      if (mode == EFF_COMIC) {
+        for (int x = 0; x < copy_w; x++)
+          drow[x] = (brow && brow[x] > 16) ? ink : pal[arow[x]];
+      } else {
+        for (int x = 0; x < copy_w; x++)
+          drow[x] = pal[arow[x]];
       }
+      if (copy_w < (int)cw)
+        memset(drow + copy_w, 0,
+               (size_t)(cw - (uint32_t)copy_w) * sizeof(uint32_t));
     }
-    tiles[count] = tile;
-    count++;
+    tiles[count++] = tile;
   }
 
   for (int i = 0; i < count; i++) {
@@ -638,7 +600,6 @@ static void render_overlay(int mode, const uint8_t *a, const uint8_t *b) {
                tiles[i]->handle, ret);
   }
 }
-
 static int choose_free_chn(const UVC_MPI_CFG *cfg) {
   int used[4] = {0};
   int uvc_chn = cfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].channel_id;
@@ -695,7 +656,9 @@ static void *effect_thread(void *arg) {
   uint32_t frames_window = 0;
   uint64_t window_start = now_ms();
   uint64_t mode_start = window_start;
-  uint64_t cost_acc_ms = 0;
+  uint64_t cost_acc_us = 0;
+  uint64_t rve_acc_us = 0;
+  uint64_t render_acc_us = 0;
   int mode = g_cycle ? EFF_SKETCH : g_fixed_mode;
 
   while (g_running) {
@@ -746,6 +709,7 @@ static void *effect_thread(void *arg) {
     uint8_t *out_a = NULL;
     uint8_t *out_b = NULL;
     ret = run_pipeline(mode, &src, &out_a, &out_b);
+    uint64_t t1 = now_ms();
     if (ret == RK_SUCCESS && out_a) {
       render_overlay(mode, out_a, out_b);
       frames++;
@@ -756,25 +720,28 @@ static void *effect_thread(void *arg) {
         LOG_WARN("rve effect: pipeline %s failed %#x (errors=%u)\n",
                  g_mode_names[mode], ret, errors);
     }
+    uint64_t t2 = now_ms();
     RK_MPI_VI_ReleaseChnFrame(g_pipe_id, g_chn_id, &frame);
 
-    uint64_t cost = now_ms() - t0;
-    cost_acc_ms += cost;
+    cost_acc_us += (t2 - t0) * 1000ULL;
+    rve_acc_us += (t1 - t0) * 1000ULL;
+    render_acc_us += (t2 - t1) * 1000ULL;
     frames_window++;
 
     uint64_t now2 = now_ms();
     if ((now2 - window_start) >= EFF_LOG_PERIOD_MS) {
       double sec = (double)(now2 - window_start) / 1000.0;
-      LOG_INFO("rve effect: mode=%s fps=%.1f avg=%llums frames=%u jobs=%u "
-               "errors=%u\n",
+      double div = frames_window ? (double)frames_window : 1.0;
+      LOG_INFO("rve effect: mode=%s fps=%.1f avg=%.1fms rve=%.1fms "
+               "render=%.1fms frames=%u jobs=%u errors=%u\n",
                g_mode_names[g_current_mode], frames_window / sec,
-               (unsigned long long)(frames_window
-                                        ? cost_acc_ms / frames_window
-                                        : 0),
-               frames, jobs, errors);
+               cost_acc_us / 1000.0 / div, rve_acc_us / 1000.0 / div,
+               render_acc_us / 1000.0 / div, frames, jobs, errors);
       window_start = now2;
       frames_window = 0;
-      cost_acc_ms = 0;
+      cost_acc_us = 0;
+      rve_acc_us = 0;
+      render_acc_us = 0;
     }
   }
 

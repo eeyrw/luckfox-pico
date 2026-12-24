@@ -41,7 +41,7 @@ SC3336 摄像头、SPI NAND、Buildroot、非 RT 5.10.160 内核、UVC solution�
 | **VPSS** | `rockit` / `rk_mpi_vpss.h` | 主链路缩放、裁剪、帧率转换、分组输出；与 VENC 直接绑定 | 绑定给 VENC 时 `u32Depth=0`，应用再 `GetChnFrame` 会拿不到帧；用户态取帧时不要同时绑定下游 | UVC 主路径 `VI -> VPSS -> VENC` 绑定已验证 |
 | **MPP/VENC** | `mpp_vcodec.ko` / `rk_mpi_venc.h` | H.264/H.265/MJPEG 硬件编码、码率控制、GOP、QP/ROI、镜像/旋转、输出码流 MB | 不是滤镜/图像处理库；不要重复编码或把大帧反复 memcpy | 1080p30 MJPEG/H264/H265 UVC 已验证 |
 | **RGA** | `rga3.ko`（`CONFIG_ROCKCHIP_MULTI_RGA=m`）/ `librga` | 2D 缩放、裁剪、旋转/翻转、YUV/RGB 格式转换、alpha 混合、图层合成、矩形填充、小图后处理 | 不适合复杂卷积/风格化滤镜；RGA 与 VPSS/RGN 职责有重叠，主链路上优先不增加额外拷贝 | 当前 UVC 主链路未直接接入 RGA；库/驱动已随固件提供 |
-| **RVE / RKIVE** | `rve.ko` / `librve` / `rk_mpi_ive.h` | 固定功能 CV 算子：直方图、Sobel/Canny/纹理、ST 角点、NCC、SAD、光流、GMM、CCL、阈值/滤波等；适合小分辨率灰度图 | 多数算子只接 `U8C1` 或特定格式；输出常是 S16/U16/binary，接回 NV12 仍需 CPU/RGA 转换；不是 1080p 通用滤镜；CPU/MMZ 访问必须做 cache 同步 | HIST/Sobel/STCandiCorner/STCorner/NCC 已实测；DMA/Filter/Thresh/Morph/Map/OrdStat/LBP/Integral/EqualizeHist/CSC/Canny/MagAndAng/SAD/Logic/Add/Sub/8BitTo8Bit/CCL 已由 `project/app/rve_demo` 小图逐项验证；UVC 实时相机效果 `uvc_rve_effect.cpp`（sketch/neon/comic/thermal/dream）640×480 30fps 已验证；GMM/光流等仍待验证 |
+| **RVE / RKIVE** | `rve.ko` / `librve` / `rk_mpi_ive.h` | 固定功能 CV 算子：直方图、Sobel/Canny/纹理、ST 角点、NCC、SAD、光流、GMM、CCL、阈值/滤波等；适合小分辨率灰度图 | 多数算子只接 `U8C1` 或特定格式；输出常是 S16/U16/binary，接回 NV12 仍需 CPU/RGA 转换；不是 1080p 通用滤镜；CPU/MMZ 访问必须做 cache 同步 | HIST/Sobel/STCandiCorner/STCorner/NCC 已实测；DMA/Filter/Thresh/Morph/Map/OrdStat/LBP/Integral/EqualizeHist/CSC/Canny/MagAndAng/SAD/Logic/Add/Sub/8BitTo8Bit/CCL 已由 `project/app/rve_demo` 小图逐项验证；UVC 实时相机效果 `uvc_rve_effect.cpp`（sketch/neon/comic/thermal/dream）640×480 30fps、720p 约 30fps 已验证；GMM/光流等仍待验证 |
 | **NPU / RKNPU + RockIVA** | `rknpu.ko` / `librknnmrt` / `librockiva` | 人脸/目标检测、分类、分割等模型推理；RockIVA PFP 模型在 640×360 上约 10 fps | 不要把 1080p 每帧都送推理；模型、runtime、驱动版本要匹配；推理是异步回调，结果通过快照共享 | RockIVA 640×360 人脸推理 + OSD 已验证；自定义 RKNN 模型未在本文验证 |
 | **RGN / OSD** | `rk_mpi_rgn.h` / `osd.c` | 在 VENC 输出上叠加 RGBA 图层：文字、logo、边框、简单统计图形、报警区域 | 不是图像算法加速器；RV1106 大画布 RGN 有 vendor 限制，本仓采用小 tile 分块（720p 4×640×368，1080p 4×960×544）；`u32Layer` 仅 0..7，不要生成 9 个 tile；更新 canvas 要由单线程负责 | 人脸框分块 OSD + 1080p 4-tile 统计面板已验证 |
 | **CPU / NEON** | Cortex-A7 / GCC/OpenCV/自研 | 控制面、小图/ROI 逐像素处理、统计汇总、协议/UI、音频 NEON 算法 | 单核 A7 上 1080p 全帧逐像素循环会吃掉实时预算；不要把 DSP/编码任务塞到 CPU | 音频 BF/合成器已有 NEON 实践；UVC 端到端 CPU 预算需自测 |
@@ -240,12 +240,15 @@ RK_MPI_RGN_UpdateCanvas(tile_handle);
 
 - 已落地 `uvc_rve_effect.cpp`：空闲 VI 通道取 Y 平面 -> RVE 算子链 -> CPU 调色板
   -> 不透明 RGBA RGN tile 覆盖 VENC 输出；主链路仍保持 ISP→VI→VPSS→VENC 零拷贝。
-- 640×480 约 30fps（每帧 7–12ms，2 个 `640×368` tile），1280×720 约 15fps（4 tile），
-  1920×1080 约 10fps（4 个 `960×544` tile）；演示优先 640×480。开启效果时自动跳过
-  NN VI 通道/RockIVA 人脸线程、face/stats OSD，把单核 CPU/NPU 留给效果链；关闭即恢复。
+- 优化后 640×480 约 30fps（每帧约 5–9ms，其中 RVE 约 1.9–5.0ms、RGBA 渲染
+  约 3.0–4.3ms，2 个 `640×368` tile）；1280×720 约 29.8fps/20.9ms（4 tile）；
+  1920×1080 约 14fps/55.8ms（4 个 `960×544` tile）。开启效果时自动跳过 NN VI
+  通道/RockIVA 人脸线程、face/stats OSD；关闭即恢复。
 - 效果配方可复用：Canny+Dilate 描边、OrdStat 中值去噪、Filter 5×5 模糊/光晕、
-  Add 混合、Map 256 级 LUT 海报化/提亮/反色、EqualizeHist 对比度增强；彩色只是在
-  CPU 把最终 8bit 灰度按 256 项调色板映射为 RGBA（不增加 RVE 负担）。
+  Add 混合、EqualizeHist 对比度增强；彩色只是 CPU 把最终 8bit 灰度按 256 项调色板
+  映射为 RGBA。反色/海报化/提亮等纯灰度 LUT 直接合并进调色板，省掉全图 RVE Map
+  pass；VI Y 平面直送 RVE，中间结果 MMZ 直写，无额外 CPU/DMA 拷贝。RVE DMA 只能
+  copy/fill，不能做 8→32bit 调色板扩展，所以最后一步由 CPU 渲染是当前最优选。
 - 彩色 RGN canvas 注意 `RK_FMT_RGBA8888` little-endian 字节序为 R,G,B,A
   （`uint32 = 0xFF000000 | (B<<16) | (G<<8) | R`），灰度 OSD 不暴露该问题。
 
@@ -342,7 +345,7 @@ cat /proc/rkisp-vir0 | grep -E 'AWBGAIN|CCM|LSC|GAMMA_OUT|BAY3D'
   注意 `OrdStatFilter` raw `enMode` 在本板实测为 `0=min,1=median,2=max`（与头文件
   枚举命名不一致），CSC `U8C3_PACKAGE` 需显式设置 plane2/plane3 指针；
 - VI 小分辨率统计通道 + RVE HIST + OSD 直方图叠加（320×180、约 12 fps，640/720/1080p 主码流并发已验证）；
-- 实时相机 RVE 效果 `rve_effect`（sketch/neon/comic/thermal/dream/cycle）：640×480 约 30fps、单帧 7–12ms；1280×720 约 15fps；1920×1080 约 10fps；开启时自动关闭 NN/人脸与 face/stats OSD，`pd_ref=0`、无 RVE timeout/error；
+- 实时相机 RVE 效果 `rve_effect`（sketch/neon/comic/thermal/dream/cycle）：优化后 640×480 约 30fps、单帧约 5–9ms（RVE 约 1.9–5.0 + render 约 3.0–4.3ms）；1280×720 约 29.8fps/20.9ms；1920×1080 约 14fps/55.8ms；输入零拷贝、LUT 合并进调色板，开启时自动关闭 NN/人脸与 face/stats OSD，`pd_ref=0`、无 RVE timeout/error；
 - 旧 RVE Sobel+CPU 合成实验基准（未接入 UVC）：640×480 约 6–10 ms/帧，1280×720 约
   17–25 ms/帧，1920×1080 约 50–70 ms/帧（瓶颈在 CPU 合成）。
 

@@ -215,11 +215,11 @@ VI 小分辨率统计通道 (320×180 NV12, 2 buffer)
 
 ```text
 "rve_effect": "off"       # 默认：保持原摄像机画面 + 人脸框 + RVE 统计面板
-"rve_effect": "sketch"    # Canny -> Dilate -> Map 反色 -> 铅笔线稿/纸面配色
+"rve_effect": "sketch"    # Canny -> Dilate -> 反色纸面/墨色调色板（Map 已合并到 LUT）
 "rve_effect": "neon"      # Canny -> Dilate -> Filter 模糊 -> Add -> 青色霓虹描边
-"rve_effect": "comic"     # Canny/Dilate 描边 + OrdStat 中值 -> Map 6 级海报色块
+"rve_effect": "comic"     # Canny/Dilate 描边 + OrdStat 中值 -> 6 级海报调色板
 "rve_effect": "thermal"   # OrdStat 中值 -> EqualizeHist -> 铁红/热成像配色
-"rve_effect": "dream"     # Filter 方框模糊 -> 与原图 Add -> Map 提亮 -> 柔和粉彩
+"rve_effect": "dream"     # Filter 方框模糊 -> 与原图 Add -> 提亮/粉彩调色板
 "rve_effect": "cycle"     # 每 5 秒依次切换上面 5 种效果
 ```
 
@@ -254,20 +254,42 @@ ISP/RKAIQ -> VI(UVC chn=1) -> VPSS -> VENC -> UVC（主码流保持原有 30fps 
 - `OrdStatFilter` 沿用实测 raw `enMode=1` 为 3×3 中值的映射（当前 `librve.so` 与
   `rk_ive.h` 枚举名顺序不同，见 [RVE 调研实测](ive-rve.md) §3.6）。
 
+### 拷贝与算子优化（当前实现）
+
+- **输入零拷贝**：VI 帧 Y 平面直接以物理/虚拟地址交给 RVE（`IVE_IMAGE_S`），没有
+  CPU `memcpy` 或额外 DMA 拷贝；中间算子输出都由 RVE 直接写入 MMZ，设备到设备、
+  无用户态中转。
+- **减少 RVE pass**：`sketch` 的反色、`comic` 的 6 级海报化、`dream` 的提亮都合并进
+  256 项 CPU 调色板，省掉每帧一次全图 `RK_MPI_IVE_Map` 读+写和一块中间缓冲；
+  当前各模式 RVE 次数：sketch 2、neon 4、comic 3、thermal 2、dream 2。
+- **优化 RGBA 画布写出**：按 tile 计算有效宽度，行首一次定位，内层去掉每像素边界
+  判断和重复坐标计算；640×480 渲染约 3–4ms，720p 约 10ms。
+- **自动关闭无关链路**：效果开启时不配置/启动 NN VI 通道、不启动 RockIVA 人脸线程、
+  不创建 face/stats OSD；效果关闭即恢复。
+- **为什么没有用 DMA 做最后一步**：RVE DMA 只支持等字节 copy/interval copy/固定
+  字节 memset，不能做 `8bit 索引 -> 32bit 调色板 RGBA` 的逐像素查表扩展；当前最后
+  一步是唯一需要 CPU 参与的 3–4ms 调色板写出。若只做单色/固定色效果，可考虑直接
+  修改 VENC 输入帧或 RGA 转换来进一步省掉 RGN 画布，但会破坏 VPSS→VENC 零拷贝
+  绑定并增加帧生命周期/色彩空间管理复杂度，当前 640×480 30fps 和 720p 约 30fps
+  的预算下没有必要。
+
 ### 实测性能（320/640 级小图算子，板端 UVC 并发）
 
-| 输出分辨率 | tile | 效果线程帧率 | 单帧平均耗时 | 说明 |
+| 输出分辨率 | tile | 效果线程帧率 | 单帧平均耗时（优化后） | 说明 |
 | --- | --- | --- | --- | --- |
-| 640×480 | 2 | 约 30.0 fps | 约 7–12 ms（sketch 10 / neon 11 / comic 12 / thermal 8 / dream 7 ms） | 推荐配置；UVC 主码流 30fps，与源帧率匹配 |
-| 1280×720 | 4 | 约 15.0 fps（sketch） | 约 34 ms | 关掉 NN/人脸前约 14.4fps/36ms；主码流仍 30fps，但效果画面更新较慢 |
-| 1920×1080 | 4 (`960×544`) | 约 10 fps | 约 50 ms 级 | 可用但非流畅实时；建议 640×480 演示 |
+| 640×480 | 2 | 约 30.0 fps（源上限） | 约 5–9 ms：sketch 7 / neon 8 / comic 9 / thermal 6 / dream 5 ms | 推荐配置；其中 RVE 约 1.9–5.0ms、RGBA 渲染约 3.0–4.3ms；UVC 主码流 30fps |
+| 1280×720 | 4 | sketch 29.8 fps | sketch 20.9 ms（RVE 10.9 + render 10.0） | 优化前约 14.4fps/36ms；当前已接近 30fps |
+| 1920×1080 | 4 (`960×544`) | sketch 14.0 fps | sketch 55.8 ms（RVE 24.6 + render 31.3） | 可用但非流畅实时；建议 640×480 或 720p 演示 |
 
 以上测试期间 `S99uvc` 保持运行，`pd_ref=0`、无 RVE timeout/error，`errors=0`。
-关闭 NN/人脸识别对 640×480 的帧率提升不明显（已经达到 30fps 源上限），主要收益是
-释放单核 CPU/NPU、去掉无用 640×360 VI 通道并降低系统负载；720p 有小幅提升。
-若主机选择 1080p/720p，效果线程自然降帧，但 UVC 编码/传输仍是 30fps。
+优化前后对比：640×480 单帧平均耗时从最初约 7–12ms 降到约 5–9ms；1280×720 从约
+14.4fps/36ms 提升到约 29.8fps/20.9ms；1080p 从约 10fps/50ms 提升到约 14fps/55.8ms
+（早期统计窗口/人脸线程与算子 pass 不同，趋势下降、误差范围内）。关闭 NN/人脸识别
+对 640×480 帧率提升不明显（已到 30fps 源上限），主要释放单核 CPU/NPU、去掉
+640×360 VI 通道；720p/1080p 同时受益于少一次 Map、渲染循环优化和 NN 关闭。
 若需固定某一种效果而非轮播，把 `rve_effect` 设为对应模式名即可；日志
-`rve effect: started mode=...`、`fps=...`、`errors=...` 可在 `/tmp/app.log` 查看。
+`rve effect: started mode=...`、`fps=... avg=..ms rve=..ms render=..ms errors=...`
+可在 `/tmp/app.log` 查看。
 
 ## 5. 图像发暗 / 噪点大 / 颜色异常
 
