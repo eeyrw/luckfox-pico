@@ -147,7 +147,7 @@ RK_JOBS=8 ./build.sh --board BoardConfig-pro-max-nand-uvc.mk media
 | 分区表 / BoardConfig / profile / solution | 先 `./build.sh config` 看变化，再重建受影响阶段（配置变化会使所有 stage stamp 失效），最后 `firmware`；必要时 `clean all && all` |
 | fastboot 方案的 boot/recovery/FIT 钩子 | `./build.sh rootfs && ./build.sh firmware`；用了 recovery 时加 `./build.sh recovery` |
 | 只改 `project/scripts/*` 或 `sysdrv/tools/pc/*/mkfs_*.sh` | 直接重跑对应阶段/`firmware`，`ensure_pc_tools` 会自动同步板级 `pc/` 副本 |
-| 单个用户应用 | 不进入基础固件，独立构建/部署，见 [应用开发与部署](../customization/applications.md) |
+| 单个用户应用 | UVC solution 默认已把 `rk_mpi_uvc` 打包进 `/oem` 并开机自启；其他应用/迭代调试按 [应用开发与部署](../customization/applications.md) 独立构建/部署 |
 
 ### 3.4 `firmware` 的 stage stamp 是什么？
 
@@ -195,7 +195,7 @@ RK_JOBS=8 ./build.sh --board BoardConfig-pro-max-nand-uvc.mk media
 | `.env.txt` | 可读的分区表/启动参数源（NAND 2 行，SD 3 行） |
 | `boot.img` | FIT 镜像：内核 + DTB + resource |
 | `rootfs.img` | 根文件系统镜像（当前 NAND 为 UBI/UBIFS） |
-| `oem.img` | OEM 分区（驱动/媒体库/IQ 等，当前 SPI NAND 目标） |
+| `oem.img` | OEM 分区（驱动/媒体库/IQ 等；当前 UVC 目标还包含 `rk_mpi_uvc` 和模型） |
 | `userdata.img` | 用户数据分区 |
 
 `./build.sh firmware` 会重新生成并更新这些文件。第一次拿到产物时，建议按

@@ -1,9 +1,10 @@
 #!/bin/bash
 # Build/deploy/run one user-space app on the board without rebuilding firmware.
 #
-# This is intentionally a small SBC-style helper:
-#   compile one app -> rsync it to /oem/usr -> start the binary manually.
-# No application is registered as a boot daemon.
+# This is intentionally a small SBC-style helper for iterative development:
+#   compile one app -> rsync it to /oem/usr -> start/stop it manually.
+# The shipped UVC solution firmware already packages rk_mpi_uvc and starts it
+# via /etc/init.d/S99uvc at boot; other apps remain manual / independent.
 set -euo pipefail
 
 source "$(cd "$(dirname "$0")" && pwd)/board-common.sh"

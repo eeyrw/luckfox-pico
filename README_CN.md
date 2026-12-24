@@ -59,8 +59,9 @@ output/boards/<board-id>/{config,build,stage,image}/
 - `sysdrv/`：U-Boot、内核、驱动、Buildroot/legacy rootfs 和构建编排；
 - `media/`：Rockchip 多媒体库、示例和 IQ/AVS 资源；
 - `output/boards/<board-id>/`：每个 target 的完整输出；
-- 基础固件**不包含、也不自动启动用户应用**；应用通过 `project/scripts/debug/app.sh`
-  独立构建、部署和运行。
+- 基础 BSP rootfs 不内置应用；**UVC solution 默认会把 `rk_mpi_uvc` 打包进 `/oem`
+  并通过 `/etc/init.d/S99uvc` 开机自启**；其他应用/迭代调试通过
+  `project/scripts/debug/app.sh` 独立构建、部署和运行。
 
 ## 常用命令
 
@@ -83,11 +84,18 @@ output/boards/<board-id>/{config,build,stage,image}/
 
 ## 应用示例
 
+`pro-max-nand-uvc` 固件已包含 `rk_mpi_uvc` 并上电自启动（日志 `/tmp/app.log`），
+烧写后直接主机侧查看 `/dev/video0` 即可。手动迭代调试/重新部署应用：
+
 ```bash
 export BOARD_PASSWORD=luckfox
 ./project/scripts/debug/app.sh uvc_tiny build
-./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 all
+./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 stop
+./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 deploy
+./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 run
 ```
+
+板端服务控制：`/etc/init.d/S99uvc status|restart|stop|start`。
 
 详见 [应用开发与部署](docs/customization/applications.md) 和
 [应用方案（solution）](docs/customization/solutions.md)。

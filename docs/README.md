@@ -57,7 +57,7 @@
 - [修改设备树](customization/device-tree.md)：板级 DTS/DTSI、运行时 DTBO。
 - [修改 Buildroot 配置](customization/buildroot-config.md)：defconfig、menuconfig、fragment、包裁剪。
 - [Buildroot 体积分析](customization/buildroot-size.md)：找出固件/rootfs 为什么变大。
-- [应用开发与部署](customization/applications.md)：基础固件不包含应用，应用如何独立构建和部署。
+- [应用开发与部署](customization/applications.md)：UVC solution 自动打包/自启应用，以及其他应用的独立构建和部署。
 - [应用方案（solution）](customization/solutions.md)：一个产品方案如何同时管理内核、DTS、模块、rootfs、应用。
 - [OEM 分区与 /oem](customization/oem-partition.md)：`/oem` 放什么、为什么会占空间。
 - [新增一块板：板级移植指南](customization/porting-new-board.md)：已有 SoC/新板/新介质/新功能的完整移植步骤。

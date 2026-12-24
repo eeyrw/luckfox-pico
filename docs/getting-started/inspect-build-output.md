@@ -344,6 +344,13 @@ head -40 "$OUT/stage/rootfs/etc/init.d/S20linkmount"
 ls "$OUT/stage/oem/usr/ko"
 head -20 "$OUT/stage/oem/usr/ko/insmod_ko.sh"
 
+# 当前 UVC solution 自动打包的摄像头应用与启动脚本
+ls -l "$OUT/stage/oem/usr/bin/rk_mpi_uvc" \
+      "$OUT/stage/oem/usr/share/rkuvc.ini" \
+      "$OUT/stage/oem/usr/share/rockiva/object_detection_pfp.data"
+cat "$OUT/stage/rootfs/etc/luckfox-usb-gadget.mode"
+ls -l "$OUT/stage/rootfs/etc/init.d/S99uvc"
+
 # 最终镜像清单
 ls -lh "$OUT/image"
 ```
@@ -352,7 +359,7 @@ ls -lh "$OUT/image"
   路径）；如果这里有文件而板端没有，先确认是否真的重新执行了 `./build.sh rootfs`、
   `./build.sh firmware` 并烧写了新镜像。
 - `stage/oem` 对应独立 `oem` 分区（当前 SPI NAND 目标）；模块加载脚本、媒体库、
-  IQ 文件等应在这里检查。
+  IQ 文件以及当前 UVC solution 的 `rk_mpi_uvc`/模型应在这里检查。
 - 最终镜像文件由 `image/` 目录提供；`boot.img` 用 `mkimage -l` 检查，`update.img`
   是完整烧写包。
 

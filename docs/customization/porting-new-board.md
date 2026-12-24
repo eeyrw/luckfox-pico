@@ -358,8 +358,9 @@ Buildroot 构建时由：
 project/buildroot/board/luckfox/post-build.sh
 ```
 
-按 `RK_POST_OVERLAY` 列表 rsync 到 Buildroot `TARGET_DIR`。应用不进入基础固件，也不
-自动注册开机启动 daemon；单应用仍通过 `project/scripts/debug/app.sh` 按需构建/部署。
+按 `RK_POST_OVERLAY` 列表 rsync 到 Buildroot `TARGET_DIR`。基础 BSP rootfs 不内置应用；
+方案可以选择打包并注册开机自启（例如 UVC solution 的 `hooks/pre-oem.sh` + `S99uvc`），
+其他单独应用仍通过 `project/scripts/debug/app.sh` 按需构建/部署。
 
 #### 可复用 feature
 
@@ -696,7 +697,7 @@ patch、模块源码等）不一致会直接失败，不会静默打包旧产物
 - 不要把板级分支写进 `sysdrv/mk/*.mk`、`project/scripts/lib/{rootfs,mkimg,package}.sh`；配置差异用 profile/target 表达。
 - 不要在 `project/boards/<soc>/<board>/dts/` 里修改 vendor 公共 SoC/EVB dtsi；
   公共 dtsi 留在 vendor 树，板级包含/覆盖即可。
-- 应用不进入基础固件、不注册开机自启；用 `project/scripts/debug/app.sh` 构建部署。
+- 基础 BSP rootfs 不内置应用；方案可选择打包并自启（例如 UVC solution），其他应用用 `project/scripts/debug/app.sh` 构建部署。
 
 ### 删除（退役板/功能时）
 

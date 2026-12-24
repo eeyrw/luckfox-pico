@@ -5,7 +5,9 @@
 > [应用开发与部署](../customization/applications.md#1-构建与部署)。
 
 当前硬件为 RV1106 + SC3336 摄像头（ISP 走 RKAIQ/VI/VPSS/VENC），板子按普通 Linux SBC
-使用：基础系统不自启应用，`uvc_app_tiny` 暴露 MJPEG/H264/H265（480p/720p/1080p@30），
+使用。**UVC solution 固件已经包含 `rk_mpi_uvc` 并会在上电时自动启动**：应用二进制、
+配置和 RockIVA 模型随 `firmware` 打进 `/oem/usr`，通过 `/etc/init.d/S99uvc` 启动，
+日志写在 `/tmp/app.log`。`uvc_app_tiny` 暴露 MJPEG/H264/H265（480p/720p/1080p@30），
 并在 UVC 输出上叠加 RockIVA 人脸检测框。
 
 - 编译、部署、启停命令见 [应用开发与部署](../customization/applications.md#1-构建与部署)；
@@ -26,14 +28,28 @@
 
 1. `/etc/init.d/S22luckfox-kmod` + `/usr/sbin/luckfox-kmod-load.sh`：按当前
    `uname -r` 校验并加载 `/oem/usr/ko` 内核模块；
-2. `/etc/init.d/S50usbdevice` + `/usr/sbin/luckfox-usb-gadget.sh`：用 configfs 创建
-   `ncm-adb`（默认）或 `uvc-ncm-adb`（应用运行时），保留 ADB，不创建
-   MTP/UMS/UAC/RNDIS/HID；`/usr/bin/usbdevice` 是 no-op stub，`S99usb0config` 只配置
-   `usb0` 地址；
-3. `rk_mpi_uvc` 由 `app.sh`（或手工命令）直接启动，不再经过 `RkLunch.sh` /
+2. `/etc/init.d/S50usbdevice` + `/usr/sbin/luckfox-usb-gadget.sh`：读取
+   `/etc/luckfox-usb-gadget.mode`（UVC solution 写为 `uvc-ncm-adb`）用 configfs 创建
+   UVC + CDC-NCM + ADB 复合设备；保留 ADB，不创建 MTP/UMS/UAC/RNDIS/HID；
+   `/usr/bin/usbdevice` 是 no-op stub，`S99usb0config` 配置 `usb0` 地址；
+3. `/etc/init.d/S99uvc`：启动 `/oem/usr/bin/rk_mpi_uvc -c /tmp/rkuvc.ini
+   -a /oem/usr/share/iqfiles`，日志写入 `/tmp/app.log`；不再经过 `RkLunch.sh` /
    `RkLunch-stop.sh` / `usb_config.sh`。
 
-`app.sh uvc_tiny run` 启动前切换到 `uvc-ncm-adb`，停止时杀掉应用并切回 `ncm-adb`。
+`rk_mpi_uvc` 由 solution 的 `hooks/pre-oem.sh` 在 `firmware` 阶段编译并安装到
+`/oem/usr/{bin,share}`（包含 `rkuvc.ini`、`uvc_mpi_cfg.conf` 和 RockIVA 模型）。
+手动控制启动/停止：
+
+```bash
+/etc/init.d/S99uvc status
+/etc/init.d/S99uvc restart
+/etc/init.d/S99uvc stop
+/etc/init.d/S99uvc start
+```
+
+`app.sh uvc_tiny run` 仍可用于迭代调试：启动前会切换到 `uvc-ncm-adb`，停止时杀掉
+应用并切回 `ncm-adb`；因为开机已自动运行应用，手动调试前先执行
+`/etc/init.d/S99uvc stop` 或 `app.sh uvc_tiny stop`。
 切换 gadget 时脚本会等待 `adbd` 退出、轮询 FunctionFS endpoint 就绪并检查写 `UDC`
 返回值。RV1106 5.10 vendor DWC3 的 `pullup` 超时 / `ffs_func_unbind` 问题已通过内核
 补丁 `project/patches/linux/5.10.160/0004-dwc3-gadget-fix-endpoint-teardown.patch`
@@ -82,7 +98,7 @@ f2、VENC 显式 `fps: 30:30`。主机侧优先选择 MJPEG（兼容性最好）
 - **主机找不到 UVC**：`dmesg | grep -E 'uvc|configfs'` 查是否有
   `Unable to allocate streaming EP`；确认只创建一个 `uvc.gs6`，`usb0` 上 UVC + CDC-NCM
   已绑定且 UDC 有值。
-- **找不到 `librkaiq.so`**：`app.sh` 启动时导出 `HOME=/oem`、
+- **找不到 `librkaiq.so`**：`S99uvc`/`app.sh` 启动时导出 `HOME=/oem`、
   `LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib` 和 `/oem/usr/bin` PATH；
   手工启动时保持同样环境。
 - **USB 网络/ADB 丢失**：板端执行 `/usr/sbin/luckfox-usb-gadget.sh ncm-adb`

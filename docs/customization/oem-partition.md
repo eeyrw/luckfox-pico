@@ -45,7 +45,10 @@ usr/share/avs_calib/    # AVS 标定数据
 usr/share/rockiva/      # 人脸检测等模型
 ```
 
-用户应用由 `project/scripts/debug/app.sh` 部署到 `/oem/usr/{bin,lib,share,etc}`。
+当前 UVC solution 在 `firmware` 阶段通过 `solutions/uvc/hooks/pre-oem.sh` 把
+`rk_mpi_uvc`、`rkuvc.ini`、`uvc_mpi_cfg.conf` 和 RockIVA 模型安装到
+`/oem/usr/{bin,share}`，并由 `/etc/init.d/S99uvc` 开机自启；其他应用仍可由
+`project/scripts/debug/app.sh` 部署到 `/oem/usr/{bin,lib,share,etc}`。
 其他引用：
 
 - `project/buildroot/board/luckfox/rootfs-overlay/etc/profile.d/RkEnv.sh`：

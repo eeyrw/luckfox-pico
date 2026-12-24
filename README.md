@@ -61,8 +61,9 @@ output/boards/<board-id>/{config,build,stage,image}/
 - `sysdrv/`: U-Boot, Linux kernel, drivers, Buildroot/legacy rootfs and build orchestration;
 - `media/`: Rockchip media libraries, samples and IQ/AVS resources;
 - `output/boards/<board-id>/`: isolated output per target;
-- Base firmware contains **no auto-started user applications**; apps are built and deployed
-  independently with `project/scripts/debug/app.sh`.
+- The base BSP rootfs contains no user applications. The **UVC solution** (`pro-max-nand-uvc`)
+  packages `rk_mpi_uvc` into `/oem` and auto-starts it from `/etc/init.d/S99uvc`; other apps
+  and iterative development use `project/scripts/debug/app.sh`.
 
 ## Common commands
 
@@ -85,11 +86,18 @@ output/boards/<board-id>/{config,build,stage,image}/
 
 ## Applications
 
+The default `pro-max-nand-uvc` firmware already includes and auto-starts `rk_mpi_uvc`
+(log at `/tmp/app.log`). For iterative development/redeploy:
+
 ```bash
 export BOARD_PASSWORD=luckfox
 ./project/scripts/debug/app.sh uvc_tiny build
-./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 all
+./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 stop
+./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 deploy
+./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 run
 ```
+
+On-board service control: `/etc/init.d/S99uvc status|restart|stop|start`.
 
 See [Applications](docs/customization/applications.md) and
 [Solutions](docs/customization/solutions.md) (Chinese).

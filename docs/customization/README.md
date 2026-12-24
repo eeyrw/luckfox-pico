@@ -12,7 +12,7 @@
 | 改引脚、外设、I2C/SPI/USB 节点或加载 DTBO | [修改设备树](device-tree.md) | DTS 源文件放 `project/boards/`；改完要重建 kernel + firmware |
 | 增删 Buildroot 软件包、rootfs 大小裁剪 | [修改 Buildroot 配置](buildroot-config.md) | 不要修改解压后的 Buildroot 源码树 |
 | 分析固件变大原因/各包占用 | [Buildroot 体积分析](buildroot-size.md) | 先用工具看占用，再决定裁哪个包 |
-| 编译和部署自己的程序 | [应用开发与部署](applications.md) | 基础固件不带应用，应用独立部署 |
+| 编译和部署自己的程序 | [应用开发与部署](applications.md) | UVC solution 会自动打包/自启；其他应用独立部署 |
 | 理清产品方案、内核 patch、overlay、应用的关系 | [应用方案（solution）](solutions.md) | solution 是把整套方案打通的纵向切片 |
 | 理解 `/oem` 分区里装了什么 | [OEM 分区与 /oem](oem-partition.md) | 驱动模块、媒体库、IQ 文件等通常在 `/oem` |
 | 新增一块板或新产品组合 | [板级移植指南](porting-new-board.md) | 从硬件事实、DTS、存储、patch 到 bring-up 的完整步骤 |

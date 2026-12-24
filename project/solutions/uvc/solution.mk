@@ -5,11 +5,12 @@
 #   - UVC gadget request tracking kernel patch
 #   - clean configfs gadget manager and boot init scripts
 #   - camera/ISP/MPP/NPU/RGA/rockit module loading order
-#   - rk_mpi_uvc application source reference and deployment
+#   - rk_mpi_uvc application is built into /oem and auto-started at boot
 
 solution_add_kernel_patch_dir "kernel/patches"
 solution_add_rootfs_overlay "rootfs/overlay"
 solution_set_module_loader "modules/insmod_ko.sh"
+solution_set_hook pre-oem "hooks/pre-oem.sh"
 solution_add_app "app"
 # Camera resources packaged into /oem for this solution.
 export RK_CAMERA_SENSOR_IQFILES="sc4336_OT01_40IRC_F16.json sc3336_CMK-OT2119-PC1_30IRC-F16.json mis5001_CMK-OT2115-PC1_30IRC-F16.json"

@@ -1,14 +1,15 @@
 # 应用开发与部署
 
-> **读前提示**：基础固件只负责板级 BSP 和系统，不包含应用、也不自动启动应用。本文讲如何
-> 独立编译、部署和运行 `uvc_tiny` / `fluidsynth_rt` 等应用。
+> **读前提示**：基础 BSP/rootfs 不内置用户应用；但 **UVC solution 固件**
+> （`pro-max-nand-uvc`）会自动把 `rk_mpi_uvc` 打包到 `/oem/usr` 并通过 init 脚本
+> 开机自启。其他应用以及日常迭代调试可按本文用 `app.sh` 独立构建/部署/运行。
 > 修改方案级配置（内核 patch/DTS/默认服务）看 [应用方案（solution）](solutions.md)；
 > 只改应用代码时按本文操作即可。
 
-当前板级构建只关注板子本身：默认固件不包含应用，也不注册默认启动 daemon。
-改变 kernel patch/DTS/模块加载/USB 枚举/打包资源的完整方案由
+当前板级构建本身只负责板子 BSP 和 rootfs；完整产品方案由
 `project/solutions/<name>/` 描述，并通过 BoardConfig 的 `load_solution <name>`
-组合，详见 [应用方案（solution）](solutions.md)。
+组合，详见 [应用方案（solution）](solutions.md)。每个 solution 可以自行决定是否把
+应用打包进固件：当前 `uvc` 方案会打包并开机自启，`audio_rt` 仍按需部署。
 
 ```text
 project/
@@ -39,19 +40,40 @@ project/
 ./build.sh --board BoardConfig-pro-max-nand-uvc.mk media
 ```
 
-单个应用通过 `project/scripts/debug/app.sh` 编译、部署到板端 `/oem/usr` 并手动运行：
+### 1.1 UVC solution：随固件打包并开机自启
+
+对于 `BoardConfig-pro-max-nand-uvc.mk`，**不需要再单独部署 UVC 应用**：
+
+- `firmware` 阶段会调用 UVC 的 `project/solutions/uvc/hooks/pre-oem.sh` 编译
+  `project/solutions/uvc/app`，把 `rk_mpi_uvc`、`rkuvc.ini`、`uvc_mpi_cfg.conf` 和
+  RockIVA 模型安装到 `stage/oem/usr`，随后打进 `oem.img`；
+- rootfs overlay 写入 `/etc/luckfox-usb-gadget.mode`（`uvc-ncm-adb`）和
+  `/etc/init.d/S99uvc`；上电时依次加载内核模块（S22）、建立 USB gadget（S50）、
+  启动 `rk_mpi_uvc`（S99），日志写到板端 `/tmp/app.log`。
+
+```bash
+./build.sh --board BoardConfig-pro-max-nand-uvc.mk all
+./rkflash.sh update
+# 重启后板端检查
+ssh root@172.32.0.93 'pidof rk_mpi_uvc; cat /tmp/app.log | tail -30'
+ssh root@172.32.0.93 '/etc/init.d/S99uvc status'
+```
+
+手动控制：`/etc/init.d/S99uvc start|stop|restart|status`。
+
+### 1.2 手动部署/迭代调试：`app.sh`
+
+单个应用也可以通过 `project/scripts/debug/app.sh` 编译、部署到板端 `/oem/usr` 并手动
+运行。UVC 固件开机已经运行应用，手动重新部署前请先停止它：
 
 ```bash
 export BOARD_PASSWORD=luckfox
 # eth0: 192.168.10.93；USB CDC-NCM: 172.32.0.93（默认 --host 使用 USB 地址）
 ./project/scripts/debug/app.sh uvc_tiny build
+./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 stop
 ./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 deploy
 ./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 run
 ./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 status
-./project/scripts/debug/app.sh uvc_tiny --host 192.168.10.93 stop
-
-# 或一步构建、部署、启动
-./project/scripts/debug/app.sh uvc_tiny all
 ```
 
 也可以直接调用应用包：

@@ -5,8 +5,9 @@
 > rootfs overlay、打包钩子和应用源码放在同一个目录管理；`BoardConfig-*.mk` 只负责选择它。
 
 `project/solutions/<name>/` 是按产品形态划分的全栈方案目录，BoardConfig 负责把
-硬件平台和方案组合成最终固件变体。方案不是“用户态应用包”，而是从内核 patch、配置、
-设备树、模块加载到启动/USB 枚举和用户态源码引用的完整纵向切片。
+硬件平台和方案组合成最终固件变体。方案不是单一“用户态应用包”，而是从内核 patch、
+配置、设备树、模块加载到启动/USB 枚举和用户态应用打包的完整纵向切片。当前 `uvc`
+方案会在 `firmware` 阶段编译 `rk_mpi_uvc` 到 `/oem/usr`，并通过 `S99uvc` 开机自启。
 
 ## 1. 目录结构
 
@@ -23,8 +24,9 @@ project/
 │   ├── uvc/
 │   │   ├── solution.mk
 │   │   ├── kernel/patches/           # UVC 专属 patch（0001）
+│   │   ├── hooks/pre-oem.sh          # 编译 rk_mpi_uvc 并安装到 /oem/usr
 │   │   ├── modules/insmod_ko.sh      # 相机/ISP/MPP/NPU/RGA/rockit 加载顺序
-│   │   ├── rootfs/overlay/           # S22/S50/S99、gadget 脚本、usbdevice stub
+│   │   ├── rootfs/overlay/           # S22/S50/S99uvc、gadget 脚本、mode 文件
 │   │   └── app/                      # rk_mpi_uvc 源码、模型和 OSD
 │   ├── audio_rt/
 │   │   ├── solution.mk

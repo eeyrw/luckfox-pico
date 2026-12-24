@@ -1,0 +1,102 @@
+#!/bin/sh
+# UVC solution boot service: start rk_mpi_uvc automatically on power-up.
+# The app and its config/model are packaged into /oem by the UVC pre-OEM hook.
+
+APP=/oem/usr/bin/rk_mpi_uvc
+APP_INI=/oem/usr/share/rkuvc.ini
+APP_LOG=/tmp/app.log
+RUNTIME_INI=/tmp/rkuvc.ini
+GADGET_DIR=/sys/kernel/config/usb_gadget/rockchip
+GADGET_CONFIG="$GADGET_DIR/configs/b.1/strings/0x409/configuration"
+
+start_app() {
+	if pidof rk_mpi_uvc >/dev/null 2>&1; then
+		echo "uvc: already running"
+		return 0
+	fi
+
+	[ -x "$APP" ] || {
+		echo "uvc: missing $APP" >&2
+		return 1
+	}
+
+	if [ -x /usr/sbin/luckfox-kmod-load.sh ]; then
+		/usr/sbin/luckfox-kmod-load.sh || true
+	fi
+
+	mode=$(cat "$GADGET_CONFIG" 2>/dev/null || true)
+	udc=$(cat "$GADGET_DIR/UDC" 2>/dev/null || true)
+	if [ "$mode" != "uvc_ncm_adb" ] || [ -z "$udc" ]; then
+		/usr/sbin/luckfox-usb-gadget.sh uvc-ncm-adb || return 1
+	fi
+
+	cp -f "$APP_INI" "$RUNTIME_INI"
+	sync
+
+	(
+		export HOME=/oem
+		export LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib
+		export PATH=/oem/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
+		export rk_mpi_uvc_log_level=2
+		nohup "$APP" -c "$RUNTIME_INI" -a /oem/usr/share/iqfiles \
+			>"$APP_LOG" 2>&1 </dev/null &
+	)
+
+	# S99usb0config may have run before the UVC app opened the gadget.
+	i=0
+	while [ "$i" -lt 20 ]; do
+		if [ -d /sys/class/net/usb0 ]; then
+			ifconfig usb0 172.32.0.93 netmask 255.255.255.0 up 2>/dev/null || \
+				ifconfig usb0 172.32.0.93 up 2>/dev/null || true
+			break
+		fi
+		usleep 100000 2>/dev/null || sleep 1
+		i=$((i + 1))
+	done
+
+	echo "uvc: started"
+}
+
+stop_app() {
+	if pidof rk_mpi_uvc >/dev/null 2>&1; then
+		killall rk_mpi_uvc 2>/dev/null || true
+		i=0
+		while pidof rk_mpi_uvc >/dev/null 2>&1 && [ "$i" -lt 10 ]; do
+			sleep 1
+			i=$((i + 1))
+		done
+		if pidof rk_mpi_uvc >/dev/null 2>&1; then
+			killall -9 rk_mpi_uvc 2>/dev/null || true
+		fi
+	fi
+	if [ -x /usr/sbin/luckfox-usb-gadget.sh ]; then
+		/usr/sbin/luckfox-usb-gadget.sh ncm-adb >/dev/null 2>&1 || true
+	fi
+	echo "uvc: stopped"
+}
+
+case "$1" in
+start)
+	start_app
+	;;
+stop)
+	stop_app
+	;;
+restart | reload)
+	stop_app
+	sleep 1
+	start_app
+	;;
+status)
+	if pidof rk_mpi_uvc >/dev/null 2>&1; then
+		echo "uvc: running"
+	else
+		echo "uvc: stopped"
+		return 1
+	fi
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart|status}" >&2
+	exit 1
+	;;
+esac

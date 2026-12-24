@@ -131,8 +131,9 @@ cat /proc/device-tree/model; echo
 
 ## 新手常见误区
 
-- **把板子当单片机用**：这不是裸机 MCU 工程，板子运行 Linux；应用是在 rootfs 之上
-  独立运行的进程，基础固件不会自动包含/自启你的应用。
+- **把板子当单片机用**：这不是裸机 MCU 工程，板子运行 Linux；用户应用是 rootfs 之上的
+  独立进程。基础 BSP 不含应用，但方案可以选择打包并自启（当前 UVC solution 就自带并
+  开机自启 `rk_mpi_uvc`），其他应用默认需独立部署。
 - **只改顶层 defconfig 就以为生效**：最终配置在构建树的 `.config` 中，fragment 会在
   base defconfig 之后合并；用 [检查最终设备树与配置](inspect-build-output.md) 复核。
 - **只跑 `kernel` 不跑 `firmware`**：改了内核/DTS 后，必须重新打包才会进入 `boot.img`
