@@ -19,7 +19,7 @@
 | 应用方案 | `project/solutions/<name>/` | 全栈方案：kernel patch/config、DTS 增量、Buildroot fragment、rootfs overlay、钩子脚本、模块加载脚本、FIT 模板、应用源码 |
 | rootfs 文件 | `project/rootfs/overlays/overlay-*/` | 公共静态 rootfs overlay（`RK_POST_OVERLAY`） |
 | 打包钩子 | `project/rootfs/scripts/*.sh` | OEM/userdata pre、board post 钩子 |
-| Buildroot | `project/buildroot/` | `BR2_EXTERNAL`：defconfig、`configs/fragments/`（profile/storage 通用包）、`board/luckfox/`、公共 overlay |
+| Buildroot | `project/buildroot/` | `BR2_EXTERNAL`：defconfig、`configs/fragments/`（profile/storage 通用包与工具开关）、`package/`（项目 BR2_EXTERNAL package）、`board/luckfox/`、公共 overlay |
 | 补丁 | `project/patches/` | 公共 linux/uboot/buildroot/packages patch 仓库（方案专属 kernel patch 在 solution 内） |
 
 旧 `project/cfg/BoardConfig_IPC/` 包装层与配置文件已删除。

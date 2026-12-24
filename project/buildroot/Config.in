@@ -1,1 +1,9 @@
-# No additional Kconfig options currently.
+menu "Luckfox packages"
+
+source "$BR2_EXTERNAL_LUCKFOX_PATH/package/luckfox-toolkits/Config.in"
+source "$BR2_EXTERNAL_LUCKFOX_PATH/package/luckfox-stressapptest/Config.in"
+source "$BR2_EXTERNAL_LUCKFOX_PATH/package/luckfox-rockchip-test/Config.in"
+source "$BR2_EXTERNAL_LUCKFOX_PATH/package/luckfox-rk-ota/Config.in"
+source "$BR2_EXTERNAL_LUCKFOX_PATH/package/luckfox-idb-bootconfig/Config.in"
+
+endmenu

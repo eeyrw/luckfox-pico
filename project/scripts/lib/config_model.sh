@@ -61,7 +61,18 @@ load_buildroot_tool_fragments() {
 
 	if [ "${RK_ENABLE_ROCKCHIP_TEST:-n}" = "y" ]; then
 		project_add_buildroot_fragment "buildroot/configs/fragments/memtester.config" || return 1
+		project_add_buildroot_fragment "buildroot/configs/fragments/rockchip-test.config" || return 1
 	fi
+
+	if [ "${RK_ENABLE_OTA:-n}" = "y" ]; then
+		project_add_buildroot_fragment "buildroot/configs/fragments/rk-ota.config" || return 1
+	fi
+
+	# Boardtools built idb_bootconfig only for RV1106/RV1103 SPI NOR targets.
+	if [ "${RK_BOOT_MEDIUM:-}" = "spi_nor" ] && [ "${RK_CHIP:-}" = "rv1106" ]; then
+		project_add_buildroot_fragment "buildroot/configs/fragments/idb-bootconfig.config" || return 1
+	fi
+
 	for spec in \
 		"RK_ENABLE_SYSSTAT:sysstat" \
 		"RK_ENABLE_FIO:fio" \

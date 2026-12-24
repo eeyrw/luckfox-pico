@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LUCKFOX_STRESSAPPTEST
+	bool "luckfox-stressapptest"
+	help
+	  stressapptest 1.0.9 for the ARM RV1106 uClibc target.

@@ -1,0 +1,5 @@
+config BR2_PACKAGE_LUCKFOX_TOOLKITS
+	bool "luckfox-toolkits"
+	help
+	  Luckfox board helper tools: io (raw /dev/mem access) and
+	  rk-reboot (Rockchip reboot mode helper).

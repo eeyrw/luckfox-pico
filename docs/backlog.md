@@ -450,7 +450,7 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
     - 已为 `RK_ENABLE_SYSSTAT/FIO/I2C_TOOLS/STRACE/EXFATPROGS` 建立可选 fragment 映射
       （`sysstat.config`、`fio.config`、`i2c-tools.config`、`strace.config`、
       `exfatprogs.config`）；当前默认固件均不启用，尚未做启用态 uClibc 构建回归。
-  - **P3.6.4** [~] vendor 工具收敛：`android-tools`/adbd、`toolkits`（`io`/`rk-reboot`）、
+  - **P3.6.4** [x] vendor 工具收敛：`android-tools`/adbd、`toolkits`（`io`/`rk-reboot`）、
     `rockchip_test`、`rk_ota`、`idb_bootconfig`。`rndis` 不再迁移：当前方案使用
     CDC-NCM，`boardtools/rndis` 仅作为 legacy 残留清理。
     - 已完成 `android-tools`/adbd：Buildroot `android-tools` 包（同版本 4.2.2）启用
@@ -459,7 +459,17 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
       （SIGINT/abstract local socket/login shell）。Pro Max UVC `./build.sh rootfs` 通过，
       `/usr/bin/adbd` 110K 动态链接，动态库依赖完整；`boardtools/android-tools` 仅 legacy
       BusyBox 构建。
-    - 待完成：`toolkits`、`rockchip_test`/stressapptest、`rk_ota`、`idb_bootconfig`
-      的 BR2_EXTERNAL package / overlay 收敛。
+    - 已完成剩余 BR2_EXTERNAL package：`luckfox-toolkits`（`/usr/bin/io`、
+      `/usr/bin/rk-reboot`，`base-tools.config` 始终启用）、`luckfox-stressapptest` +
+      `luckfox-rockchip-test`（`/bin/stressapptest`、`/rockchip_test`、
+      `/etc/init.d/S99_auto_reboot`，`rockchip-test.config` 由
+      `RK_ENABLE_ROCKCHIP_TEST=y` 启用并同时选择 memtester）、`luckfox-rk-ota`
+      （`/usr/bin/rk_ota`，`rk-ota.config` 由 `RK_ENABLE_OTA=y` 启用）、
+      `luckfox-idb-bootconfig`（`/bin/idb_bootconfig`、
+      `/etc/init.d/S80idb_bootconfig`，`idb-bootconfig.config` 由 SPI NOR + RV1106
+      启用）。Pro Max UVC `./build.sh rootfs` 通过，`io`/`rk-reboot`/`stressapptest`
+      来自 Buildroot 且动态依赖完整；`rk_ota` 与 `idb_bootconfig` 已做启用态包构建
+      （含 OpenSSL 3.5/uClibc 链接）验证，默认固件不启用。Buildroot 路径的
+      `boardtools` 已跳过全部对应组件，仅 legacy BusyBox 构建保留旧路径。
   - **P3.6.5** 收敛 busybox legacy/recovery 的 `rootfs_script.tar`/busybox init 依赖，
     删除 Buildroot 路径不再使用的 `boardtools` 组件及重复源码/补丁，更新文档并跑全组合回归。

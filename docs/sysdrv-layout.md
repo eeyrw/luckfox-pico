@@ -129,29 +129,30 @@ sysdrv/
 
 | 组件 | 作用 | 主要开关/条件 |
 | --- | --- | --- |
-| `toolkits/` | 板端通用工具（`io`、`rk-reboot` 等）、OpenSSL/zlib 等打包 | 总是构建 |
-| `buildroot/` | Buildroot 2025.02.21 源码包、`external/`（BR2_EXTERNAL 定制）、busybox 配置/补丁、字体 | `TARGET_ROOTFS=buildroot` |
+| `toolkits/` | 板端通用工具（`io`、`rk-reboot` 等）、OpenSSL/zlib 等打包（Buildroot 目标已迁到 `project/buildroot/package/luckfox-toolkits`，仅 legacy 保留） | legacy / `RK_ENABLE_OTA` 旧路径 |
+| `buildroot/` | Buildroot 2025.02.21 源码包；BR2_EXTERNAL 定制位于 `project/buildroot/`；busybox 配置/补丁、字体 | `TARGET_ROOTFS=buildroot` |
 | `busybox/` | 旧 busybox 配置/补丁/init（legacy rootfs 和 recovery tiny rootfs 仍使用） | legacy / recovery |
 | `eudev/` | udev 设备管理（Buildroot 目标已迁到 Buildroot `eudev` 包；仅 legacy 保留） | `RK_ENABLE_EUDEV=y` |
 | `android-tools/` | adb 工具及 USB 配置脚本（Buildroot 目标 adbd 已迁到 Buildroot `android-tools` 包 + rootfs overlay，仅 legacy 保留） | `RK_ENABLE_ADBD=y` |
 | `gdb/` | gdbserver/gdb 调试工具（Buildroot 目标已迁到 Buildroot `gdb` 包；仅 legacy 保留） | `RK_ENABLE_GDB=y` |
-| `rk_ota/` | OTA 升级工具 | `RK_ENABLE_OTA=y` |
-| `rockchip_test/` | DDR/CPU/reboot/flash 压测（Buildroot 仅保留测试脚本和 stressapptest；memtester 由 Buildroot 提供） | `RK_ENABLE_ROCKCHIP_TEST=y` |
-| `memtester/`、`stressapptest/`、`sysstat/`、`fio/`、`strace/` | 性能与调试工具（Buildroot 的 memtester/可选包由 fragments 提供，legacy 仍走 boardtools） | 各自开关 |
-| `e2fsprogs/` | ext2/3/4 文件系统工具 | `BOOT_MEDIUM=emmc` |
-| `mtd-utils/`、`idb_bootconfig/` | jffs2/ubifs/UBI 工具（Buildroot 目标已迁到 Buildroot `mtd` 包；legacy 仍用 boardtools）、SPI NOR idb 配置 | `spi_nand/slc_nand/spi_nor`；SPI NOR RV1106 额外构建 `idb_bootconfig` |
-| `dosfstools/`、`exfatprogs/`、`i2c-tools/` | FAT/exFAT/I2C 工具（`dosfstools` Buildroot 目标已迁到 Buildroot 包，`exfatprogs`/`i2c-tools` 待迁） | 默认或开关 |
+| `rk_ota/` | OTA 升级工具（Buildroot 目标已迁到 `project/buildroot/package/luckfox-rk-ota`，仅 legacy 保留） | legacy / `RK_ENABLE_OTA=y` |
+| `rockchip_test/` | DDR/CPU/reboot/flash 压测（Buildroot 目标已迁到 `luckfox-stressapptest` + `luckfox-rockchip-test`，仅 legacy 保留） | legacy / `RK_ENABLE_ROCKCHIP_TEST=y` |
+| `memtester/`、`stressapptest/`、`sysstat/`、`fio/`、`strace/` | 性能与调试工具（Buildroot 由 memtester/stressapptest/可选包提供，legacy 仍走 boardtools） | 各自开关 |
+| `e2fsprogs/` | ext2/3/4 文件系统工具（Buildroot 目标由 `BR2_PACKAGE_E2FSPROGS` 提供，仅 legacy 保留） | `BOOT_MEDIUM=emmc` |
+| `mtd-utils/`、`idb_bootconfig/` | jffs2/ubifs/UBI 工具（Buildroot 目标已迁到 Buildroot `mtd` 包；legacy 仍用 boardtools）、SPI NOR idb 配置（Buildroot 已迁到 `luckfox-idb-bootconfig`，仅 legacy 保留） | `spi_nand/slc_nand/spi_nor`；SPI NOR RV1106 额外构建 `idb_bootconfig` |
+| `dosfstools/`、`exfatprogs/`、`i2c-tools/` | FAT/exFAT/I2C 工具（Buildroot 目标均已迁到 Buildroot package/fragments，仅 legacy 走 boardtools） | 默认或开关 |
 | `rndis/` | RNDIS USB 网卡脚本（当前方案使用 CDC-NCM，仅 legacy 残留，待清理） | `RK_ENABLE_RNDIS=y` |
 | `emmc/`、`ubuntu/` | 板级脚本/文件系统参考资源 | 作为资源/脚本使用 |
 | `mirror_select/` | Buildroot 镜像源探测脚本（当前构建流程不再自动调用） | 仅保留脚本 |
 
 开关映射集中在 `sysdrv/cfg/package.mk`（例如 `RK_ENABLE_EUDEV` -> `ENABLE_EUDEV` 等）。
 
-> 迁移状态：Buildroot 目标的 `eudev`、`dosfstools`、`mtd-utils` 已改为
-> `project/buildroot/configs/fragments/{base-tools,mtd-utils}.config` 选择 Buildroot
-> package，自定义 udev rules/usbdevice、`flash_eraseall` 包装位于
-> `project/buildroot/board/luckfox/rootfs-overlay/`。`boardtools` 仅在 legacy
-> `fragment` 路径和尚未迁移的 vendor/调试工具上继续安装；不要把通用包再加回
+> 迁移状态：Buildroot 目标的通用工具均由 Buildroot package 或
+> `project/buildroot/package/`（BR2_EXTERNAL）安装，fragment 映射位于
+> `project/buildroot/configs/fragments/`；自定义 udev rules/usbdevice、
+> `S50usbdevice`、`flash_eraseall` 包装位于
+> `project/buildroot/board/luckfox/rootfs-overlay/`。`sysdrv/tools/board` 仅在
+> legacy BusyBox/fastboot/recovery 路径保留旧构建；不要把通用包再加回
 > `boardtools` 覆盖 Buildroot rootfs。
 
 ## 6. `sysdrv/tools/pc/` —— 宿主机工具

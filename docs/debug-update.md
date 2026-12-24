@@ -49,7 +49,8 @@
 - `ubiformat`、`ubiattach`、`ubidetach`、`ubimkvol`、`ubirmvol`、`ubirename`、`ubirsvol`、`ubiblock`
 
 **当前未安装**：`ubiupdatevol`、`mtdinfo`、`fw_printenv/fw_setenv`、`rk_ota`。
-`fs` 中虽然存在 `sysdrv/tools/board/rk_ota/`，但当前 BoardConfig 未设置 `RK_ENABLE_OTA=y`，
+`rk_ota` 的 Buildroot 包位于 `project/buildroot/package/luckfox-rk-ota/`（legacy 路径仍有
+`sysdrv/tools/board/rk_ota/`），当前 BoardConfig 未设置 `RK_ENABLE_OTA=y`；
 且 `rk_ota` 主要面向带 `misc` + A/B 分区的方案，当前单 rootfs UBI 布局没有 `_a/_b` 分区，
 不能直接用于当前板子的在线 rootfs 更新。
 
@@ -229,7 +230,8 @@ reboot-mode 驱动写入 `0x5242C301`；下次启动时进入 Rockchip USB 下�
 
 ### 4.1 推荐：`rk-reboot` + `enter-loader.sh`
 
-SDK 已在 `sysdrv/tools/board/toolkits/rk-reboot.c` 提供同名小工具（会随 rootfs 安装到
+SDK 已在 `project/buildroot/package/luckfox-toolkits/src/rk-reboot.c`（legacy 路径保留
+`sysdrv/tools/board/toolkits/rk-reboot.c`）提供同名小工具（会随 rootfs 安装到
 `/usr/bin/rk-reboot`）：
 
 ```bash

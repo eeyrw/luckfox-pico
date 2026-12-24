@@ -223,9 +223,13 @@ rootfs_prepare  pctools  buildroot/busybox  boardtools
   - `configs/luckfox_pico_defconfig`（由 `RK_BUILDROOT_DEFCONFIG` 选择）
   - `configs/fragments/`：profile/BoardConfig 开关声明的 `RK_BUILDROOT_FRAGMENTS`
     （`base-tools.config`、`mtd-utils.config`、`gdb.config`、`android-tools.config`、
-    `memtester.config` 及 `sysstat`/`fio`/`i2c-tools`/`strace`/`exfatprogs` 可选
-    fragment），与 solution
+    `memtester.config`、`rockchip-test.config`、`rk-ota.config`、
+    `idb-bootconfig.config` 及 `sysstat`/`fio`/`i2c-tools`/`strace`/`exfatprogs`
+    可选 fragment），与 solution
     fragment 一起在 defconfig 后合并
+  - `package/`：项目 BR2_EXTERNAL package（`luckfox-toolkits`、
+    `luckfox-stressapptest`、`luckfox-rockchip-test`、`luckfox-rk-ota`、
+    `luckfox-idb-bootconfig`），由 `external.mk`/`Config.in` 接入
   - `board/luckfox/busybox.config`
   - `board/luckfox/post-build.sh`
   - `board/luckfox/rootfs-overlay/`（含 vfat/udev 兼容规则、`usbdevice`、
@@ -249,28 +253,33 @@ rootfs_prepare  pctools  buildroot/busybox  boardtools
 
 **输入**
 
-- Buildroot 模式下，通用工具 `eudev`、`dosfstools`、`mtd-utils` 已迁移为
-  Buildroot package（`base-tools.config` / `mtd-utils.config` + rootfs-overlay
-  兼容文件），`boardtools` 不再重复安装；仅以下组件仍由 `boardtools` 安装：
-  - `toolkits`（`io`、`rk-reboot`）、`rockchip_test`（Buildroot 仅安装
-    `stressapptest` 与测试脚本；`memtester` 由 Buildroot 提供）、`rk_ota`、
-    `rndis`（仅 legacy 保留）。`android-tools`/`adbd`、`gdb`/`gdbserver`、
-    `memtester`、`e2fsprogs` 以及 `sysstat`/`fio`/`i2c-tools`/`strace`/`exfatprogs`
-    在 Buildroot 路径由 Buildroot package 提供；`gdb`、`e2fsprogs` 在 legacy
-    BusyBox 仍走 `boardtools`
-- 控制变量：`RK_ENABLE_ROCKCHIP_TEST`、`RK_BOOT_MEDIUM`、`ENABLE_*` 等
-- **legacy BusyBox/fastboot/recovery** 仍通过 `boardtools` 构建
-  `eudev`/`dosfstools`/`mtd-utils` 等完整旧工具集，保持原路径行为
+- Buildroot 路径不再使用 `sysdrv/tools/board` 安装任何通用/vendor 工具，全部由
+  Buildroot package 或 rootfs overlay 提供：
+  - 标准包：`eudev`、`dosfstools`、`mtd-utils`、`gdb`/`gdbserver`、`android-tools`
+    （adbd）、`memtester`、`e2fsprogs` 及可选 `sysstat`/`fio`/`i2c-tools`/`strace`/
+    `exfatprogs`
+  - 项目 BR2_EXTERNAL 包：`luckfox-toolkits`（`io`/`rk-reboot`）、
+    `luckfox-stressapptest` + `luckfox-rockchip-test`（测试脚本与
+    `S99_auto_reboot`）、`luckfox-rk-ota`、`luckfox-idb-bootconfig`
+- 项目包与标准包由 `base-tools.config`、`mtd-utils.config`、`gdb.config`、
+  `android-tools.config`、`memtester.config`、`rockchip-test.config`、
+  `rk-ota.config`、`idb-bootconfig.config` 及可选 fragment 选择
+- **legacy BusyBox/fastboot/recovery** 仍通过 `boardtools` 构建旧工具集，
+  且 `Makefile.tools.board.mk` 中相关组件均以 `TARGET_ROOTFS=busybox` 限制
 
 **输出**
 
-- Buildroot 通用工具由 Buildroot 直接安装到 `<RK_WORK_DIR>/sysdrv/rootfs_*`
-  （`/sbin/udevd`、`/usr/bin/udevadm`、`/sbin/{mkfs,fsck}.fat`、
-  `/usr/sbin/{flashcp,flash_erase,nanddump,nandwrite,ubi*}`、
-  `/usr/bin/{gdb,gdbserver,memtester,adbd}`）；overlay 提供
-  `/usr/bin/flash_eraseall` 兼容包装、`/usr/bin/usbdevice` 及自定义 udev rules；
-- 剩余 `boardtools` 组件安装到 `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
-  （例如 `/rockchip_test`、`/usr/bin/io`、`/usr/bin/rk-reboot`、`/bin/stressapptest`）
+- Buildroot rootfs 由 Buildroot 直接安装：
+  - `/sbin/udevd`、`/usr/bin/udevadm`、`/sbin/{mkfs,fsck}.fat`
+  - `/usr/sbin/{flashcp,flash_erase,nanddump,nandwrite,ubi*}`
+  - `/usr/bin/{gdb,gdbserver,memtester,adbd,io,rk-reboot}`
+  - `/bin/stressapptest`、`/rockchip_test`、`/etc/init.d/S99_auto_reboot`
+  - 可选 `/usr/bin/rk_ota`、`/bin/idb_bootconfig`、
+    `/etc/init.d/S80idb_bootconfig`
+- 公共 overlay 提供 `/usr/bin/flash_eraseall` 兼容包装、`/usr/bin/usbdevice`、
+  `S50usbdevice` 及自定义 udev rules
+- legacy BusyBox 的旧 `boardtools` 产物仍安装到
+  `<RK_WORK_DIR>/sysdrv/rootfs_<libc>_<chip>/`
 
 #### 3.4.4 drv / modules（独立内核模块阶段）
 

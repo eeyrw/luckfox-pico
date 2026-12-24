@@ -65,13 +65,27 @@ Buildroot fragment，例如 `project/solutions/audio_rt/buildroot/libglib2.confi
 追加 `project/` 相对的 fragment（变量 `RK_BUILDROOT_FRAGMENTS`）：
 
 ```text
-project/buildroot/configs/fragments/base-tools.config   # Buildroot rootfs 通用工具（eudev/dosfstools）
+project/buildroot/configs/fragments/base-tools.config   # Buildroot rootfs 通用工具（eudev/dosfstools/luckfox-toolkits）
 project/buildroot/configs/fragments/mtd-utils.config    # NAND/NOR 存储相关工具（mtd-utils）
 project/buildroot/configs/fragments/gdb.config          # gdb/gdbserver（默认启用，RK_ENABLE_GDB!=n）
 project/buildroot/configs/fragments/android-tools.config # adbd（默认启用，RK_ENABLE_ADBD!=n）
 project/buildroot/configs/fragments/memtester.config    # memtester（RK_ENABLE_ROCKCHIP_TEST=y）
+project/buildroot/configs/fragments/rockchip-test.config # rockchip_test 脚本 + stressapptest（RK_ENABLE_ROCKCHIP_TEST=y）
+project/buildroot/configs/fragments/rk-ota.config       # rk_ota（RK_ENABLE_OTA=y）
+project/buildroot/configs/fragments/idb-bootconfig.config # idb_bootconfig（SPI NOR + RV1106）
 project/buildroot/configs/fragments/{sysstat,fio,i2c-tools,strace,exfatprogs}.config
                                                         # RK_ENABLE_* 可选工具
+```
+
+项目自定义工具放在 `project/buildroot/package/`（BR2_EXTERNAL package）：
+
+```text
+project/buildroot/package/
+├── luckfox-toolkits/          # /usr/bin/io、/usr/bin/rk-reboot
+├── luckfox-stressapptest/     # /bin/stressapptest
+├── luckfox-rockchip-test/     # /rockchip_test、/etc/init.d/S99_auto_reboot
+├── luckfox-rk-ota/            # /usr/bin/rk_ota（依赖 OpenSSL/zlib）
+└── luckfox-idb-bootconfig/    # /bin/idb_bootconfig、S80idb_bootconfig
 ```
 
 加载顺序：`storage.mk` → `system.mk` → `features.mk` → `solution.mk`，随后
@@ -110,6 +124,7 @@ BR2_TOOLCHAIN_EXTERNAL_CUSTOM_PREFIX="arm-rockchip830-linux-uclibcgnueabihf"
 | 用途 | 位置 |
 | --- | --- |
 | 板级/存储/rootfs Buildroot fragment | `project/buildroot/configs/fragments/`（`project_add_buildroot_fragment`） |
+| 项目 BR2_EXTERNAL package | `project/buildroot/package/`（`external.mk`/`Config.in`） |
 | solution Buildroot fragment | `project/solutions/<name>/buildroot/`（`solution_add_buildroot_fragment`） |
 | BusyBox 配置 | `project/buildroot/board/luckfox/busybox.config`（中文显示使用标准 `CONFIG_UNICODE_SUPPORT`/`UNICODE_WIDE_WCHARS`，不再打补丁） |
 | 公共 rootfs 文件 | `project/buildroot/board/luckfox/rootfs-overlay/` |

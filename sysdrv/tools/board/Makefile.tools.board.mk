@@ -35,7 +35,9 @@ tools_board-clean:
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/exfatprogs distclean
 
 board-build-toolkits:
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/toolkits
+endif
 
 board-build-gdb:
 ifeq ($(ENABLE_GDB),y)
@@ -53,7 +55,9 @@ endif
 
 board-build-rndis:
 ifeq ($(ENABLE_RNDIS),y)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/rndis;
+endif
 endif
 
 board-build-adbd:
@@ -65,12 +69,16 @@ endif
 
 board-build-rk_ota:
 ifeq ($(ENABLE_OTA),y)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/rk_ota
+endif
 endif
 
 board-build-rockchip_test:
 ifeq ($(ENABLE_ROCKCHIP_TEST),y)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/rockchip_test
+endif
 endif
 
 board-build-e2fsprogs:
@@ -87,7 +95,9 @@ ifeq ($(TARGET_ROOTFS),busybox)
 endif
 ifeq ($(BOOT_MEDIUM),spi_nor)
 ifeq ($(CHIP),rv1106)
+ifeq ($(TARGET_ROOTFS),busybox)
 	$(MAKE) -C $(SYSDRV_DIR)/tools/board/idb_bootconfig
+endif
 endif
 	@pushd $(SYSDRV_DIR_OUT_ROOTFS)/usr/bin; \
 		rm -f nanddump nandwrite \

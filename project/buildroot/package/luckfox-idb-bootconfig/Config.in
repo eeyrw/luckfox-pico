@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LUCKFOX_IDB_BOOTCONFIG
+	bool "luckfox-idb_bootconfig"
+	help
+	  SPI NOR idblock boot configuration helper for RV1106/RV1103.

@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LUCKFOX_ROCKCHIP_TEST
+	bool "luckfox-rockchip-test scripts"
+	select BR2_PACKAGE_LUCKFOX_STRESSAPPTEST
+	select BR2_PACKAGE_MEMTESTER
+	help
+	  Rockchip DDR/CPU/flash/reboot stress test scripts and auto-reboot
+	  service.  memtester and stressapptest provide the test binaries.
