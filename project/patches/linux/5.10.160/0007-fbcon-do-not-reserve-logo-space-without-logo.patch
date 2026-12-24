@@ -1,0 +1,11 @@
+--- a/drivers/video/fbdev/core/fbcon.c
++++ b/drivers/video/fbdev/core/fbcon.c
+@@ -606,6 +606,8 @@
+ 	if (fb_get_color_depth(&info->var, &info->fix) == 1)
+ 		erase &= ~0x400;
+ 	logo_height = fb_prepare_logo(info, ops->rotate);
++	if (!logo_height)
++		return;
+ 
+ #if SHOW_CENTER
+   logo_height += (info->var.yres/2) - (logo_height/2);

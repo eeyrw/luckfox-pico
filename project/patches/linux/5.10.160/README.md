@@ -2,10 +2,15 @@
 
 本目录包含应用到所有方案的公共 patch，按文件名顺序应用到板级工作树
 `output/boards/<board-id>/build/work/kernel_src/`（vendor 树 `sysdrv/source/kernel`
-保持不变）。当前公共 series 只有：
+保持不变）。当前公共 series 包括：
 
 - `0004-dwc3-gadget-fix-endpoint-teardown.patch`
 - `0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch`
+- `0006-drm-add-st7565-dual-panel-driver.patch`：双 ST7565 192×64 单色 GLCD 的
+  DRM/fbdev 驱动与并口时序、初始化、对比度配置
+- `0007-fbcon-do-not-reserve-logo-space-without-logo.patch`：修复没有可用启动
+  logo 时 fbcon 仍按 `SHOW_CENTER` 预留顶部 logo 行、导致 192×64 屏幕上半区
+  不能显示 console 的问题
 
 方案专属 patch 已移至各自 `project/solutions/<name>/kernel/patches/`：
 

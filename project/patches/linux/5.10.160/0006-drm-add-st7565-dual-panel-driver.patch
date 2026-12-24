@@ -24,7 +24,7 @@
 +obj-$(CONFIG_DRM_ST7565_DUAL)		+= st7565-dual.o
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/st7565-dual.c
-@@ -0,0 +1,596 @@
+@@ -0,0 +1,597 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * DRM driver for a 192x64 monochrome GLCD made of two ST7565 controllers
@@ -192,8 +192,9 @@
 +	int ret;
 +
 +	/* Each controller needs its own full init; registers are not shared. */
++	CMD(ST7565_DISPLAY_OFF);
 +	CMD(ST7565_RESET);
-+	msleep(5);			/* wait for the software reset to settle */
++	msleep(10);			/* wait for the software reset to settle */
 +
 +	CMD(s->bias);			/* 0xa2 / 0xa3 */
 +	CMD(s->adc);			/* 0xa0 / 0xa1 */
@@ -211,7 +212,7 @@
 +	CMD(ST7565_VREG_ON);		/* 0x2e */
 +	msleep(50);
 +	CMD(ST7565_VFOLLOW_ON);	/* 0x2f */
-+	msleep(10);
++	msleep(50);
 +
 +	return st7565_cmd(s, chip, ST7565_DISPLAY_ON);
 +}
@@ -359,9 +360,9 @@
 +
 +	if (s->reset) {
 +		gpiod_set_value_cansleep(s->reset, 1); /* assert, active low */
-+		usleep_range(1000, 2000);
++		msleep(10);
 +		gpiod_set_value_cansleep(s->reset, 0); /* release */
-+		msleep(20);
++		msleep(50);
 +	}
 +
 +	for (i = 0; i < 2; i++) {
@@ -496,11 +497,11 @@
 +
 +	/* Panel-dependent defaults; override via DT properties. */
 +	s->column_offset = 0;
-+	s->contrast = 0x18;
++	s->contrast = 0x30;
 +	s->bias = ST7565_BIAS_1_9;
 +	s->adc = ST7565_ADC_NORMAL;
 +	s->shl = ST7565_SHL_REVERSE;
-+	s->regulator_ratio = ST7565_REG_RATIO | 0x05;
++	s->regulator_ratio = ST7565_REG_RATIO | 0x07;
 +
 +	if (!device_property_read_u32(dev, "sitronix,column-offset", &val))
 +		s->column_offset = val & 0x7f;
