@@ -106,8 +106,8 @@ legacy Busybox/FASTBOOT 没有 Buildroot staging 时仍可构建 Rockchip 媒体
 make -C media info               # 打印当前 RK_MEDIA_* / CONFIG_RK_* 配置
 ```
 
-- 媒体/ISP/MPP 调研与调试：[docs/camera-isp-mpp-notes.md](../docs/camera-isp-mpp-notes.md)
-- 音频栈、波束形成（BF）/AI 降噪（AINR）与 ALSA：[docs/audio-notes.md](../docs/audio-notes.md)
-- IVE/RVE：[docs/ive-rve-notes.md](../docs/ive-rve-notes.md)
-- 编译流程、输出目录与 stage stamp：[docs/build-flow.md](../docs/build-flow.md)
-- Buildroot 配置：[docs/buildroot-defconfig.md](../docs/buildroot-defconfig.md)
+- 媒体/ISP/MPP 调研与调试：[docs/topics/camera-isp-mpp.md](../docs/topics/camera-isp-mpp.md)
+- 音频栈、波束形成（BF）/AI 降噪（AINR）与 ALSA：[docs/topics/audio.md](../docs/topics/audio.md)
+- IVE/RVE：[docs/topics/ive-rve.md](../docs/topics/ive-rve.md)
+- 编译流程、输出目录与 stage stamp：[构建流程详解](../docs/reference/build-flow.md)
+- Buildroot 配置：[docs/customization/buildroot-config.md](../docs/customization/buildroot-config.md)

@@ -1,4 +1,9 @@
-# 修改 Buildroot defconfig
+# 修改 Buildroot 配置（defconfig 与 fragment）
+
+> **读前提示**：这篇讲如何增删 Buildroot 软件包、修改 rootfs 配置。第一次使用请先读
+> [入门指南](../getting-started/README.md) 和 [配置系统入门](configuration.md)。
+> 最重要的原则：**不要直接修改解压后的 Buildroot 源码树**；配置放 `project/buildroot/`，
+> 修改后重建 `rootfs` 和 `firmware`，最终是否生效看构建树的 `.config` 和 `stage/rootfs`。
 
 当前 Buildroot 版本为 **2025.02.21 LTS**（版本唯一来源是
 `project/mk/versions.mk` 的 `BUILDROOT_VERSION`，`build.sh` 与 `sysdrv/mk/config.mk`
@@ -137,9 +142,9 @@ BR2_TOOLCHAIN_EXTERNAL_CUSTOM_PREFIX="arm-rockchip830-linux-uclibcgnueabihf"
 | 板级 rootfs overlay | `project/rootfs/overlays/overlay-*/` |
 | 方案 rootfs overlay | `project/solutions/<name>/rootfs/overlay/` |
 | Buildroot 全局 patch | `project/patches/buildroot/<pkg>/<version>/` |
-| uClibc/旧工具链兼容 patch 说明 | [porting-new-board.md](porting-new-board.md) |
+| uClibc/旧工具链兼容 patch 说明 | [板级移植指南](porting-new-board.md) |
 
-overlay、patch 的选择与新增规则见 [config-files-reference.md](config-files-reference.md)。
+overlay、patch 的选择与新增规则见 [配置系统入门](configuration.md)。
 
 ## 5. 常见建议
 
@@ -148,4 +153,8 @@ overlay、patch 的选择与新增规则见 [config-files-reference.md](config-f
   `project/patches/buildroot/<pkg>/<version>/` 加最小兼容 patch；
 - 修改 BusyBox 功能改 `project/buildroot/board/luckfox/busybox.config`，不要只改
   解压树里的 `package/busybox/busybox.config`；
-- 精简体积与包占用分析见 [buildroot-size-profile.md](buildroot-size-profile.md)。
+- 精简体积与包占用分析见 [Buildroot 体积分析](buildroot-size.md)。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

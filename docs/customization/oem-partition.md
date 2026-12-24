@@ -1,5 +1,8 @@
 # `oem` 分区与 `/oem` 目录说明
 
+> **读前提示**：如果你疑惑“为什么 `/oem` 里有驱动和媒体库”“应用和 IQ 文件为什么不在
+> `/` 里”，看这篇即可。它不涉及编译步骤；分区表见 [配置系统入门](configuration.md)。
+
 记录当前 SDK 中反复出现的 `oem` 概念：它是什么、实际装了什么、为什么存在，以及
 当前保留的决定。
 
@@ -119,3 +122,7 @@ Buildroot/Linux 可以只用一个 rootfs：SD 卡和 fastboot 方案已经使�
    overlay 和全部文档；
 3. 在此之前可以独立清理 `stage/oem/usr/bin` 里未使用的测试/样例程序以缓解 `/oem`
    空间紧张，不影响 OEM 分区机制。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

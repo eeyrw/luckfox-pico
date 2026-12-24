@@ -1,11 +1,15 @@
 # 摄像头链路、ISP、MPP 与 SC3336 调研记录
 
+> **这篇讲什么**：摄像头从 sensor 到 ISP/VI/VPSS/VENC/UVC 的数据流，以及 ISP/MPP/RGA/OSD
+> 能力、SC3336 分辨率和曝光/增益控制的调研记录。想先跑通 UVC 应用看
+> [UVC 应用试跑指南](uvc-app.md)。
+
 本文记录 2026-12 对 Luckfox Pico Pro Max（RV1106G3 + SC3336）摄像头链路、
 ISP 能力、MPP 图像处理能力、sensor 分辨率和增益/曝光控制方式的调研结论。
 与 UVC 调试、延迟和踩坑相关的操作说明见：
 
 - [uvc_app_tiny 试跑指南](uvc-app.md)
-- [踩坑记录](pitfalls.md)
+- [踩坑记录](../reference/troubleshooting.md)
 
 ## 1. 当前板级配置概览
 
@@ -87,7 +91,7 @@ DWC3 USB2 High-Speed
   VI/VPSS/VENC 和 `uvcProcessThread`。
 - **StreamOff**：同步停止 VI/VENC 和编码线程，再同步重置 3A/ISP
   （`rk_isp_deinit` + `rk_isp_init`），最后停止 V4L2 输出流；原因和排查见
-  [uvc-app.md](uvc-app.md#5-图像发暗--噪点大--颜色异常)。
+  [UVC 应用试跑指南](uvc-app.md#5-图像发暗--噪点大--颜色异常)。
 
 ### 2.2 缓冲深度和延迟
 
@@ -102,7 +106,7 @@ DWC3 USB2 High-Speed
 因此 `uvc_process_config()` 返回给 UVC 的 buffer 数 `dev->nbufs = 2`
 （当前实现为 venc buf_cnt + vpss buf_cnt），实际同时最多允许约 2 帧在途。
 
-板端/主机延迟实测与低延迟优化记录见 [uvc-app.md](uvc-app.md#4-延迟与启动时延)。
+板端/主机延迟实测与低延迟优化记录见 [UVC 应用试跑指南](uvc-app.md#4-延迟与启动时延)。
 CPU 拷贝点只有两处：
 
 1. 用户态 `rk_mpi_uvc`：VENC MB 码流 → UVC `dummy_buf`
@@ -125,8 +129,8 @@ CPU 拷贝点只有两处：
 
 此前 UVC STREAMOFF 顺序错误导致 `rkisp-vir0` 收不到首帧 IQ 参数、ISP 模块全部 `OFF`，
 画面发暗/噪点大。修复后的同步顺序、实测结果、诊断命令及社区 BAY3D/GAMMA_OUT 参考
-统一记录在 [uvc-app.md](uvc-app.md#5-图像发暗--噪点大--颜色异常) 与
-[pitfalls.md](pitfalls.md#14-uvc-重复启停后-isp-掉参数画面发暗)。
+统一记录在 [UVC 应用试跑指南](uvc-app.md#5-图像发暗--噪点大--颜色异常) 与
+[常见问题与排错](../reference/troubleshooting.md#14-uvc-重复启停后-isp-掉参数画面发暗)。
 
 ## 3. ISP 能力与 HDR 调研
 
@@ -447,7 +451,7 @@ SDK 中有 `librve`、`RK_MPI_IVE_*` API 和内核 `rve` 驱动。但本板实�
 无 AXI 事务、无完成中断，根因尚未定位。**当前不要把 RVE 当作可用加速路径**，
 SAD/滤波等请用 CPU NEON、RGA 或 ISP 替代。
 
-详见 [RKIVE / RVE 调研与超时排查记录](ive-rve-notes.md)。
+详见 [RKIVE / RVE 调研与超时排查记录](ive-rve.md)。
 
 ## 7. 调研来源
 
@@ -515,3 +519,7 @@ SAD/滤波等请用 CPU NEON、RGA 或 ISP 替代。
 - [ ] 启用 OSD/时间水印或 logo（当前 `osd_cfg.enable=off`）
 - [ ] 视需要添加 RGA 旋转/合成；复杂滤镜用 NPU 或 CPU 降分辨率实现
 - [ ] 如需 HDR，更换支持 DOL/Staggered 2F 的 sensor 并补驱动/IQ/工作模式
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](README.md) · [工程历史](../history/README.md)

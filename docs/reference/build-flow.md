@@ -1,4 +1,8 @@
-# SDK 编译与打包流程（详细输入/输出）
+# 构建流程详解（阶段输入/输出与输出目录）
+
+> **读前提示**：这是构建系统的参考手册，不是新手教程。第一次使用请看
+> [入门指南](../getting-started/README.md) 和 [编译与烧写](../getting-started/build-and-flash.md)，需要查某个阶段的输入/输出、中间目录或
+> stage stamp 时再翻到这里。
 
 本文档以当前目标板配置为例说明：
 
@@ -19,7 +23,7 @@
 ./build.sh -> project/build.sh
 ```
 
-常用命令的完整说明和增量重建路径见 [build-and-flash.md](build-and-flash.md)。阶段入口包括
+常用命令的完整说明和增量重建路径见 [编译与烧写](../getting-started/build-and-flash.md)。阶段入口包括
 `all`/`sysdrv`/`uboot`/`kernel`/`modules`/`rootfs`/`media`/`env`/`meta`/`recovery`/`firmware`/`tool`；
 `info`/`check` 为只读命令；`--board <config>` 只影响本次调用，不修改 `.BoardConfig.mk`。
 
@@ -28,8 +32,8 @@
 BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filename>` 可临时
 指定 target，`lunch` 修改 `.BoardConfig.mk` 符号链接。配置分层、feature/product、
 `config/*` 生成文件和分区表语法见
-[config-files-reference.md](config-files-reference.md) 与
-[porting-new-board.md](porting-new-board.md)。
+[配置系统入门](../customization/configuration.md) 与
+[板级移植指南](../customization/porting-new-board.md)。
 
 `build.sh` 根据解析结果派生 `RK_JOBS`、工具链 libc 类型、板级输出路径
 `RK_PROJECT_OUTPUT*` 以及分区 bootargs/镜像参数。`RK_JOBS` 默认取在线 CPU 数减一
@@ -406,7 +410,7 @@ legacy busybox:    rootfs_prepare  pctools  legacy_rootfs_base  busybox  boardto
 `./build.sh app` 与 `project/app/Makefile` 聚合目标已移除；板级 `all` 只构建
 `sysdrv + media + firmware`。单个应用通过 `project/scripts/debug/app.sh` 直接调用
 对应应用包（如 `uvc_tiny`）构建并部署到板端 `/oem/usr`，详见
-[applications.md](applications.md)。
+[应用开发与部署](../customization/applications.md)。
 
 ### 3.8 Meta（可选）
 
@@ -609,7 +613,7 @@ output/
 | `sysdrv/source/buildroot/` | 已移除；Buildroot 只解压/构建在板级 `output/boards/<board>/build/buildroot/` |
 | `media/`、`project/app/` 下旧 `<pkg>/out`、`build` | 升级前遗留的忽略目录，新构建不再使用，可安全清理 |
 
-> 媒体目录说明见 [media/README.md](../media/README.md)；已知遗留项见 [backlog.md](backlog.md)（如 P0.9 fastboot 驱动工作树副作用、预编译资源与
+> 媒体目录说明见 [media/README.md](../../media/README.md)；已知遗留项见 [工程整理 Backlog](../history/backlog.md)（如 P0.9 fastboot 驱动工作树副作用、预编译资源与
 > 工具链边界整理）。
 
 ## 6. Stage stamp 机制
@@ -653,4 +657,8 @@ output/
   继承已导出的 `RK_*`/`LF_*` 配置并叠加固定 `HOOK_*` 上下文；显式指定但缺失的 hook
   脚本会直接报错，不再静默跳过。
 - 已知限制与后续优化（依赖覆盖范围、并发构建锁、ARM64 泛化等）见
-  [build-system-audit.md](build-system-audit.md#5-当前仍存在的设计限制与后续建议)。
+  [编译系统审计与修复记录](../history/build-system-audit.md#5-当前仍存在的设计限制与后续建议)。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

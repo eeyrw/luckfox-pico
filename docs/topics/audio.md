@@ -1,5 +1,8 @@
 # 音频栈、波束形成/AI 降噪与 ALSA 说明
 
+> **这篇讲什么**：当前 SDK 的音频构建路径、内部 codec/ALSA 状态、多麦波束形成（BF）和
+> AI 降噪（AINR）的调研与实测。需要外部 I2S DAC 时看 [外部 I2S DAC（PCM5102A）](external-i2s-pcm5102.md)。
+
 本文记录当前 SDK 的音频构建路径、多麦波束形成（BF）、媒体侧 AI 降噪（AINR）现状与
 实测结果，以及 ALSA 状态；平台后续重点关注音频。原则是**优先使用标准上游 ALSA/内核
 接口，不把 vendor 逻辑塞进 libasound**。
@@ -24,7 +27,7 @@ Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`，这是当前 SDK 唯一的
 ### media 侧不再维护 ALSA/通用库
 
 - `media/` 之前自带的 `alsa-lib`、`libv4l`、`libdrm` 目录（源码包、旧预编译 tarball、
-  patch）已整体删除；详见 [media/README.md](../media/README.md)。
+  patch）已整体删除；详见 [media/README.md](../../media/README.md)。
 - `media/Makefile.param` 自动发现板级 Buildroot staging sysroot
   （`output/boards/<board-id>/build/buildroot/buildroot-2025.02.21/output/staging`），
   将其 `usr/include`/`usr/lib` 注入 `RK_MEDIA_OPTS`。media 组件需要 libasound、
@@ -34,7 +37,7 @@ Buildroot 2025.02.21 自带标准 `alsa-lib 1.2.13`，这是当前 SDK 唯一的
 - 已删除旧的 `alsa-lib 1.1.5` 源码包、三个旧预编译库 tarball 及 7 个 vendor patch；
   libasound 中不再有 `ALSA_LIB_ADD_GAIN` 等私有行为。
 - 应用侧 `project/solutions/uvc/app/` 含 UAC 相关模块和 `uvc_mpi_cfg.conf`；视频
-  ISP/MPP 说明见 [camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)。
+  ISP/MPP 说明见 [摄像头链路、ISP、MPP 与 SC3336](camera-isp-mpp.md)。
 
 ## 2. 当前 Pro Max 板级音频、硬件通道与设备树现状（2026-12-22 实测）
 
@@ -165,7 +168,7 @@ RV1106 只有一个 I2S/TDM 控制器 `i2s0_8ch@ffae0000`，没有第二个独�
 - 若外接 I2S codec，不能只加一个 `i2s0_pins`：还要新增 simple-audio-card/DTS
   路由并处理与内部 ACodec（以及潜在的 DSM）共用 I2S0 的路由关系；当前 ACodec
   驱动初始化时会通过 GRF 选择 internal ACodec 路径。具体 PCM5102A 接入步骤见
-  [external-i2s-dac-pcm5102.md](external-i2s-dac-pcm5102.md)。
+  [外部 I2S DAC（PCM5102A）](external-i2s-pcm5102.md)。
 
 #### 2.2.4 当前默认通道与数字回采（loopback）
 
@@ -646,3 +649,7 @@ amixer -c 0 cset name='I2STDM Digital Loopback Mode' Mode1
   层；内核层保留 I2S/PDM/ADC/DAC/mixer 标准接口，避免修改 libasound 私有行为。
 - 需要增删 ALSA 工具时只改对应 Buildroot defconfig 的 `ALSA_UTILS` / `ALSA_UTILS_*`
   选项并重建 rootfs；不要从 media 携带私有预编译包。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](README.md) · [工程历史](../history/README.md)

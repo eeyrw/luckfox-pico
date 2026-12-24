@@ -1,10 +1,13 @@
 # 外部 I2S DAC（PCM5102A）研究记录与接入步骤
 
+> **这篇讲什么**：把内部 ACodec 改为外部 I2S DAC（PCM5102A）时的参考调研、硬件接线、
+> 设备树/内核配置和验证步骤。先了解当前音频现状见 [音频栈与 ALSA](audio.md)。
+
 本文记录在 Luckfox Pico Pro Max（RV1106G3 / SPI NAND / Buildroot）上，把内部
 ACodec 声卡替换为外部 I2S DAC（以 PCM5102A 为例）的调研结果、设备树改法、内核配置
 和验证步骤。PCM5102A 没有 I2C/SPI 控制接口，只需要 I2S 数据/时钟和少量硬件 strap。
 
-相关背景见 [audio-notes.md](audio-notes.md)（RV1106 只有一个 I2S0，当前被内部
+相关背景见 [音频栈与 ALSA](audio.md)（RV1106 只有一个 I2S0，当前被内部
 ACodec 占用，I2S0 外部引脚未启用）。
 
 ## 1. 参考实现调研
@@ -390,7 +393,7 @@ export RK_KERNEL_DEFCONFIG_FRAGMENT=rv1106-pcm5102a.config
 
 只修改启动分区时也可以先试 `./rkflash.sh boot`，但涉及配置/dtb 变更建议用
 `update.img` 验证；烧写和在线更新细节见
-[build-and-flash.md](build-and-flash.md) 与 [debug-update.md](debug-update.md)。
+[编译与烧写](../getting-started/build-and-flash.md) 与 [在线调试与更新](../getting-started/debug-update.md)。
 
 ## 4. 启动后验证
 
@@ -447,4 +450,8 @@ aplay -D hw:0,0 -c 2 -r 48000 -f S16_LE test_48k_2ch.wav
   <https://github.com/LuckfoxTECH/luckfox-pico/issues/283>
 - 本仓库内核 PCM5102A 驱动：
   `sysdrv/source/kernel/sound/soc/codecs/pcm5102a.c`
-- 本仓库音频硬件与 I2S0 通道说明：[audio-notes.md](audio-notes.md)
+- 本仓库音频硬件与 I2S0 通道说明：[音频栈与 ALSA](audio.md)
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](README.md) · [工程历史](../history/README.md)

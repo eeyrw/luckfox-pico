@@ -1,5 +1,9 @@
 # RKIVE / RVE 调研与超时排查记录
 
+> **这篇讲什么**：RV1106 RKIVE/RVE 硬件与驱动接口的调研记录，以及当前所有任务超时
+> 问题的排查过程和结论。需要摄像头/图像处理背景时先看
+> [摄像头链路、ISP、MPP 与 SC3336](camera-isp-mpp.md)。
+
 本文记录 2026-12 对 RV1106G3（Luckfox Pico Pro Max）上 **RKIVE / RVE**
 （Rockchip Intelligent Video Engine，硬件节点 `rve@ffad0000`）的调研、
 用户态/内核接口整理，以及本轮 RVE 任务全部超时问题的排查过程与结论。
@@ -20,9 +24,9 @@
 
 相关文档：
 
-- [摄像头链路 / ISP / MPP / SC3336 调研记录](camera-isp-mpp-notes.md)
+- [摄像头链路 / ISP / MPP / SC3336 调研记录](camera-isp-mpp.md)
 - [uvc_app_tiny 试跑指南](uvc-app.md)
-- [踩坑记录](pitfalls.md)
+- [踩坑记录](../reference/troubleshooting.md)
 
 ## 1. 官方名称、文档与 SDK 组成
 
@@ -306,3 +310,7 @@ rve: commit ctx id[1] failed!
   export BOARD_PASSWORD=luckfox BOARD_HOST=192.168.10.93
   ./project/scripts/debug/app.sh uvc_tiny run
   ```
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](README.md) · [工程历史](../history/README.md)

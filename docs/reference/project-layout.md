@@ -1,10 +1,14 @@
 # `project/` 目录说明
 
+> **读前提示**：这是目录结构参考，第一次使用建议先看 [入门指南](../getting-started/README.md)。
+> 换到本项目时最常混淆的是：`project/` 放项目配置/脚本/方案，`sysdrv/` 放底层内核/U-Boot/驱动，
+> `media/` 放 Rockchip 媒体库，`output/` 放构建结果。
+
 `project/` 是 SDK 的入口、板级配置和打包脚本中心。根目录 `build.sh`、`rkflash.sh`
-指向这里。各阶段输入/输出和输出目录见 [build-flow.md](build-flow.md)，配置文件层级见
-[config-files-reference.md](config-files-reference.md)，应用见
-[applications.md](applications.md)，应用差异的目录划分建议见
-[application-profiles.md](application-profiles.md)。
+指向这里。各阶段输入/输出和输出目录见 [构建流程详解](build-flow.md)，配置文件层级见
+[配置系统入门](../customization/configuration.md)，应用见
+[应用开发与部署](../customization/applications.md)，应用差异的目录划分建议见
+[应用方案（solution）](../customization/solutions.md)。
 
 ## 1. 目录总览
 
@@ -71,11 +75,11 @@ project/
 - `info`/`check` 等只读命令不写生成的 config 文件、`.env.txt`、启动脚本或输出目录；
 - 各阶段成功后写 stage stamp（板级配置快照摘要 + 阶段输入文件摘要），`firmware` 打包前
   逐阶段校验 `uboot/kernel/driver/rootfs/media`（启用 recovery 时加 `recovery`），
-  详见 [build-flow.md](build-flow.md#6-stage-stamp-机制)；
+  详见 [构建流程详解](build-flow.md#6-stage-stamp-机制)；
 - `clean <stage>` 会同步删除对应 stamp，避免清理后继续通过校验；
 - `clean all` 会删除 `.BoardConfig.mk` 与整个 `output/`，是重置操作；
 - 完整审计结果、系统性问题重构和已知限制见
-  [build-system-audit.md](build-system-audit.md)。
+  [编译系统审计与修复记录](../history/build-system-audit.md)。
 
 ## 4. `project/scripts/{templates,debug}` 与静态资源
 
@@ -88,8 +92,8 @@ project/
 | 文件 | 说明 |
 | --- | --- |
 | `mk-fitimage.sh`、`compress_tool`、`mk-tftp_sd_update.sh` | FIT/压缩/更新描述打包工具（含 SPI NAND fastboot） |
-| `debug/app.sh` | 单应用构建/部署/运行（[applications.md](applications.md)） |
-| `debug/update-kernel.sh`、`update-rootfs.sh`、`enter-loader.sh` | 在线更新与进入 Loader（[debug-update.md](debug-update.md)） |
+| `debug/app.sh` | 单应用构建/部署/运行（[应用开发与部署](../customization/applications.md)） |
+| `debug/update-kernel.sh`、`update-rootfs.sh`、`enter-loader.sh` | 在线更新与进入 Loader（[在线调试与更新](../getting-started/debug-update.md)） |
 | `sync-patched-source.sh` | 从干净 vendor 基线创建板级源码工作树，按 common + solution 顺序应用 patch，并应用 solution kernel source overlay |
 | `merge-buildroot-fragments.sh` | 将 solution 的 Buildroot config fragment 合并到 defconfig 生成的 `.config` |
 | `build-dtb.sh` | 外部板级 DTS 组合 solution DTS 增量 -> 板级工作区 dtb |
@@ -126,4 +130,8 @@ project/
 
 ## 7. `project/rkflash.sh`
 
-烧写脚本入口，参数与烧写流程见 [build-and-flash.md](build-and-flash.md#5-烧写)。
+烧写脚本入口，参数与烧写流程见 [编译与烧写](../getting-started/build-and-flash.md#5-烧写)。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

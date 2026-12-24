@@ -1,4 +1,10 @@
-# 修改内核 defconfig
+# 修改内核配置（defconfig 与 fragment）
+
+> **读前提示**：这篇讲怎么改内核配置并让改动进入最终固件。第一次使用请先读
+> [入门指南](../getting-started/README.md) 和 [配置系统入门](configuration.md)。
+> 记住：`kernelconfig` 从 base defconfig 开始并写回 defconfig，不会自动保存/合并
+> 板级 fragment；最终是否生效要看构建树里的 `.config`，修改后必须重建 kernel 并重新
+> `firmware`。
 
 ## 1. 文件与配置位置
 
@@ -16,7 +22,7 @@ export RK_KERNEL_DTS=rv1106g-luckfox-pico-pro-max.dts
 ```
 
 fragment 在板级工作区与 defconfig 合并，不修改 vendor configs；路径规则见
-[config-files-reference.md](config-files-reference.md#4-dts-与-fragment)。
+[配置系统入门](configuration.md#4-dts-与-fragment)。
 
 ## 2. 使用 menuconfig 修改（推荐）
 
@@ -70,7 +76,7 @@ CONFIG_CONFIGFS_FS=y
 ```
 
 修改了内核模块配置时，还需同步内核模块/OEM：执行 `./build.sh modules`（或 `driver`）或
-`./build.sh sysdrv`（推荐按 [build-and-flash.md](build-and-flash.md) 的最短路径选择）。
+`./build.sh sysdrv`（推荐按 [编译与烧写](../getting-started/build-and-flash.md) 的最短路径选择）。
 内核/DTB 更新必须 `./build.sh firmware` 才会进入 `boot.img`、`resource.img` 和 `update.img`。
 
 ## 4. 与设备树 overlay 相关的选项
@@ -84,4 +90,8 @@ CONFIG_OF_DTBO=y
 ```
 
 运行时通过 configfs 加载 `.dtbo` 还需 `CONFIG_CONFIGFS_FS=y`（见
-[device-tree-overlay.md](device-tree-overlay.md)）。
+[修改设备树](device-tree.md)）。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

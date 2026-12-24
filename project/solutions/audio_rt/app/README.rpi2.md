@@ -1,6 +1,6 @@
 # fluidsynth_rt —— 用户态 FluidSynth + CPU3 实时音频示例
 
-> 说明：本文是 RPi2 原始工程说明，保留用于算法/参数/设计参考；当前 Luckfox RV1106 移植构建与运行方式见同目录 `README.md` 和 `docs/fluidsynth-rt.md`。
+> 说明：本文是 RPi2 原始工程说明，保留用于算法/参数/设计参考；当前 Luckfox RV1106 移植构建与运行方式见同目录 `README.md` 和 `docs/topics/fluidsynth-rt.md`。
 
 
 本工程是实时音频应用的第一步：**不使用 Buildroot 的 `fluidsynth` 软件包**，

@@ -1,5 +1,8 @@
 # RV1106 Linux 5.10 PREEMPT_RT 移植与验证
 
+> **这篇讲什么**：在 RV1106 Linux 5.10 上启用 PREEMPT_RT 的补丁选择、ARM32 单核适配、
+> 构建与实测数据。只想用默认非 RT 内核不需要阅读本文。
+
 本文记录在 Luckfox Pico Pro Max（RV1106G3 / 单核 Cortex-A7 / SPI NAND /
 Buildroot）上，为现有 Rockchip vendor Linux 5.10.160 内核启用 PREEMPT_RT 的
 补丁选择、ARM32 适配、构建结果和板端验证数据。
@@ -24,7 +27,7 @@ Buildroot）上，为现有 Rockchip vendor Linux 5.10.160 内核启用 PREEMPT_
     5.10.160 内核为 848~1387 us；
   - `fluidsynth_rt` 在真实 `hw:CARD=rvacodec,DEV=0` 上完整播放重负载
     `1812_Overture.mid`（默认 polyphony 64）：0 XRUN、CPU 63.7%、音频 63.701 s /
-    wall 63.712 s；详见 [fluidsynth-rt.md](fluidsynth-rt.md)。
+    wall 63.712 s；详见 [FluidSynth 实时合成器](fluidsynth-rt.md)。
 
 当前仍待验证：
 
@@ -348,8 +351,12 @@ UVC gadget 因此保持 deactivated 状态。本次已把板子恢复为可用�
 2. 加载新模块后测试摄像头 UVC、ISP/MPP、RGA/RVE、NPU/AINR 是否报
    `scheduling while atomic`/RT 锁异常或时序异常；
 3. 内部 ACodec 上 `fluidsynth_rt` 1812 重负载与 CPU 忙循环对照已完成（见
-   [fluidsynth-rt.md](fluidsynth-rt.md)）；外部 I2S DAC / USB 声卡、录音链路和
+   [FluidSynth 实时合成器](fluidsynth-rt.md)）；外部 I2S DAC / USB 声卡、录音链路和
    摄像头/NPU 并发负载仍待测；
 4. 评估 FIQ 控制台、串口日志量、`HZ_PERIODIC`/`performance` 对功耗温度的影响；
 5. 若要长期作为默认内核，评审补丁体积（411 个文件）和后续升级到更新 RT 版本
    的维护成本。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](README.md) · [工程历史](../history/README.md)

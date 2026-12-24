@@ -1,5 +1,8 @@
 # `rk_smart_door` 调研与当前平台可行性分析
 
+> **这篇讲什么**：`project/app/rk_smart_door` 的源码结构、硬件依赖、RV1106 可行性评估和
+> 后续改造建议；当前只是调研，不随默认固件构建。
+
 本文先把从 `project/app/archive/rk_smart_door` 移出的 Rockchip Smart Door demo 拆清楚：
 它有哪些变体、各自依赖什么硬件、`RV1106_NORMAL` 变体实际跑什么流程，以及在当前
 Luckfox Pico Pro Max（RV1106G3 / SC3336 / 无显示屏 / SPI NAND / PREEMPT_RT）上哪些
@@ -294,4 +297,8 @@ project/app/rk_smart_door/
 - `project/app/rk_smart_door/smart_door/common/uvc/*`
 - `project/app/rk_smart_door/smart_door/common/rkaiq_3A/rkaiq_3A_server.c`
 - `project/solutions/uvc/app/uvc_app/`（当前板已验证的 UVC 实现）
-- `docs/uvc-app.md`、`docs/preempt-rt.md`、`docs/applications.md`
+- `docs/topics/uvc-app.md`、`docs/topics/preempt-rt.md`、`docs/customization/applications.md`
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](README.md) · [工程历史](../history/README.md)

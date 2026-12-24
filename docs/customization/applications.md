@@ -1,9 +1,14 @@
-# 应用方案与用户态源码说明
+# 应用开发与部署
+
+> **读前提示**：基础固件只负责板级 BSP 和系统，不包含应用、也不自动启动应用。本文讲如何
+> 独立编译、部署和运行 `uvc_tiny` / `fluidsynth_rt` 等应用。
+> 修改方案级配置（内核 patch/DTS/默认服务）看 [应用方案（solution）](solutions.md)；
+> 只改应用代码时按本文操作即可。
 
 当前板级构建只关注板子本身：默认固件不包含应用，也不注册默认启动 daemon。
 改变 kernel patch/DTS/模块加载/USB 枚举/打包资源的完整方案由
 `project/solutions/<name>/` 描述，并通过 BoardConfig 的 `load_solution <name>`
-组合，详见 [application-profiles.md](application-profiles.md)。
+组合，详见 [应用方案（solution）](solutions.md)。
 
 ```text
 project/
@@ -60,7 +65,7 @@ make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
 `output/boards/<board-id>/build/out/apps/<app>/`；`app.sh` 通过 rsync 同步到板端
 `/oem/usr/{bin,lib,share,etc}`）；`uvc_tiny` 由 `app.sh` 直接启动 `rk_mpi_uvc`（不再使用
 `RkLunch.sh`），日志在板端 `/tmp/app.log`。运行/停止方式、USB gadget 三层脚本、UVC
-格式与人脸 OSD 验证见 [uvc-app.md](uvc-app.md)。
+格式与人脸 OSD 验证见 [UVC 应用试跑指南](../topics/uvc-app.md)。
 
 ## 2. 当前应用包
 
@@ -86,7 +91,7 @@ make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
   `./project/scripts/debug/app.sh fluidsynth_rt deploy`；数据不随固件打包，
   需拷贝到板端 `/usr/local/fluidsynth/`；
 - 详情与 1812 重负载、RT 对照数据见
-  [fluidsynth-rt.md](fluidsynth-rt.md)。
+  [FluidSynth 实时合成器](../topics/fluidsynth-rt.md)。
 
 ### `rk_smart_door/`（调研/移植中）
 
@@ -94,7 +99,7 @@ make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
 - 当前平台适用变体为 `RK_APP_TYPE=SMART_DOOR_RV1106_NORMAL`，可交叉编译；
 - 无显示屏/触摸代码，UVC 预览（或 RTSP）是当前平台的显示方向；
 - 硬编码 sensor `sc3338`、遗留 debug 拉流、旧 UVC 栈及板端模块版本不匹配等
-  待修改/验证项见 [rk-smart-door.md](rk-smart-door.md)。
+  待修改/验证项见 [rk_smart_door 调研](../topics/rk-smart-door.md)。
 
 ## 3. 已归档应用
 
@@ -103,5 +108,9 @@ make -C project/solutions/uvc/app RK_APP_TYPE=UVC_TINY \
 `RK_APP_TYPE`/模型变量特化。
 
 `rk_smart_door/` 已从 archive 移出，当前处于调研阶段（详见
-[rk-smart-door.md](rk-smart-door.md)），并不随默认固件构建，也尚未接入
+[rk_smart_door 调研](../topics/rk-smart-door.md)），并不随默认固件构建，也尚未接入
 `app.sh` 快捷入口。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

@@ -1,4 +1,13 @@
-# 快速调试更新：内核、rootfs 与 fastboot 说明
+# 在线调试与更新：内核、rootfs 与 Fastboot
+
+> **读前提示**：这篇适合已经有一块能启动的板子、想在不重新整包烧写的情况下快速更新内核/
+> rootfs 的读者。第一次编译/烧写请先看 [编译与烧写](build-and-flash.md)。
+>
+> 先记住安全边界：
+> - `boot` 是 raw MTD 分区，可以在线擦写内核（`update-kernel.sh`）；
+> - 当前 rootfs 是已挂载的 UBIFS，不能直接 `nandwrite` 整个 rootfs 分区；在线更新用
+>   `update-rootfs.sh` 的文件级同步，整包刷写用 Loader + `./rkflash.sh`；
+> - 操作前先看下面“结论速览”，不确定时优先走整包烧写或先做备份。
 
 本文针对当前已可启动的板子：
 
@@ -9,10 +18,10 @@
   配置位于 `project/rootfs/overlays/overlay-luckfox-buildroot-init/etc/network/interfaces`
 - 内核：`5.10.160`，rootfs：`ubi0:rootfs`（UBIFS，读写）
 - SPI NAND：板级 DTS 使用 `rockchip,sfc-no-dma;` + 50MHz，避开 SFC DMA
-  timeout 导致 UBIFS 只读/IO 错误（见 `docs/pitfalls.md` 第 13 节）
+  timeout 导致 UBIFS 只读/IO 错误（见 `docs/reference/troubleshooting.md` 第 13 节）
 - 工具脚本：`project/scripts/debug/update-kernel.sh`、`project/scripts/debug/update-rootfs.sh`
-- 首次编译/离线整包烧写见 [build-and-flash.md](build-and-flash.md)；应用独立部署见
-  [applications.md](applications.md)
+- 首次编译/离线整包烧写见 [编译与烧写](build-and-flash.md)；应用独立部署见
+  [应用开发与部署](../customization/applications.md)
 
 ## 0. 结论速览（nandwrite / flash_erase 路线）
 
@@ -329,8 +338,8 @@ Rockchip 的 **Thunder Boot（TB）快速启动方案** 在 Luckfox SDK 中的�
   `rkflash.sh` + `upgrade_tool`/SocToolKit（Loader/Maskrom 模式），不是 `fastboot` 协议。
 - Fastboot 与 legacy BusyBox 没有必然绑定关系；两个 FASTBOOT target 当前同时选择了
   `LF_TARGET_ROOTFS=busybox` 才触发 legacy `sysdrv/legacy/rootfs.mk`。产品配置和归档条件见
-  [porting-new-board.md](porting-new-board.md#8-fastboot--thunder-boot-补充) 与
-  [sysdrv-layout.md](sysdrv-layout.md#71-legacy-busybox--custom-rootfs-评估结论)。
+  [板级移植指南](../customization/porting-new-board.md#8-fastboot--thunder-boot-补充) 与
+  [sysdrv/ 目录说明](../reference/sysdrv-layout.md#71-legacy-busybox--custom-rootfs-评估结论)。
 
 ## 6. 推荐日常调试闭环
 
@@ -346,8 +355,12 @@ Rockchip 的 **Thunder Boot（TB）快速启动方案** 在 Luckfox SDK 中的�
 ./project/scripts/debug/update-rootfs.sh --oem-only --reboot
 ```
 
-应用调试先按 [applications.md](applications.md) 用 `app.sh` 构建部署；完整编译/烧写流程和
-修改后阶段选择见 [build-and-flash.md](build-and-flash.md)。
+应用调试先按 [应用开发与部署](../customization/applications.md) 用 `app.sh` 构建部署；完整编译/烧写流程和
+修改后阶段选择见 [编译与烧写](build-and-flash.md)。
 
 > 建议首次配置好 SSH 公钥（`ssh-copy-id root@172.32.0.93`），或临时使用
 > `export BOARD_PASSWORD=luckfox`；脚本本身不保存密码。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

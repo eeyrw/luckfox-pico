@@ -1,5 +1,9 @@
 # `sysdrv/` 目录说明
 
+> **读前提示**：这是 `sysdrv/` 的目录与阶段参考，第一次使用建议先看
+> [入门指南](../getting-started/README.md)。记住 `sysdrv/source/` 是 vendor 只读基线，
+> 项目差异应放在 `project/boards/`、`project/patches/` 或 `project/solutions/`。
+
 `sysdrv/` 负责底层系统驱动栈的构建：U-Boot、Linux 内核、Buildroot/busybox rootfs、
 内核模块/外置驱动、板上工具和宿主机镜像工具。它既可以通过 `./build.sh` 调用，也可以
 在 `output/config/board.mk` 已生成后直接用 `make -C sysdrv` 调用。
@@ -72,7 +76,7 @@ sysdrv/
 | `clean.mk` | `out_clean`、`printvars`（调试变量打印） |
 | `legacy/rootfs.mk` | 旧 busybox rootfs：`busybox`、`busybox_menuconfig`、`busybox_clean`（`custom` 已移除） |
 
-阶段依赖和每阶段输入/输出清单统一见 [build-flow.md](build-flow.md)；`rootfs` 目标按
+阶段依赖和每阶段输入/输出清单统一见 [构建流程详解](build-flow.md)；`rootfs` 目标按
 `LF_TARGET_ROOTFS` 选择 Buildroot 或 legacy busybox 前置目标，其余阶段可单独调用。
 `rootfs_<libc>_<chip>/` 生成在 `build/work/sysdrv/`，由 `build_rootfs` 直接复制到板级
 `stage/rootfs/`（不再生成中间 tar 往返）。
@@ -197,7 +201,7 @@ sysdrv/
   `build_recovery` 的 recovery tiny rootfs 使用；Thunder Boot 本身不强制要求 BusyBox。
 - legacy BusyBox 1.27.2 与 Buildroot BusyBox 1.37.0 均按标准上游源码构建，不再打
   vendor 补丁；`reboot loader` 能力由独立 `rk-reboot` 提供。是否废弃 FASTBOOT legacy
-  组合见 [debug-update.md#5-fastboot-到底是什么](debug-update.md#5-fastboot-到底是什么)。
+  组合见 [在线调试与更新：Fastboot 是什么](../getting-started/debug-update.md#5-fastboot-到底是什么)。
 
 归档/移除 busybox 路径的前置条件：
 
@@ -240,9 +244,13 @@ make -C sysdrv distclean
 - 单一来源：Buildroot/kernel/U-Boot 版本在 `project/mk/versions.mk`；toolchain 前缀到
   libc/ARCH/CFLAGS 的映射在 `project/mk/toolchain.mk`；启动参数唯一来源是
   `partitions.sh` 生成的 `SYS_BOOTARGS`（`config.mk` 不再重复拼 root= cmdline）。
-- 各阶段依赖/清理与版本清单见 [build-flow.md](build-flow.md) 和
-  [build-system-audit.md](build-system-audit.md)。
+- 各阶段依赖/清理与版本清单见 [构建流程详解](build-flow.md) 和
+  [编译系统审计与修复记录](../history/build-system-audit.md)。
 - 清理会由 `./build.sh clean <stage>` 同时失效对应 stage stamp；为验证 Makefile 变量
   请不要使用 `make -n -C sysdrv clean`（GNU Make 在 `-n` 下仍会执行含 `$(MAKE)` 的
   递归清理行），改用 `printvars` 或 `./build.sh info`。
-- 审计记录与系统性问题修复见 [build-system-audit.md](build-system-audit.md)。
+- 审计记录与系统性问题修复见 [编译系统审计与修复记录](../history/build-system-audit.md)。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

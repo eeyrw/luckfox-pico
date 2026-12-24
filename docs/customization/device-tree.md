@@ -1,4 +1,9 @@
-# 设备树与设备树 Overlay
+# 修改设备树与运行时 Overlay
+
+> **读前提示**：设备树（DTS/DTB）告诉 Linux 内核“这块板上有哪些硬件、引脚怎么接”。本文
+> 先讲如何修改/新增板级 DTS（生产推荐），再讲运行时 overlay（DTBO）。
+> 第一次改设备树时可以只看第一节的“修改现有文件 → 编译验证 → 编译后检查”；编译后如何
+> 反编译最终 DTB 见 [检查最终设备树与配置](../getting-started/inspect-build-output.md)。
 
 当前板级 DTS 统一在 `project/boards/<soc>/<board>/dts/` 维护，BoardConfig 只指定文件名
 （`RK_KERNEL_DTS=rv1106g-luckfox-pico-pro-max.dts`）。构建时
@@ -60,11 +65,11 @@ cp project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106g-luckfox-pico-pro-max.d
 ```
 
 修改 DTS 后 `boot.img` 的 DTB 才更新；必须重新 `firmware` 打包。仅清理重建时再执行
-`./build.sh clean kernel`（见 [build-and-flash.md](build-and-flash.md)）。
+`./build.sh clean kernel`（见 [编译与烧写](../getting-started/build-and-flash.md)）。
 
 编译完成后如何反编译最终 DTB、用 `fdtget` 检查具体节点/属性、核对 `boot.img` FIT
 中的 fdt 条目，以及板端查看 `/proc/device-tree`，见
-[inspect-build-output.md](inspect-build-output.md)。
+[检查最终设备树与配置](../getting-started/inspect-build-output.md)。
 
 ### 4. 注意事项
 
@@ -162,4 +167,8 @@ rmdir /sys/kernel/config/device-tree/overlays/my_overlay
 - rootfs overlay：把文件放进 `project/rootfs/overlays/<overlay>/` 并加入
   `RK_POST_OVERLAY`，修改后要重建 `rootfs` 再 `firmware`。
 
-rootfs overlay 与构建钩子位置见 [config-files-reference.md](config-files-reference.md#5-patchoverlay-与打包钩子)。
+rootfs overlay 与构建钩子位置见 [配置系统入门](configuration.md#5-patchoverlay-与打包钩子)。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

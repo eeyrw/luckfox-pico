@@ -1,5 +1,9 @@
 # 编译系统审计与修复记录
 
+> **读前提示**：这是构建系统的审计/重构历史记录，不是新手教程。第一次使用请看
+> [入门指南](../getting-started/README.md)。当前有效行为以
+> [构建流程详解](../reference/build-flow.md) 和 [配置系统入门](../customization/configuration.md) 为准。
+
 本文记录对 Luckfox Pico SDK 构建系统的整体审计：范围、已确认并修复的问题、
 系统性问题对应的重构、验证方法，以及当前仍然存在但暂不处理的设计限制。
 
@@ -8,11 +12,11 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
 
 相关文档：
 
-- [build-flow.md](build-flow.md)：阶段输入、输出和目录结构
-- [build-and-flash.md](build-and-flash.md)：日常增量构建与烧写
-- [config-files-reference.md](config-files-reference.md)：配置分层与生成文件
-- [project-layout.md](project-layout.md) / [sysdrv-layout.md](sysdrv-layout.md)
-- [pitfalls.md](pitfalls.md)：踩坑记录
+- [构建流程详解](../reference/build-flow.md)：阶段输入、输出和目录结构
+- [编译与烧写](../getting-started/build-and-flash.md)：日常增量构建与烧写
+- [配置系统入门](../customization/configuration.md)：配置分层与生成文件
+- [project/ 目录说明](../reference/project-layout.md) / [sysdrv/ 目录说明](../reference/sysdrv-layout.md)
+- [常见问题与排错](../reference/troubleshooting.md)：踩坑记录
 
 ## 1. 审计范围与方法
 
@@ -109,7 +113,7 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
 - `make -n clean` 会打印并**实际执行**包含 `$(MAKE)` 的递归清理行（GNU Make 的已知
   行为），因此不要用 `make -n -C sysdrv clean` 做无副作用的干跑；需要检查变量可以用
   `make -C sysdrv printvars` 或 `./build.sh info`。已记入
-  [pitfalls.md](pitfalls.md)。
+  [常见问题与排错](../reference/troubleshooting.md)。
 - `clean all` 会删除根目录 `.BoardConfig.mk`、`output/` 和 `config/`，这是破坏性操作；
   日常只清理某一阶段时使用 `./build.sh clean <stage>`（会同时失效对应 stage stamp）。
 
@@ -381,3 +385,7 @@ legacy BusyBox，外部 `arm-rockchip830-linux-uclibcgnueabihf` 工具链。
 
 修复后的脚本已通过静态检查、脚本夹具和 UVC 目标阶段重建验证；剩余限制主要属于
 性能优化、ARM64 泛化或历史遗留清理，已在第 5 节明确列出。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](README.md)

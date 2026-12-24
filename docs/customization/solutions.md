@@ -1,4 +1,8 @@
-# 应用方案（solution）目录与 BoardConfig 组合
+# 应用方案（solution）与 BoardConfig 组合
+
+> **读前提示**：如果你还没理解“配置分层”，先看 [配置系统入门](configuration.md)。
+> 一句话理解 solution：**它是围绕一个产品的纵向切片**，把内核 patch/配置、DTS、模块加载、
+> rootfs overlay、打包钩子和应用源码放在同一个目录管理；`BoardConfig-*.mk` 只负责选择它。
 
 `project/solutions/<name>/` 是按产品形态划分的全栈方案目录，BoardConfig 负责把
 硬件平台和方案组合成最终固件变体。方案不是“用户态应用包”，而是从内核 patch、配置、
@@ -162,7 +166,7 @@ solution_set_partition_table "rootfs oem userdata" \
   通用 recovery 资源仍在 `project/scripts/`；
 - 方案可以覆盖公共 rootfs overlay 的文件，但应避免无必要地复制公共初始化脚本；
 - 修改公共 kernel patch、solution patch、fragment、DTS 或模块加载脚本后，按
-  [build-and-flash.md](build-and-flash.md) 与 [debug-update.md](debug-update.md)
+  [编译与烧写](../getting-started/build-and-flash.md) 与 [在线调试与更新](../getting-started/debug-update.md)
   重新构建对应 BoardConfig。
 
 
@@ -190,3 +194,7 @@ solution_set_partition_table "rootfs oem userdata" \
 结论：solution 化解决的是“配置/资源归谁所有”，不等于所有历史 shell 变量都要继续
 暴增；下一步应收缩通用构建脚本的模式分支和路径变量，而不是把更多变量塞进
 BoardConfig。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

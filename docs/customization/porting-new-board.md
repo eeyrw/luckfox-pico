@@ -1,5 +1,10 @@
 # 新增一块板子：SDK 移植与配置指南
 
+> **读前提示**：新增板子是进阶任务。请先完成
+> [入门指南](../getting-started/README.md)、[编译与烧写](../getting-started/build-and-flash.md) 和 [配置系统入门](configuration.md)，
+> 确认你理解 `boards/`、`profiles/`、`targets/`、`solutions/` 的分工再开始。
+> 如果只是修改现有板子的配置或设备树，不需要走完整移植流程。
+
 本文面向“要在当前 Luckfox Pico SDK 上增加一块新板/新产品组合”的开发者，说明从硬件
 确认、设备树、存储分区、rootfs、驱动/patch 到编译、烧写、板端验证需要**新增、修改、
 删除哪些文件**。当前模型以 RV1106/RV1103 + Buildroot SBC 为主，Fastboot/Thunder Boot
@@ -151,7 +156,7 @@ export RK_CAMERA_SENSOR_CAC_BIN="CAC_sc4336_OT01_40IRC_F16"
    `RK_ARCH`、`RK_CHIP`、`RK_TOOLCHAIN_CROSS`、`RK_MISC`）；
 2. 同步准备 `sysdrv/source/kernel`、`sysdrv/source/uboot/u-boot`、`rkbin` 的
    vendor SoC 基线；
-3. 确认工具链和 rkbin 路径；参考 `docs/sysdrv-layout.md` 与 `docs/buildroot-defconfig.md`。
+3. 确认工具链和 rkbin 路径；参考 `docs/reference/sysdrv-layout.md` 与 `docs/customization/buildroot-config.md`。
 
 ### 3.2 创建板级 DTS
 
@@ -186,7 +191,7 @@ DTS 检查点：
 - 外设（I2C/SPI/UART/PWM/ADC/GPIO/电源域 `pmu_io_domains`）与硬件原理图一致；
 - 修改 DTS 后必须重新编译 kernel 再打包固件（stage stamp 会检查输入摘要）。
 
-更详细的 DTS/DTBO 用法见 [device-tree-overlay.md](device-tree-overlay.md)。
+更详细的 DTS/DTBO 用法见 [修改设备树](device-tree.md)。
 
 ### 3.3 内核配置 fragment（可选）
 
@@ -322,7 +327,7 @@ buildroot + sbc
 - `RK_BUILD_APP_TO_OEM_PARTITION=y`：oem 作为独立分区/镜像；
 - `RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-oem-pre.sh`：OEM 打包前裁剪脚本；
 - OEM 分区与 `/oem` 目录的实际内容、占用和保留决定见
-  [oem-notes.md](oem-notes.md)。
+  [OEM 分区与 /oem](oem-partition.md)。
 
 如果新 product 与 SBC 差异很大，在 `system.mk` 的
 `load_product_profile` 增加 case；不要按板名硬编码到 `board.mk`。
@@ -566,7 +571,7 @@ legacy Makefile 复制并复用，不再维护第二份副本。对应 Makefile 
 - media/ 公共库与 patch 策略：通用库（`alsa-lib`/`libdrm`/`libv4l` 等）由 Buildroot
   package 提供，media 构建通过 Buildroot staging sysroot 获取依赖，不再维护
   `media/alsa-lib`、`media/libdrm`、`media/libv4l` 或 `project/patches/media`。详见
-  [media/README.md](../media/README.md) 与 [audio-notes.md](audio-notes.md)。
+  [media/README.md](../../media/README.md) 与 [音频栈与 ALSA](../topics/audio.md)。
 
 ### 4.4 设备驱动加载与媒体/IQ 数据
 
@@ -605,19 +610,19 @@ cd /home/yuan/luckfox-pico
 所有产物按 target 隔离在 `output/boards/<board-id>/`：`config/`（解析配置）、
 `build/{work,buildroot,out}/`（源码工作树/构建树/stamps）、
 `stage/{rootfs,oem,userdata,boot,recovery_rootfs}/`（最终组装区）和 `image/`（最终固件）。
-完整目录树见 [build-flow.md](build-flow.md#4-最终输出目录)，由 `build.sh` 创建，不要手写。
+完整目录树见 [构建流程详解](../reference/build-flow.md#4-最终输出目录)，由 `build.sh` 创建，不要手写。
 
 ### 5.3 修改后如何只重跑必要阶段
 
 按修改内容选择最短重建路径见
-[build-and-flash.md](build-and-flash.md#3-编译) 的“按修改内容重跑必要阶段”表。
+[编译与烧写](../getting-started/build-and-flash.md#3-编译) 的“按修改内容重跑必要阶段”表。
 
 `firmware` 打包前检查 `uboot`/`kernel`/`driver`/`rootfs`/`media`（启用 recovery 时再加
 `recovery`）的 stage stamp：板级配置快照摘要或阶段输入摘要（DTS、fragment、overlay、
 patch、模块源码等）不一致会直接失败，不会静默打包旧产物；无改动时只重新打包镜像。
 配置变化会使已有 stamp 全部失效（简单保守）；只改 DTS/U-Boot fragment/overlay 等源文件时按阶段输入摘要定位受影响阶段。清理
 命令会同步删除对应 stamp；谨慎使用 `clean all`，它会删除 `.BoardConfig.mk`、输出和
-生成文件。完整审计见 [build-system-audit.md](build-system-audit.md)。
+生成文件。完整审计见 [编译系统审计与修复记录](../history/build-system-audit.md)。
 
 ---
 
@@ -626,10 +631,10 @@ patch、模块源码等）不一致会直接失败，不会静默打包旧产物
 ### 6.1 进入 Loader 并烧写
 
 - 编译、环境检查、完整烧写与单分区烧写命令统一见
-  [build-and-flash.md](build-and-flash.md#5-烧写)。
+  [编译与烧写](../getting-started/build-and-flash.md#5-烧写)。
 - 系统可启动且能 SSH 时用 `./project/scripts/debug/enter-loader.sh --wait` 进入 Loader，
   无需按 BOOT 键；系统无法启动时按住 BOOT 重新上电/连接 USB。
-- 正常系统在线更新内核/rootfs 见 [debug-update.md](debug-update.md)。
+- 正常系统在线更新内核/rootfs 见 [在线调试与更新](../getting-started/debug-update.md)。
 
 ### 6.2 新板启动验收清单
 
@@ -740,13 +745,17 @@ ultra-emmc-fastboot
 ## 9. 常见问题索引
 
 - **配置改了但固件仍是旧的**：`firmware` 的 stage stamp 校验失败，按提示先重建对应阶段；
-  见 [build-flow.md](build-flow.md#6-stage-stamp-机制)。
-- **Buildroot 包在 uClibc/GCC 8.3 下编不过**：按 [buildroot-defconfig.md](buildroot-defconfig.md)
+  见 [构建流程详解](../reference/build-flow.md#6-stage-stamp-机制)。
+- **Buildroot 包在 uClibc/GCC 8.3 下编不过**：按 [修改 Buildroot 配置](buildroot-config.md)
   在 `project/patches/buildroot/<pkg>/<version>/` 加最小 patch；常见问题见
-  [pitfalls.md](pitfalls.md)。
+  [常见问题与排错](../reference/troubleshooting.md)。
 - **新板启动后分区不对**：先看 `output/boards/<board-id>/config/manifest.txt`、`strings
   output/boards/<board-id>/image/env.img` 和板端 `/proc/cmdline`、`/proc/mtd`、
   `/proc/partitions`，核对 [3.5 分区表](#35-选择或新增存储分区配置)。
 - **新增存储介质要改什么**：先在 [3.5](#35-选择或新增存储分区配置) 给
   `profiles/storage.mk` 增加分支；若引入全新 `RK_BOOT_MEDIUM` token，还需补齐
   `project/scripts/lib/partitions.sh`、`mkimg.sh`、`package.sh` 中的启动参数/镜像/升级包分支并更新文档。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

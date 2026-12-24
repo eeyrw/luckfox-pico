@@ -1,13 +1,17 @@
 # `uvc_app_tiny` 运行与验证指南
 
+> **这篇讲什么**：默认 Pro Max 固件里 `uvc_app_tiny` 的运行、主机侧验证、延迟/画质排查，
+> 以及 UVC + CDC-NCM + ADB 复合设备的工作方式。编译/部署命令见
+> [应用开发与部署](../customization/applications.md#1-构建与部署)。
+
 当前硬件为 RV1106 + SC3336 摄像头（ISP 走 RKAIQ/VI/VPSS/VENC），板子按普通 Linux SBC
 使用：基础系统不自启应用，`uvc_app_tiny` 暴露 MJPEG/H264/H265（480p/720p/1080p@30），
 并在 UVC 输出上叠加 RockIVA 人脸检测框。
 
-- 编译、部署、启停命令见 [applications.md](applications.md#1-构建与部署)；
+- 编译、部署、启停命令见 [应用开发与部署](../customization/applications.md#1-构建与部署)；
 - 摄像头数据流、ISP/HDR、SC3336、增益/曝光和 MPP 能力见
-  [camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)；
-- 历史踩坑与根因见 [pitfalls.md](pitfalls.md#15-uvcadb-热切换dwc3-卡死与-rv1106-rgn-osd-踩坑记录)。
+  [摄像头链路、ISP、MPP 与 SC3336](camera-isp-mpp.md)；
+- 历史踩坑与根因见 [常见问题与排错](../reference/troubleshooting.md#15-uvcadb-热切换dwc3-卡死与-rv1106-rgn-osd-踩坑记录)。
 
 ## 1. 连接与 USB gadget 行为
 
@@ -171,4 +175,8 @@ SC3336 使用 `/oem/usr/share/iqfiles/sc3336_CMK-OT2119-PC1_30IRC-F16.json`，�
 放大噪点和模糊，不要仅凭暗室近摄判断 ISP 异常。
 
 SPI NAND 在频繁启停/强杀应用后可能出现 SFC 超时与 UBIFS 只读；避免 `kill -9` 和循环
-重建 pipeline，并参考 [pitfalls.md](pitfalls.md) 的 SFC 条目。
+重建 pipeline，并参考 [常见问题与排错](../reference/troubleshooting.md) 的 SFC 条目。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](README.md) · [工程历史](../history/README.md)

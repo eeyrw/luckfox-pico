@@ -31,4 +31,4 @@ EP0 队列状态和断连 giveback 修正。非 RT `5.10.160 #10` 实测 H264 10
 无 `rx_complete` oops、ADB/UDC 自动恢复；10 次 gadget 切换和 5 次应用启停压力
 测试也保持通过。
 
-PREEMPT_RT 的配置、板端验证与回退方法见 `docs/preempt-rt.md`。
+PREEMPT_RT 的配置、板端验证与回退方法见 `docs/topics/preempt-rt.md`。

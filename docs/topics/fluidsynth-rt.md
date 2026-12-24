@@ -1,5 +1,8 @@
 # `fluidsynth_rt` 移植与 PREEMPT_RT 验证
 
+> **这篇讲什么**：`fluidsynth_rt` 实时 MIDI 合成器的移植、构建、部署、性能数据和
+> 与 [PREEMPT_RT 实时内核](preempt-rt.md) 的配合。
+
 本文记录把 RPi2 工程 `/home/yuan/rpi2-audio/app/fluidsynth_rt` 移植到
 Luckfox Pico Pro Max（RV1106G3 / Cortex-A7 单核 / Buildroot / uClibc）的过程，
 以及在板端真实声卡 `rvacodec` 上播放 GeneralUser GS + MIDI 的实测结果。
@@ -286,6 +289,10 @@ ssh root@172.32.0.93 \
   `BOARD_ID` 未初始化的 bug，并避免 `--reboot` 后清理远程临时文件导致
   SSH 挂起；
 - `/oem/usr/ko/` 中内核模块仍是旧内核构建的，尚未要求合成器使用；后续要验证
-  ISP/NPU 等模块时按 [preempt-rt.md](preempt-rt.md) 重建并只更新 `/oem`；
+  ISP/NPU 等模块时按 [PREEMPT_RT 实时内核](preempt-rt.md) 重建并只更新 `/oem`；
 - 当前只测试了内置 `rvacodec` 播放与文件 playback / `aplaymidi` 实时 sequencer
   输入，未接外部 I2S DAC/USB 声卡，也未做实时 MIDI 长时间压力测试。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](README.md) · [工程历史](../history/README.md)

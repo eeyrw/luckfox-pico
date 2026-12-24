@@ -1,7 +1,10 @@
 # SDK 工程整理 Backlog
 
+> **读前提示**：这是工程整理的 Backlog 和历史记录，不是新手教程。第一次使用请看
+> [入门指南](../getting-started/README.md)。
+
 > 说明：已完成条目中的旧路径/旧变量名按当时阶段保留作为历史记录；当前结构以
-> [project-layout.md](project-layout.md)、[build-flow.md](build-flow.md) 和 [config-files-reference.md](config-files-reference.md) 为准。
+> [project/ 目录说明](../reference/project-layout.md)、[构建流程详解](../reference/build-flow.md) 和 [配置系统入门](../customization/configuration.md) 为准。
 
 状态说明：`[ ]` 未开始，`[~]` 进行中，`[x]` 已完成。
 
@@ -58,7 +61,7 @@
   - 修复 UVC 带宽：`streaming_maxpacket=3072`，移除 YUYV，MJPEG/H264/H265
     限制到 1080p30，补充 H265 frame-based f2，VENC 显式 `fps=30:30`
   - 记录 UVC/RKMPI 反复启停导致 SFC DMA timeout/UBIFS 只读问题（见
-    `docs/pitfalls.md` 第 13 节），避免 `kill -9` 和循环重启
+    `docs/reference/troubleshooting.md` 第 13 节），避免 `kill -9` 和循环重启
   - 已落地 `rockchip,sfc-no-dma;` + SPI NAND 50MHz，实测 1080p 推流 + 循环
     UBIFS 写入无 SFC/UBIFS 错误
   - UVC 延迟/启停改造：事件循环非阻塞 + wake pipe、STREAMON 立即启动 V4L2、
@@ -102,7 +105,7 @@
   - `--board <config> info` 等只读命令不创建/迁移输出目录
   - 已验证切换两个板级配置分别构建 `env` 互不覆盖，并完成 `./build.sh all`
 - [x] 补充 `project/`、`sysdrv/` 和 `project/app/` 用户态示例的结构文档
-  - 新增 `docs/project-layout.md`、`docs/sysdrv-layout.md`、`docs/applications.md`
+  - 新增 `docs/reference/project-layout.md`、`docs/reference/sysdrv-layout.md`、`docs/customization/applications.md`
 - [x] **将 `rootfs.sh`/`package.sh` 中大量 heredoc 与 `eval` 动态变量拆成模板和明确参数的分区打包脚本**
   - 已移除分区 fs_type 和 `build_ota` 中的 `eval` 动态执行
   - 静态脚本迁移到 `project/scripts/templates/`：coredump、S20linkmount mount_part、OTA/erase_misc、recovery init 等
@@ -116,7 +119,7 @@
   - legacy busybox 仍由 `sysdrv/legacy/rootfs.mk` 按需 include
 - [x] 镜像源选择从构建时静默修改 `.config` 改为显式配置（当前由 BR2_EXTERNAL defconfig 中的 `BR2_PRIMARY_SITE` 固定；`buildroot_mirror_select.sh` 保留但构建流程不再自动调用）
 - [ ] 预编译库、工具链、源码和资源包边界整理（下载/安装脚本或 Git LFS）
-- [x] 整理详细 SDK 编译/打包流程文档（`docs/build-flow.md`），明确各阶段输入文件与输出文件
+- [x] 整理详细 SDK 编译/打包流程文档（`docs/reference/build-flow.md`），明确各阶段输入文件与输出文件
 - [ ] 合并根目录重复文档和更新记录
 
 ## P2：长期架构优化
@@ -150,7 +153,7 @@
   - 外部编译得到的 Pro Max DTB 已通过 `mkimage -l` 哈希与构建产物对比（FIT fdt 条目 = 外部 DTS 生成的 dtb）
   - `./build.sh kernel`、直接 `make -C sysdrv kernel` 均可使用外部 DTS
   - 板端验证：通过 `rkflash.sh update` 烧写新整包后正常启动；`androidboot.fwver=uboot-12/22/2026` 确认新 U-Boot 生效，`uname` 为 `5.10.160 #4 Tue Dec 22 12:50:50`；板端 `/proc/device-tree/spi@ffac0000/` 含 `rockchip,sfc-no-dma` 且 `spi-max-frequency=0x02faf080`（50MHz），`/proc/cmdline` 分区表/UBI root 参数与 target 配置一致；USB CDC-NCM、eth0 静态地址、`/oem` 挂载及 UVC 启动/推流（640x480 MJPEG 30fps，2s 60 帧）均通过
-  - 已更新 `docs/device-tree-overlay.md`、`docs/sysdrv-layout.md`; U-Boot 工作树 `.config` 确认 `CONFIG_ROCKCHIP_SFC_IOMUX=y` 外置 fragment 生效
+  - 已更新 `docs/customization/device-tree.md`、`docs/reference/sysdrv-layout.md`; U-Boot 工作树 `.config` 确认 `CONFIG_ROCKCHIP_SFC_IOMUX=y` 外置 fragment 生效
 
 ### P2.2 清理应用特化，板级构建只关注板子
 
@@ -168,7 +171,7 @@
     应用：移入 archive/独立分支或删除默认可构建入口，只保留按需单独实验的包
   - 清理 `project/cfg/BoardConfig_IPC/luckfox-rv1106-tb-*.sh` 中 `smart_door` 等应用
     启动/杀进程特化逻辑，旧 fastboot 板型确认退役后同步归档
-  - 更新 `docs/applications.md`、`docs/build-flow.md`、`docs/project-layout.md`
+  - 更新 `docs/customization/applications.md`、`docs/reference/build-flow.md`、`docs/reference/project-layout.md`
   - 验收：板级构建流程中不存在特定应用名称/目标/特殊模型变量，默认镜像仅含 SBC 基础系统
   - 完成：旧应用已移到 `project/app/archive/`，`app.sh` 只保留 `uvc_tiny` 快捷入口；BoardConfig 的 smart_door 脚本特化已去除
 
@@ -305,10 +308,10 @@
   - 确认 `project/buildroot/`、`project/patches/`、`project/boards/` 为唯一事实来源
   - 完成：删除 15 个旧 BoardConfig 包装和旧 `project/cfg` 目录；15 个分散 profile 文件收敛为 `profiles/{storage,system,features}.mk` 三张表；pre/post 钩子脚本迁到 `project/rootfs/scripts/`；删除旧输出布局迁移代码、废弃的 `gen_patches_body.sh` 和 `sysdrv/source/buildroot` 兼容链接；15 个 target 配置回归全部通过，变量与迁移前逐项一致
 - [x] **P2.8.2 文档更新**
-  - 更新 `docs/build-flow.md`、`docs/project-layout.md`、`docs/sysdrv-layout.md`、
-    `docs/device-tree-overlay.md`、`docs/backlog.md`
+  - 更新 `docs/reference/build-flow.md`、`docs/reference/project-layout.md`、`docs/reference/sysdrv-layout.md`、
+    `docs/customization/device-tree.md`、`docs/history/backlog.md`
   - 记录如何新增一块板、一个 storage 形态、一个 feature/product，以及如何整理 patch
-  - 完成：新增 `docs/porting-new-board.md`，覆盖新板/新 SoC、板级 DTS、kernel/U-Boot fragment、storage/feature/product、rootfs overlay/钩子、Buildroot/patch、编译/烧写/bring-up 验收和文件增删改清单；同步索引和配置参考文档
+  - 完成：新增 `docs/customization/porting-new-board.md`，覆盖新板/新 SoC、板级 DTS、kernel/U-Boot fragment、storage/feature/product、rootfs overlay/钩子、Buildroot/patch、编译/烧写/bring-up 验收和文件增删改清单；同步索引和配置参考文档
 - [x] **P2.8.3 全组合回归**
   - 至少验证：RV1106 Pro Max SPI_NAND Buildroot（SBC/UVC 手动部署）、
     RV1103 SD_CARD/EMMC、RV1106 EMMC、Fastboot/busybox、recovery 路径
@@ -341,7 +344,7 @@
 - [x] **P2.0 评估移除/归档不再维护的 legacy busybox/custom rootfs 构建路径**
   - 结论：`custom` rootfs 无 BoardConfig/资产引用且实现残缺，已移除并改为对未知 rootfs 类型明确报错
   - `busybox` rootfs 仍被两个 FASTBOOT 板级配置依赖，且 recovery tiny rootfs 复用其 `busybox` 目标，暂保留为 legacy 路径
-  - 归档前置条件记录在 `docs/sysdrv-layout.md`（FATBOOT 板退役/迁移 Buildroot、recovery 独立 tiny rootfs 方案）
+  - 归档前置条件记录在 `docs/reference/sysdrv-layout.md`（FATBOOT 板退役/迁移 Buildroot、recovery 独立 tiny rootfs 方案）
   - 待确认是否废弃 FASTBOOT busybox 板型后再执行真正归档
 
 ## P3：构建配置与 shell/Make 接口收敛
@@ -505,3 +508,7 @@ Makefile 实际读取了 100 余个包含派生路径、模式开关、兼容别
       `S50usbdevice`/`S99usb0config` 来自 canonical 定义、e2fsprogs/mtd-utils/
       dosfstools 旧路径保留）；recovery tiny rootfs 经 `busybox` 直接生成验证 `init`/
       `rootfs_script.tar` 骨架/`S99usb0config` 正常。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](README.md)

@@ -19,7 +19,7 @@ patches/
 
 media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot package
 提供，media 通过 Buildroot staging sysroot 使用它们。详见
-[docs/audio-notes.md](../../docs/audio-notes.md) 与 [media/README.md](../../media/README.md)。
+[docs/topics/audio.md](../../docs/topics/audio.md) 与 [media/README.md](../../media/README.md)。
 
 ## 当前保留的 patch 及理由
 
@@ -70,7 +70,7 @@ uclibc `b64_pton`/base64、头文件兼容以及动态链接 OpenSSL/zlib 所需
   `orangepi-xunlong/linux-orangepi` commit
   `a0ad355f96b28f13720f436a651d45469ed2b583` 的 Rockchip 适配版
   `patch-5.10.180-rt89`（411 文件）；用于在 Pro Max 上启用 PREEMPT_RT。来源/验证见
-  [docs/preempt-rt.md](../../docs/preempt-rt.md)。
+  [PREEMPT_RT 实时内核](../../docs/topics/preempt-rt.md)。
 - `solutions/audio_rt/kernel/patches/0003-arm32-rv1106-preempt-rt-fixes.patch`：RV1106 ARM32 单核
   `CONFIG_SMP=n`/`CONFIG_HOTPLUG_CPU=n` 下 RT 编译所需的两处最小适配：
   `rockchip_system_monitor.c` 未使用 mutex 条件化、`rockchip-cpufreq.c` 的
@@ -132,7 +132,7 @@ legacy `busybox/1.27.2`：**0 个 patch**。标准 BusyBox 1.27.2 在 uClibc/GCC
 `libv4l 1.28.1`）。media 的 `Makefile.param` 自动指向板级 Buildroot staging sysroot，
 组件按需使用其中的头文件/库；不再维护旧 ALSA/libv4l/argp 预编译 tarball 或 patch。
 历史 7 个 ALSA vendor patch 的逐项作用（DCB 滤波、隐藏采集增益、silence 修复等）见
-[docs/audio-notes.md](../../docs/audio-notes.md)。`project/patches/media` 目录已不存在。
+[docs/topics/audio.md](../../docs/topics/audio.md)。`project/patches/media` 目录已不存在。
 
 ### 其他
 

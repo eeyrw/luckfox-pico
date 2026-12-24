@@ -1,9 +1,30 @@
-# 踩坑记录
+# 常见问题与排错
 
-记录 Luckfox Pico SDK（RV1106 / SPI NAND / Buildroot + GCC 8.3 uClibc 工具链）
-整理与调试中遇到的典型问题和处理结论，避免重复排查。当前用法以
-[build-flow.md](build-flow.md)、[config-files-reference.md](config-files-reference.md) 和
-[porting-new-board.md](porting-new-board.md) 为准。
+这里记录 Luckfox Pico SDK（RV1106 / SPI NAND / Buildroot + GCC 8.3 uClibc 工具链）
+开发中常见的报错、现象和根因，帮你先定位问题，再决定去看哪篇详细文档。
+当前用法以 [构建流程详解](build-flow.md)、[配置系统入门](../customization/configuration.md) 和
+[板级移植指南](../customization/porting-new-board.md) 为准。
+
+> **新手先做三件事**：
+> 1. 确认命令是在**宿主机仓库根目录**执行的，并且目标 target 选对（`./build.sh info`）；
+> 2. 如果 `firmware` 报 stage stamp/配置原因，不要绕过：按提示重建报错的那个阶段；
+> 3. 记录**原始报错全文**和对应命令，再按下面的索引查。
+
+## 0. 按现象快速定位
+
+| 你看到的现象 | 先看章节 / 文档 |
+| --- | --- |
+| 工具链找不到、宿主机依赖缺失 | [编译与烧写：检查环境](../getting-started/build-and-flash.md#2-检查宿主机环境)、本文第 1/4/16 节 |
+| Buildroot 包编译失败或配置项过期 | [修改 Buildroot 配置](../customization/buildroot-config.md)、本文第 1/2/9 节 |
+| 改了 DTS/配置但固件里没生效 | [检查最终设备树与配置](../getting-started/inspect-build-output.md)、本文第 5/12 节 |
+| 想确认最终 DTB/启动参数/rootfs 是否用了旧产物 | [检查最终设备树与配置](../getting-started/inspect-build-output.md)、本文第 12/16 节 |
+| atbm WiFi 驱动编译长时间“卡死” | 本文第 6 节 |
+| 编译日志里有大量并行/CMake 警告 | 本文第 9/10 节 |
+| 内核镜像阶段提示缺少 `mkimage` | 本文第 11 节 |
+| SPI NAND 上 UBIFS 只读/IO 错误/SFC timeout | 本文第 13 节 |
+| UVC 画面发暗、重复启停后 ISP 异常 | [UVC 应用试跑指南](../topics/uvc-app.md#5-图像发暗--噪点大--颜色异常)、本文第 14 节 |
+| UVC/ADB 热切换、DWC3 卡死、RGN OSD 异常 | 本文第 15 节 |
+| `clean` 后状态异常、stage stamp/输出目录混乱 | 本文第 12/16 节、[在线调试与更新](../getting-started/debug-update.md) |
 
 ## 1. Buildroot 版本与 GCC 8.3 工具链兼容性
 
@@ -17,7 +38,7 @@
 
 配置、patch、overlay、post-build 脚本放 `BR2_EXTERNAL=project/buildroot/` 或项目 patch
 仓库，不要直接改解压出来的 Buildroot 源码树。入口见
-[buildroot-defconfig.md](buildroot-defconfig.md)。
+[修改 Buildroot 配置](../customization/buildroot-config.md)。
 
 ## 3. legacy rootfs 与 Buildroot rootfs 混用
 
@@ -39,7 +60,7 @@
 
 - 板级 DTS 放 `project/boards/<soc>/<board>/dts/`，按文件名自动发现编译，**不要**再按
   旧方式到 `sysdrv/source/kernel/arch/arm/boot/dts/Makefile` 注册，也不要修改 vendor
-  公共 dtsi。详见 [device-tree-overlay.md](device-tree-overlay.md)。
+  公共 dtsi。详见 [修改设备树](../customization/device-tree.md)。
 - 非 fastboot DTS 不要在 `bootargs` 中硬编码 `root=/dev/...`；root/rootfstype 由分区
   配置经 U-Boot 环境变量传入。
 
@@ -91,7 +112,7 @@ Make 为每个子进程构造环境时反复展开 `$(shell ...)`，形成循环
 ## 7. Buildroot 体积分析
 
 工具用 `tools/size_profile.py`，用法和统计口径见
-[buildroot-size-profile.md](buildroot-size-profile.md)。要点：
+[Buildroot 体积分析](../customization/buildroot-size.md)。要点：
 
 - 先看 `output/build/packages-file-list.txt` 归属，再看 `(unattributed)`；
   overlay、应用/媒体库、post-build 文件、`.pyc` 不在 package 清单中；
@@ -147,14 +168,14 @@ CMake 4.x 会把旧工程按 3.5 policy 配置，旧 CMake 忽略该变量；不
 早期问题包括只读命令写输出文件、切换板后复用旧产物、构建修改源码树。当前约定：
 
 - 所有输出按 target 隔离在 `output/boards/<board-id>/`，输出树见
-  [build-flow.md](build-flow.md#4-最终输出目录)；
+  [构建流程详解](build-flow.md#4-最终输出目录)；
 - `info`/`check` 等只读命令不写 `board.mk`、`.env.txt`、启动脚本或输出目录；
 - `--board` 不修改 `.BoardConfig.mk`；`board_config.mk` 缺少配置时直接报错；
 - 旧扁平输出布局不再自动迁移；若存在旧真实目录/文件按报错提示手工清理；
 - 已修复：fastboot 内置 rockit/kmpp 驱动改为 solution 所有的 kernel source overlay +
   kernel patch，由 `sync-patched-source.sh` 复制进板级工作树；kernel 构建不再建立
   `drivers/` 符号链接或修改 vendor `drivers/Makefile`，vendor 树保持干净。详见
-  [sysdrv-layout.md](sysdrv-layout.md) 与 [backlog.md](backlog.md) P0.9。
+  [sysdrv/ 目录说明](sysdrv-layout.md) 与 [工程整理 Backlog](../history/backlog.md) P0.9。
 
 ## 13. SPI NAND（SFC）超时、UBIFS 只读/IO 错误
 
@@ -176,10 +197,10 @@ CMake 4.x 会把旧工程按 3.5 policy 配置，旧 CMake 忽略该变量；不
 
 ## 14. UVC 重复启停后 ISP 掉参数/画面发暗
 
-症状与排查命令见 [uvc-app.md](uvc-app.md#5-图像发暗--噪点大--颜色异常)。根因是
+症状与排查命令见 [UVC 应用试跑指南](../topics/uvc-app.md#5-图像发暗--噪点大--颜色异常)。根因是
 STREAMOFF 与 `camera_control_stop()` 的 3A/ISP 复位并发；当前已改为同步先停 VI/VENC
 再复位 3A/ISP。详细数据流和社区参考（BAY3D/GAMMA_OUT）见
-[camera-isp-mpp-notes.md](camera-isp-mpp-notes.md)。
+[摄像头链路、ISP、MPP 与 SC3336](../topics/camera-isp-mpp.md)。
 
 ## 15. UVC/ADB 热切换、DWC3 卡死与 RV1106 RGN OSD 踩坑记录
 
@@ -292,7 +313,7 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
 
 ## 16. 编译系统审计后的注意事项（2026-12）
 
-完整问题清单和验证见 [build-system-audit.md](build-system-audit.md)，日常操作记住以下
+完整问题清单和验证见 [编译系统审计与修复记录](../history/build-system-audit.md)，日常操作记住以下
 几点：
 
 - **不要手工依赖板级 `pc/` 旧副本**：`mk-fitimage.sh`、`compress_tool`、
@@ -323,4 +344,8 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
 - **已知限制**：`media` 源码变化不会自动使 `media.stamp` 失效，需显式
   `./build.sh media`；`driver` 依赖散列整个 `sysdrv/drv_ko/`（约 600MB，约 0.7s）；
   同一 board 并发构建无锁；ARM64 路径未完全泛化。详见
-  [build-system-audit.md](build-system-audit.md#5-当前仍存在的设计限制与后续建议)。
+  [编译系统审计与修复记录](../history/build-system-audit.md#5-当前仍存在的设计限制与后续建议)。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](../customization/README.md) · [深入参考](README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

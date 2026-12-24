@@ -1,5 +1,8 @@
 # Buildroot 体积分析工具
 
+> **读前提示**：当固件/rootfs 体积变大，或想确认某个软件包占了多少空间时看这篇。
+> 先按 [修改 Buildroot 配置](buildroot-config.md) 了解包和 fragment 的组织方式。
+
 `tools/size_profile.py` 是宿主机 Python 3 脚本，用于统计 Buildroot 产物中
 rootfs 的占用，并按 **package / 文件 / 目录** 给出排名。
 
@@ -59,3 +62,7 @@ python3 tools/size_profile.py --dir-depth 3 --top 20
 | `--dir-depth N` | 目录统计聚合深度，默认 2 |
 | `--top N` | 文本输出每节显示前 N 行；0 表示全部，默认 15 |
 | `--json` | 输出包含完整明细的 JSON，而不是文本表格 |
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](../getting-started/README.md) · [定制开发](README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

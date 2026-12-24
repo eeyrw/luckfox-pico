@@ -1,6 +1,6 @@
 # Updatelog
 
-> Historical vendor release notes (V1.4 and earlier). Current build commands, configuration and layout are documented in [docs/README.md](docs/README.md) and [docs/backlog.md](docs/backlog.md).
+> Historical vendor release notes (V1.4 and earlier). Current build commands, configuration and layout are documented in [docs/README.md](docs/README.md) and [docs/history/backlog.md](docs/history/backlog.md).
 
 ## V1.4 Updatelog
 1. Updated U-Boot to support fast boot for RV1106 using SPI NAND and eMMC.

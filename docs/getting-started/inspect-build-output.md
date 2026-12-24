@@ -1,10 +1,20 @@
-# 检查最终产物：设备树与配置
+# 检查最终设备树与配置
+
+> **读前提示**：这篇文章回答“编译完成后，怎么确认最终固件里的设备树和配置真的是我想要的？”
+> 你不需要先读完构建系统；按下面顺序查即可：
+> 1. 看 `config/manifest.txt`/`resolved.mk` 确认选中的板级配置；
+> 2. 反编译 `stage/boot/*.dtb` 并核对 `boot.img` FIT 中的 DTB；
+> 3. 看 `.env.txt` 和 manifest 分区表；
+> 4. 最后到板端看 `/proc/cmdline`、`/proc/device-tree`、`/proc/config.gz`。
+>
+> 第一次使用请先完成 [编译与烧写](build-and-flash.md)。
 
 适用环境：RV1106/RV1103 Luckfox Pico SDK；示例 target 为当前默认的
 `pro-max-nand-uvc`，其他 target 把 `BOARD` 换成对应的 `<board-id>` 即可。
 
+以下命令都在 **SDK 仓库根目录** 执行：
+
 ```bash
-cd /home/yuan/luckfox-pico
 BOARD=pro-max-nand-uvc
 OUT=output/boards/$BOARD
 ```
@@ -312,7 +322,7 @@ grep -n -E 'bootargs|st7565|status' /tmp/runtime.dts | head -80
 ```
 
 运行时 DTBO 不是静态 DTB 的一部分，加载方式及 configfs 检查见
-[device-tree-overlay.md](device-tree-overlay.md)。
+[修改设备树](../customization/device-tree.md)。
 
 ## 5. Rootfs / OEM / 打包前组装区
 
@@ -378,6 +388,10 @@ cat "$OUT/build/out/stamps/media.stamp"
 ./build.sh --board BoardConfig-$BOARD.mk firmware
 ```
 
-更详细的阶段输入/输出和产物路径见 [build-flow.md](build-flow.md)，配置分层和
-patch/overlay 规则见 [config-files-reference.md](config-files-reference.md)，设备树
-修改与运行时 overlay 见 [device-tree-overlay.md](device-tree-overlay.md)。
+更详细的阶段输入/输出和产物路径见 [构建流程详解](../reference/build-flow.md)，配置分层和
+patch/overlay 规则见 [配置系统入门](../customization/configuration.md)，设备树
+修改与运行时 overlay 见 [修改设备树](../customization/device-tree.md)。
+
+---
+
+**文档导航**：[文档首页](../README.md) · [入门指南](README.md) · [定制开发](../customization/README.md) · [深入参考](../reference/README.md) · [专题研究](../topics/README.md) · [工程历史](../history/README.md)

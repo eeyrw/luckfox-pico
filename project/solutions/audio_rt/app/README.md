@@ -61,4 +61,4 @@ ssh root@$BOARD_HOST 'aplaymidi -p 128:0 /usr/local/fluidsynth/midi/12_Days_Of_C
 ```
 
 详细参数见 `--help`、原始 RPi2 说明 `README.rpi2.md` 与项目文档
-`docs/fluidsynth-rt.md`。
+`docs/topics/fluidsynth-rt.md`。
