@@ -203,8 +203,8 @@ VI 小分辨率统计通道 (320×180 NV12, 2 buffer)
   4 个 face tile + 独立 stats tile 方案在 640/720/1080p 已实测可见；
   静态测试框和直方图面板不再逐帧全量重绘，避免分块撕裂。
 - 驱动/算子能力与寄存器注意事项见 [RKIVE / RVE 调研与实测记录](ive-rve.md)；
-  SoC 加速器统一选型、内存与实时性最佳实践见
-  [SoC 加速器选型与最佳实践](../reference/soc-acceleration-best-practices.md)。
+  SoC 加速器统一选型、内存与实时性最佳实践，以及各单元 API/编程要点详见
+  [SoC 加速器选型与最佳实践](../reference/soc-acceleration-best-practices.md) §10。
 
 ## 4.3 实时 RVE 相机图像效果（`rve_effect`，默认关闭）
 

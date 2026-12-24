@@ -406,23 +406,20 @@ ISP/RKAIQ 是最适合做实时效果的地方（无用户态帧拷贝）：
 
 ### 6.3 VPSS / OSD(RGN)
 
-`osd.c` 使用 `RK_MPI_RGN` 在 VPSS/VENC 通道叠加 RGBA 图层：
+`osd.c` / `uvc_rve_effect.cpp` 使用 `RK_MPI_RGN` 在 VENC 通道叠加 RGBA 图层：
 
-- 支持固定 logo/图片水印、画中画
-- 文本/时间水印需要 CPU 把文字渲染成 RGBA bitmap 后更新 RGN canvas
-- 当前 `uvc_mpi_cfg.conf`：
-
-```json
-"osd_cfg": {
-    "version": 1,
-    "param_init": {
-        "enable": "off"
-    }
-}
-```
-
-所以当前链路没有叠加 OSD；代码骨架已经在 `uvc_process.cpp` 的
-`osd_start()`/`osd_stop()` 接入。
+- 支持人脸框、固定/动态统计直方图面板、logo/图片水印、实时 RVE 风格化画面；
+- 文本/时间水印需要 CPU 把文字渲染成 RGBA bitmap 后更新 RGN canvas；
+- 当前 UVC solution 的 `uvc_mpi_cfg.conf` 中 `osd_cfg.enable` 为 `on`，
+  `rve_stats_enable` 为 `on`；`rve_effect` 默认 `off`（开启后会取代 face/stats OSD）；
+- RV1106 vendor RGN 的大画布/layer 限制：`u32Layer` 0..7，720p 用 2×2
+  `640×368` tile，1080p 用 2×2 `960×544` tile（9 个小 tile 不生效）；
+  `RK_FMT_RGBA8888` 在该路径的 `uint32` 字节序是 `0xAABBGGRR`
+  （`0xFF000000 | B<<16 | G<<8 | R`），灰度看不出来、彩色会红蓝互换；
+- 多 tile 更新先准备全部 canvas 再连续 `UpdateCanvas`，只更新内容变化的 tile，
+  固定小面板用独立小 region；详见
+  [SoC 加速器最佳实践 §10.9](../reference/soc-acceleration-best-practices.md#10-各加速单元编程要点详解) 和
+  [UVC 试跑指南 §4.1–4.3](uvc-app.md)。
 
 ### 6.4 VPSS / VENC 几何处理
 
@@ -439,10 +436,11 @@ ISP/RKAIQ 是最适合做实时效果的地方（无用户态帧拷贝）：
 - YUV/RGB 格式转换
 - Alpha 混合、图层叠加、简单合成
 
-RGA 不适合复杂逐像素滤镜（例如强卷积、风格化），复杂效果需要：
-
-- CPU + OpenCV/自研算法（Cortex-A7 上 1080p30 压力大，可能要降分辨率）
-- NPU + RKNN 模型（人像虚化、检测、分割等 AI 效果，需模型和额外延迟/功耗）
+RGA 不适合复杂逐像素滤镜（例如强卷积、风格化、任意 256 项 LUT 调色板），
+复杂效果需要 RVE（小图）+ CPU 调色板或 NPU 模型。当前 RGA 尚未直接接入 UVC
+主链路；库/驱动已随固件提供，接入前按
+[SoC 加速器最佳实践 §10.6](../reference/soc-acceleration-best-practices.md#10-各加速单元编程要点详解)
+做格式/stride/im2d 状态码（`IM_STATUS_SUCCESS=1`）和 CMA 验证。
 
 ### 6.6 RKIVE / RVE
 
@@ -457,10 +455,14 @@ SDK 中有 `librve`、`RK_MPI_IVE_*` API 和内核 `rve` 驱动。2026-12-24 在
 因此 **RVE 当前可用**，不再沿用 2026-12-22 旧固件上“所有算子超时、不可用”的
 旧结论。运行前注意设置 `LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib`
 （或 `source /etc/profile.d/RkEnv.sh`），否则会报 `can't load library
-'librockit.so'`。SAD/滤波等是否适合 RVE，仍需按具体场景测延迟和带宽；
-旧超时现象与手工寄存器操作的风险见专题文档历史记录。
-
-详见 [RKIVE / RVE 调研与实测记录](ive-rve.md)。
+'librockit.so'`。后续 2026-12-24 又用 `project/app/rve_demo` 实测 DMA/Filter/
+Thresh/Morph/Map/OrdStat/LBP/Integral/EqualizeHist/CSC/Canny/MagAndAng/SAD/
+Logic/Add/Sub/8BitTo8Bit/NCC/CCL 共 25 项通过，并接入 VI 小通道 + RVE Hist
+统计面板和实时相机风格化效果（sketch/neon/comic/thermal/dream）；只读 Y 平面、
+零拷贝输入、cache flush 和 spec/枚举差异见
+[SoC 加速器最佳实践 §10.7](../reference/soc-acceleration-best-practices.md#10-各加速单元编程要点详解)
+与 [RKIVE / RVE 调研与实测记录](ive-rve.md)。GMM/GMM2/LK 光流/Pyramid/
+MatchBgModel/NormGrad 等仍待逐项验证。
 
 ## 7. 调研来源
 

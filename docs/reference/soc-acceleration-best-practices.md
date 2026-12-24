@@ -2,7 +2,9 @@
 
 > **这篇讲什么**：RV1106 上 ISP/RKAIQ、VI/VPSS、MPP/VENC、RGA、RVE/IVE、
 > NPU/RockIVA、RGN/OSD 与 CPU/NEON 各自适合什么、怎样串成低拷贝低延迟链路，
-> 以及内存、缓存、线程和验证方面的实践经验。先了解摄像头数据流可看
+> 以及内存、缓存、线程和验证方面的实践经验。**§10 按单元详细列出源码入口、
+> API 调用顺序、关键参数、常见坑和验证边界**，改代码时可直接对照。先了解
+> 摄像头数据流可看
 > [摄像头链路、ISP、MPP 与 SC3336](../topics/camera-isp-mpp.md)，内存限制看
 > [内存布局与 CMA 预留](memory-layout.md)，RVE 接口与历史排查看
 > [RKIVE / RVE 调研与实测](../topics/ive-rve.md)。
@@ -45,6 +47,9 @@ SC3336 摄像头、SPI NAND、Buildroot、非 RT 5.10.160 内核、UVC solution�
 | **NPU / RKNPU + RockIVA** | `rknpu.ko` / `librknnmrt` / `librockiva` | 人脸/目标检测、分类、分割等模型推理；RockIVA PFP 模型在 640×360 上约 10 fps | 不要把 1080p 每帧都送推理；模型、runtime、驱动版本要匹配；推理是异步回调，结果通过快照共享 | RockIVA 640×360 人脸推理 + OSD 已验证；自定义 RKNN 模型未在本文验证 |
 | **RGN / OSD** | `rk_mpi_rgn.h` / `osd.c` | 在 VENC 输出上叠加 RGBA 图层：文字、logo、边框、简单统计图形、报警区域 | 不是图像算法加速器；RV1106 大画布 RGN 有 vendor 限制，本仓采用小 tile 分块（720p 4×640×368，1080p 4×960×544）；`u32Layer` 仅 0..7，不要生成 9 个 tile；更新 canvas 要由单线程负责 | 人脸框分块 OSD + 1080p 4-tile 统计面板已验证 |
 | **CPU / NEON** | Cortex-A7 / GCC/OpenCV/自研 | 控制面、小图/ROI 逐像素处理、统计汇总、协议/UI、音频 NEON 算法 | 单核 A7 上 1080p 全帧逐像素循环会吃掉实时预算；不要把 DSP/编码任务塞到 CPU | 音频 BF/合成器已有 NEON 实践；UVC 端到端 CPU 预算需自测 |
+
+> 每个单元的源码入口、API 调用顺序、参数/结构体、cache 与排错要点见
+> [§10 各加速单元编程要点详解](#10-各加速单元编程要点详解)。
 
 补充：
 
@@ -353,6 +358,637 @@ API/驱动存在但**尚未在本板逐项验证**：RVE GMM/GMM2、MatchBgModel
 LK 光流/Pyramid、NormGrad、16BitTo8Bit、DMA 间隔拷贝等，RGA 在本 UVC 链路中的具体
 集成，以及自定义 RKNN 模型。使用前按本文建议先做小规模单算子/单通道验证，再接入
 UVC 主链路并补充实测文档。
+
+
+## 10. 各加速单元编程要点详解
+
+> **怎么用这一节**：前面 §1–§9 讲“怎么选、怎么串、怎么排错”；这一节按单元列出
+> **源码入口、API 调用顺序、关键结构体/参数、常见坑和当前验证状态**，方便改代码时
+> 直接对照。示例均来自当前仓库的 `project/solutions/uvc/app` 与 `project/app/rve_demo`；
+> 其他板型/内核版本复用前先按 §10.11 做最小验证。
+
+### 10.1 所有单元共用的编程模型
+
+#### 10.1.1 初始化与释放顺序
+
+当前 UVC 应用（`uvc/uvc_process.cpp`）的典型生命周期：
+
+```text
+启动：RK_MPI_SYS_Init
+  └─ camera_control_init() / RKAIQ（rk_isp_init）
+  └─ VI 配置/使能（uvc_vi_config -> uvc_vi_start）
+  └─ VPSS 配置/使能（uvc_vpss_config -> uvc_vpss_start）
+  └─ VENC 配置/启动（uvc_venc_config -> uvc_venc_start）
+  └─ RK_MPI_SYS_Bind(VI->VPSS, VPSS->VENC)
+  └─ 业务线程：uvcProcessThread / faceDetect / osd / rve_stats / rve_effect
+运行：UVC STREAMON <-> STREAMOFF、UVC 控制、统计/效果/RGN 更新
+停止：置停止标志并 join 线程
+  └─ 停 RVE effect/stats、停 face_detect、停 OSD（detach/destroy RGN）
+  └─ 解绑 VPSS->VENC、VI->VPSS
+  └─ StopRecvFrame / ResetChn / DestroyChn（VENC）
+  └─ StopGrp / DisableChn / DestroyGrp（VPSS）
+  └─ DisableChn / DisableDev（VI）
+  └─ camera_control_stop()：先停 VI/VENC，再 deinit+init 3A/ISP
+  └─ RK_MPI_SYS_Exit()
+```
+
+规则：
+
+1. **先获取资源，再绑定/启动下游**；错误路径逆序释放，绝不能只释放一半。
+2. **`RK_MPI_SYS_Bind` 的两个通道不要同时被用户态 `GetChnFrame` 抢帧**。绑定链路把
+   上游输出直接送给下游，下游通道 `u32Depth` 设为 0；需要用户态取帧时不要绑定。
+3. 每个 `*_GetChnFrame`/`RK_MPI_VENC_GetStream` 必须有配对的 `ReleaseChnFrame`/
+   `ReleaseStream`；播放 `RK_MPI_VENC_SendFrame` 模式还要按 sample 约定持有/释放输入 MB。
+4. `RK_MPI_SYS_Bind`/`UnBind`、`GetChnFrame`/`GetStream`、`RK_MPI_IVE_*` 等返回值统一按
+   `RK_SUCCESS == 0` 判断；**librga 的 `IM_STATUS_SUCCESS` 是 `1` 不是 0**，见 §10.6。
+5. 所有日志/错误码建议带通道号、分辨率、`addr/len/PTS` 和调用阶段；单核 A7 上不要把
+   每帧耗时日志直接刷到串口/控制台，按秒或每 100 帧限频（见 `uvc_rve_effect.cpp`）。
+
+#### 10.1.2 缓冲区、stride、字节序速查
+
+| 对象/接口 | 常用类型/字段 | stride 单位/对齐 | 归属与释放 |
+| --- | --- | --- | --- |
+| MPP 帧 `VIDEO_FRAME_INFO_S` | `stVFrame.pMbBlk`、`u32Width/Height`、`u32VirWidth/VirHeight`、`enPixelFormat`、`u64PTS` | `u32VirWidth` 是行宽（像素），可能大于可见宽度；NV12 UV 平面偏移按 MPP 实际布局，不要用 `width*height` 硬算，FBC 帧不能当普通 NV12 | `GetChnFrame`/`GetStream` 获得；必须配对 `Release*`；送编码/跨模块前确认引用计数 |
+| RVE `IVE_IMAGE_S` | `au64PhyAddr[0]`、`au64VirAddr[0]`、`au32Stride[0]`、`enType` | `au32Stride[0]` 是**元素个数**（U8C1=字节/行，U16C1=U16元素/行），通常按 16 对齐；Canny 要求 64 像素对齐 | 用户 `RK_MPI_MMZ_Alloc` 或借用 VI/MB 帧地址；输出缓冲按 `stride*height*sizeof(type)` 分配 |
+| RVE `IVE_MEM_INFO_S`/`IVE_DATA_S` | `u64PhyAddr/u64VirAddr/u32Size`；`u32Stride/u32Width/u32Height` | 暂存区/表/LUT 按 API 要求，常见 `256*4`、`w*h*6` | 随任务释放；不要用栈/普通 malloc 地址交给硬件 |
+| RGN canvas `RGN_CANVAS_INFO_S` | `u64VirAddr`、`u32VirWidth`、`u32VirHeight`、`enPixelFmt` | 当前 `RK_FMT_RGBA8888` 按 `uint32_t` 像素计，行步长用 `u32VirWidth`（不是字节数） | `RK_MPI_RGN_GetCanvasInfo` 映射；写完 `RK_MPI_RGN_UpdateCanvas`；region 最后 detach/destroy |
+| RGA `rga_buffer_t` | `width/height/wstride/hstride/format` | 宽高与 stride 分开设置；图像/DMA 缓冲应支持物理/DMA 访问或正确 import；格式常量来自 `im2d_type.h` | `importbuffer_*` 配 `releasebuffer_handle`，`wrapbuffer_*` 轻量包装；同步/异步 fence 要等到完成 |
+| NPU/RockIVA | `RockIvaImage.info`（width/height/format）、`dataFd` 或地址 | 当前模型输入 640×360 NV12，要求偶数对齐；具体格式/stride 由 `RockIvaInitParam.imageInfo` 决定 | frame 的 fd/MB 生命周期要覆盖异步推理，必须等 release callback 后再释放/归还 |
+| 音频/普通 DMA | ALSA hw params、MMZ/MB、dma-buf | 按 ALSA period/buffer/sample format；MMZ 对齐按硬件要求 | RT 线程、ALSA `snd_pcm_*` 成对；DMA-BUF 用 `DMA_BUF_IOCTL_SYNC` 或 `RK_MPI_SYS_MmzFlushCache` |
+
+**cache 同步口诀（当前板端实测必需）**：
+
+```c
+/* CPU 写 -> 设备读之前：把脏缓存刷到内存 */
+RK_MPI_SYS_MmzFlushCache(blk, RK_FALSE);
+
+/* 设备写 -> CPU 读之前：丢弃 CPU 可能持有的旧 cache 行 */
+RK_MPI_SYS_MmzFlushCache(blk, RK_TRUE);
+```
+
+即使 `RK_MPI_MMZ_Alloc(..., RK_MMZ_ALLOC_TYPE_CMA | RK_MMZ_ALLOC_UNCACHEABLE)`
+在当前用户态库/内核映射下也不能省略；漏掉常见表现是“只更新前几行，后面全 0/
+花屏/旧帧”。具体排查见 §17 与 `docs/topics/ive-rve.md` §3.6。
+
+### 10.2 ISP / RKAIQ（画质、3A、曝光/增益、HDR 边界）
+
+**代码入口**
+
+- `project/solutions/uvc/app/uvc_app/isp/isp.c/.h`：RKAIQ 初始化、3A 运行、各类
+  `rk_isp_*` 调整接口；
+- `uvc/camera_control.c`：`camera_control_init/start/stop/deinit`，`STREAMOFF`
+  重置 3A/ISP 的真正入口；
+- `uvc/camera_pu_control.c`：UVC Processing Unit 控制映射；
+- `param/param.c` + `rkuvc.ini`：参数读取；IQ 目录 `/oem/usr/share/iqfiles/`。
+
+**推荐流程（伪代码）**
+
+```c
+/* app 启动：加载 RKAIQ 与 IQ 文件 */
+camera_control_init();                 /* 内部 rk_isp_init(0, iq_dir) */
+rk_isp_set_frame_rate(0, 30);          /* 30fps 源；值来自 isp.0.adjustment:fps */
+
+/* UVC 协商分辨率并启动 VI 前 */
+camera_control_start(id, width, height, fps, fcc, eptz);
+
+/* 需要运行期调整时调用封装接口（内部走 rk_aiq_user_api2_*） */
+rk_isp_set_contrast(0, 50);
+rk_isp_set_exposure_time(0, "1/30");   /* 字符串秒值，注意最大值受 VTS 限制 */
+rk_isp_set_blc_region(0, "open");      /* 参数格式按 isp.c */
+
+/* STREAMOFF：必须已经同步停 VI/VENC，再重置 3A/ISP */
+camera_control_stop(id);               /* rk_isp_deinit + rk_isp_init */
+```
+
+**编程要点**
+
+1. **3A/ISP 与 VI 的先后顺序**：`camera_control_stop()` 会同时 `rk_isp_deinit` 和
+   `rk_isp_init`；必须在 VI/VENC 停干净后同步执行，否则下次 STREAMON 会看到
+   `waiting on params stream on event timeout`、`GAMMA_OUT/CCM/LSC/AWBGAIN/BAY3D`
+   变 OFF、画面发暗/噪点大。当前 UVC 代码专门保留了这个重置，不要为“省时”删掉。
+2. **IQ JSON 必须匹配 sensor 名和模式**：`rk_aiq_uapi2_sysctl_preInit_scene` 会按
+   `aiq_static_info.sensor_info.sensor_name` 找配置；当前 SC3336 使用
+   `sc3336_CMK-OT2119-PC1_30IRC-F16.json`。换 sensor/切换 HDR 时同步换驱动、IQ
+   文件、`/oem/usr/share/iqfiles` 实际文件名并在板端核对日志。
+3. **`rkuvc.ini` 不等于全部已下发**：`isp.c` 暴露的 contrast/brightness/saturation/
+   hue/sharpness、2D/3D 降噪、dehaze、gray_scale、distortion/ldch、白平衡、曝光/
+   增益、镜像/翻转等很多接口目前只完成部分 UVC PU 映射；改 `rkuvc.ini` 后要确认
+   是否真的调用 `rk_isp_set_*`，不要只看配置文件。
+4. **曝光/增益参数单位与范围**：曝光时间是秒值字符串（`1/30`、`1/100` 等），30fps
+   下不能超过一帧；`rkuvc.ini` 模板里的 `1/6` 只是遗留示例。当前板端手动曝光/固定
+   ISO 尚未暴露完整 UVC 控制，新增控制时先查 `VTS` 上限并做回读。
+5. **HDR/WDR 能力边界**：RV1106 ISP 支持 2F HDR，但当前 SC3336 线性 sensor 模式和
+   IQ 文件未启用 DOL/Staggered；要在 `sample_common_isp_init` 指定
+   `RK_AIQ_WORKING_MODE_*` 前确认 sensor 驱动与 IQ 都支持，否则先做普通模式。
+6. **只有一个进程拥有 camera/ISP**：重复启动 `rk_mpi_uvc` 或另一进程打开 camera
+   device 会导致 ISP 超时/设备忙；用 `S99uvc`/`app.sh` 启停。
+
+**本仓验证**：SC3336 + RKAIQ 非 RT `5.10.160`，640×480/1280×720/1920×1080 MJPEG/
+H264/H265 30fps；连续启停 6 次后 ISP 模块保持 ON、画面正常（详见
+[uvc-app.md](../topics/uvc-app.md) 与 [camera-isp-mpp.md](../topics/camera-isp-mpp.md)）。
+
+### 10.3 VI（采集、分通道、绑定/取帧）
+
+**代码入口**：`uvc/uvc_mpi_vi.cpp/.h`、`uvc/uvc_mpi_config.c/.h`、
+`uvc_mpi_cfg.conf` 的 `vi_cfg.uvc`/`vi_cfg.nn`。
+
+当前板级分工（`RV1106`，`pipe0`）：
+
+| 通道 | 用途 | 输出 | `u32Depth` | 消费者 |
+| --- | --- | --- | --- | --- |
+| VI chn 0 | 统计 / 实时效果 | 统计 320×180 NV12（默认）；效果按 UVC 分辨率（推荐 640×480） | 1 | `uvc_rve_stats.cpp` 或 `uvc_rve_effect.cpp` |
+| VI chn 1 | UVC 主画面 | 协商分辨率 NV12 | 0（绑定 VPSS） | `VPSS -> VENC` |
+| VI chn 2 | NN/RockIVA | 640×360 NV12，`buf_cnt=2` | 1 | `face_detect.c` |
+| VI chn 3 | MPDS/其他 | 实测 `RK_MPI_VI_EnableChn(0,3)` 失败 | 不分配 | 不要默认依赖 |
+
+**推荐调用流程**
+
+```c
+/* 1. 配置设备 */
+RK_MPI_VI_GetDevAttr(dev, &devAttr);
+if (ret == RK_ERR_VI_NOT_CONFIG)
+    RK_MPI_VI_SetDevAttr(dev, &devAttr);
+if (RK_MPI_VI_GetDevIsEnable(dev) != RK_SUCCESS) {
+    RK_MPI_VI_EnableDev(dev);
+    VI_DEV_BIND_PIPE_S bind = { .u32Num = 1, .PipeId = { pipe } };
+    RK_MPI_VI_SetDevBindPipe(dev, &bind);
+}
+
+/* 2. 每个通道独立配置、使能 */
+RK_MPI_VI_SetChnAttr(pipe, chn, &chnAttr);
+RK_MPI_VI_EnableChn(pipe, chn);
+
+/* 3. 用户态通道取帧 -> 用 -> 放；绑定通道不用 Get */
+RK_MPI_VI_GetChnFrame(pipe, chn, &frame, 100);
+/* frame.stVFrame.pMbBlk / u32VirWidth / u64PTS / enPixelFormat */
+RK_MPI_VI_ReleaseChnFrame(pipe, chn, &frame);
+
+/* 4. 停止 */
+RK_MPI_VI_DisableChn(pipe, chn);
+RK_MPI_VI_DisableDev(dev);
+```
+
+**关键字段与编程要点**
+
+- `VI_CHN_ATTR_S.stSize` 是输出尺寸；`enPixelFormat` 当前主链路用
+  `RK_FMT_YUV420SP`；`enCompressMode=NONE`（FBC 帧不能直接握手为普通 NV12）；
+  `stIspOpt.bNoUseLibV4L2=RK_FALSE`；`stIspOpt.u32BufCount` 控制通道内部 buffer；
+  `stIspOpt.enMemoryType=VI_V4L2_MEMORY_TYPE_DMABUF` 当前 UVC/统计通道使用。
+- `u32Depth`：**绑定给下游时必须 0**；用户态取帧时 `>=1`，建议 1–3。当前统计/效果
+  通道 `u32Depth=1, u32BufCount=2` 足够；主链路上游使用 `VPSS` 绑定所以 vi cfg
+  里写的 `buf_cnt=1` 是下游总 buffer 预算的一部分，不要随意加大。
+- **一通道一个消费者**：同一个 VI 通道不能同时被绑定下游和 `GetChnFrame`；需要多路
+  消费者就多开 VI 通道/VPS 输出，或用明确的输出分发/仲裁。统计/效果模块通过
+  `choose_free_chn()` 自动避开 UVC(1)/NN(2) 使用通道 0。
+- `VIDEO_FRAME_INFO_S` 里 **`u32Width/Height` 是可见尺寸，`u32VirWidth/VirHeight`
+  是缓冲行宽/高**；所有 RVE/RGA/CPU 读写都应按 `u32VirWidth` 取 stride，不要用
+  `u32Width` 当行步长（除非宽度恰好对齐且不是 FBC）。
+- 取帧后可直接把 Y 平面物理/虚拟地址交给 RVE（`uvc_rve_stats.cpp` /
+  `uvc_rve_effect.cpp`），无需 CPU 拷贝；交给 CPU/RVE 读取前按 §10.1.2 做 cache
+  同步；RVE 只用 Y 平面时用 `au64PhyAddr[0]/au64VirAddr[0]` 和 frame stride。
+- 任一错误分支、超时分支、线程退出分支都要 `ReleaseChnFrame`，否则 buffer 泄漏会
+  导致后续取帧超时。停止时先 join 消费线程，再 `DisableChn`。
+
+**已验证**：ch0 统计 320×180 / 效果 640×480~1920×1080、ch1 UVC 主链路、
+ch2 RockIVA 640×360，均能与 UVC 并发；ch3 MPDS 当前失败已记录。
+
+### 10.4 VPSS（缩放、裁剪、帧率转换、绑定到 VENC）
+
+**代码入口**：`uvc/uvc_mpi_vpss.cpp/.h`、`uvc_mpi_cfg.conf` 的 `vpss_cfg.uvc`。
+
+**推荐调用流程**
+
+```c
+/* 创建组 + 配置通道 */
+RK_MPI_VPSS_CreateGrp(grp, &grpAttr);              /* maxW/H, 输出格式, 帧率 */
+RK_MPI_VPSS_SetChnAttr(grp, chn, &chnAttr);        /* 输出宽高, 格式, u32Depth */
+RK_MPI_VPSS_SetChnCrop(grp, chn, &cropInfo);       /* 需要裁剪时 */
+RK_MPI_VPSS_EnableChn(grp, chn);
+RK_MPI_VPSS_StartGrp(grp);
+RK_MPI_SYS_Bind(&vi_chn, &vpss_chn);               /* 主链路绑定，chnAttr.u32Depth=0 */
+RK_MPI_SYS_Bind(&vpss_chn, &venc_chn);
+
+/* 用户态取帧模式（不要绑定下游） */
+RK_MPI_VPSS_GetChnFrame(grp, chn, &frame, 100);
+RK_MPI_VPSS_ReleaseChnFrame(grp, chn, &frame);
+
+/* 停止：先解绑，再 StopGrp/DisableChn/DestroyGrp */
+RK_MPI_SYS_UnBind(&vpss_chn, &venc_chn);
+RK_MPI_SYS_UnBind(&vi_chn, &vpss_chn);
+RK_MPI_VPSS_StopGrp(grp);
+RK_MPI_VPSS_DisableChn(grp, chn);
+RK_MPI_VPSS_DestroyGrp(grp);
+```
+
+**编程要点**
+
+- 当前 UVC 主链路配置：`vpss_cfg.uvc` group 0 / chn 0，输出协商分辨率
+  `v4l2 fcc` 对应 `NV12`；VENC 模式 `u32Depth=0` 绑定到 VENC，MJPEG/H264/H265 都是
+  ISP→VI→VPSS→VENC 全硬件绑定，零 CPU YUV 拷贝。
+- **`u32Depth=0` 是绑定下游的硬要求**；`u32Decode` 不要误以为 VPSS 还会缓存给你取。
+  用户态 `GetChnFrame` 必须把 `u32Depth` 设 >=1（建议 1–3）且不要同时绑定下游，
+  否则表现为 `GetChnFrame` 超时/返回空帧/花屏旧帧。
+- `VPSS_CHN_ATTR_S.enChnMode=VPSS_CHN_MODE_USER`、`u32Width/u32Height` 是最终输出；
+  `enPixelFormat=NV12` 与 VENC 输入格式对齐；`enCompressMode=NONE`。主链路缩放/
+  裁剪优先在 VPSS 完成，避免为了缩放再引入 RGA/CPU 整帧拷贝。
+- crop 坐标 `VPSS_CROP_INFO_S` 当前按 `VPSS_CROP_ABS_COOR` 绝对像素传入
+  （`uvc_vpss_config_crop`）；改分辨率/裁剪时检查 crop 是否越界；UVC 配置里
+  `crop` 与输出尺寸不一致会由驱动裁/缩，先小图验证。
+- 停止顺序与启动严格逆序；`stopProcess` 先 `unBindViVpss`/`unBindVpssVenc`，再
+  `stopVenc`/`stopVpss`/`stopVi`。不要先 `DestroyGrp` 再解绑。
+- 主链路 `buf_cnt=1` 是当前低延迟调优结果；增大可减少偶发卡顿但增加延迟和 CMA，
+  改后要测 `CmaAllocated` 和端到端延迟。
+
+**已验证**：UVC `VI->VPSS->VENC` 绑定，480p/720p/1080p MJPEG/H264/H265 30fps；
+默认配置满足低延迟；VPSS 在本仓库不承担 AI/RVE 消费（NN 走 VI 直取）。
+
+### 10.5 MPP / VENC（编码、码流、生命周期）
+
+**代码入口**：`uvc/uvc_mpi_venc.cpp/.h`、`uvc/uvc_process.cpp` 的
+`uvc_out_venc_process()`/`dequeue_uvc_buf()`、`uvc_mpi_cfg.conf` 的 `venc_cfg`。
+
+**推荐调用流程**
+
+```c
+/* 1. 创建通道并配置属性：MJPEG / H264 / H265 */
+RK_MPI_VENC_CreateChn(chn, &vencAttr);             /* 含 enType, pixelFormat, W/H, bufSize */
+RK_MPI_VENC_SetChnAttr(chn, &vencAttr);            /* 修改参数时 */
+RK_MPI_VENC_SetRcParam(chn, &rcParam);             /* 码率/QP/GOP/ROI */
+RK_MPI_VENC_StartRecvFrame(chn, &recvParam);       /* s32RecvPicNum=-1 */
+
+/* 2a. 绑定模式：VI/VPSS 直接送入，不需要 SendFrame */
+RK_MPI_SYS_Bind(&vpss_chn, &venc_chn);
+
+/* 2b. 用户态送帧模式：自行分配/保持 VIDEO_FRAME_INFO_S 的 MB，SendFrame 后按约定释放 */
+RK_MPI_VENC_SendFrame(chn, &frame, timeout);
+
+/* 3. 取压缩码流 */
+RK_MPI_VENC_GetStream(chn, &stream, 33);           /* VENC_STREAM_S *stream */
+/* stream.pstPack->pMbBlk / u32Len / u32Offset / u64PTS / u32Seq */
+RK_MPI_VENC_ReleaseStream(chn, &stream);
+
+/* 4. 停止 */
+RK_MPI_VENC_StopRecvFrame(chn);
+RK_MPI_VENC_ResetChn(chn);
+RK_MPI_VENC_DestroyChn(chn);
+```
+
+**关键字段与编程要点**
+
+- `VENC_CHN_ATTR_S.stVencAttr`：`enType` 用 `RK_VIDEO_ID_MJPEG/AVC/HEVC`，
+  `enPixelFormat=RK_FMT_YUV420SP`，`u32PicWidth/u32PicHeight` 与
+  `u32VirWidth/u32VirHeight` 对齐，`u32BufSize` 当前 `W*H*2`，
+  `u32StreamBufCnt` 当前 1；`stRcAttr` 设置码率模式（CBR/VBR/AVBR/FIXQP）、
+  码率、fps（当前 `30:30`）、GOP/QP；`stGopAttr` / `stVencAttr.enMirror` /
+  `RK_MPI_VENC_SetChnRotation` 控制 GOP/镜像/旋转。
+- 当前 UVC 配置：MJPEG/H264/H265 暴露 640×480/1280×720/1920×1080@30fps，
+  VENC `buf_cnt=1` 降低在途帧；GOP/码率/QP 在 `venc_cfg` 中按分辨率差异化配置
+  （见 `uvc_mpi_cfg.conf`）。
+- **YUV 路径零拷贝**：主链路 `VPSS -> VENC` 绑定，VENC 从图像 buffer MB 读取；
+  `RK_MPI_VENC_GetStream` 返回的是 **压缩码流 MB**，不是 YUV 帧。不要把大 YUV 帧
+  再 `memcpy` 到用户态再 `SendFrame`，除非确实需要用户态处理并且接受延迟/copy。
+- `VENC_STREAM_S` 中 `pstPack` 可能是多包（尤其 H264/H265），访问前判空；
+  `u32Offset/u32Len` 决定码流切片；`GetStream` 后必须 `ReleaseStream`，否则码流
+  缓冲耗尽；UVC gadget 队列释放回调最终归还 MB。
+- 需要 `RK_MPI_VENC_SetRoiAttr`/QpMap 时按分辨率/坐标对齐配置；ROI 是编码画质
+  优化，不是图像滤镜；需要改变像素内容用 ISP/RVE/RGA/RGN。
+- 停止前先 `StopRecvFrame` 再 `ResetChn`/`DestroyChn`；VENC 清理如需等待在途 MB
+  释放，参考示例调用 `RK_MPI_SYS_WaitFreeMB()`（当前 UVC 路径通过 UVC buffer 回调
+  归还，不要重复释放）。
+
+**已验证**：480p/720p/1080p MJPEG/H264/H265 30fps 稳定编码与 UVC 出流；H264 1080p
+热重启/异常停止后 USB/ADB 恢复验证见 troubleshooting 第 15 节。
+
+### 10.6 RGA（2D 缩放/裁剪/格式转换/合成）
+
+**代码/库入口**：`media/rga/release_rga_rv1106_arm-rockchip830-linux-uclibcgnueabihf/include/rga/im2d.h`
+及 `librga`；内核 `rga3.ko`（由模块加载脚本按顺序加载）。示例：
+`media/rga/.../rga_samples/{resize_demo,copy_demo,cvtcolor_demo,fill_demo,transform_demo,im2d_api_demo}`。
+当前 UVC solution 主链路**未使用** RGA，但库/驱动已在固件中。
+
+**典型调用（im2d 单次接口）**
+
+```c
+#include <rga/im2d.h>
+#include <rga/im2d_buffer.h>
+
+/* 1. 导入/包装 DMA/MMZ 缓冲（零拷贝的关键） */
+rga_buffer_t src = wrapbuffer_handle(src_blk_handle, src_w, src_h,
+                                     src_fmt, src_stride_w, src_stride_h);
+rga_buffer_t dst = wrapbuffer_handle(dst_blk_handle, dst_w, dst_h,
+                                     dst_fmt, dst_stride_w, dst_stride_h);
+
+/* 2. 单次操作；同步模式等结果，异步模式保留 fence/task 并在完成后释放 buffer */
+/* 默认 fx=fy=0、INTER_LINEAR、sync=1；也可显式传第 3~6 个参数 */
+IM_STATUS st = imresize(src, dst);
+if (st != IM_STATUS_SUCCESS)
+    LOG_ERROR("rga imresize failed: %s (%d)\n", imStrError(st), st);
+
+/* 3. 如果使用 importbuffer_* 导入的 handle，不再使用时 releasebuffer_handle(handle) */
+```
+
+常用 API：`imresize`、`imcrop`、`imcvtcolor`、`imrotate`、`imflip`、`imtranslate`、
+`imfill`、`imrectangle`、`imblend`、`imcomposite`、`imosaic`、`imosd`、`improcess`
+（具体参数/格式枚举以本板 `im2d*.h` 为准）。
+
+**编程要点**
+
+- **成功返回值是 `IM_STATUS_SUCCESS == 1`**，失败为 0 或负值；不要写 `if (ret)` 判定
+  成功。打印 `imStrError(ret)`。
+- 输入/输出 buffer 优先使用可被 DMA 访问的 MB/MMZ/dma-buf；`wrapbuffer_*` 要正确传入
+  `width/height/wstride/hstride/format`。`width` 与 `wstride` 不同、格式/stride
+  不匹配是 `IM_STATUS_INVALID_PARAM`/花屏的主要原因；`nv12` 的 UV 平面地址/stride
+  要按 RGA 该格式要求传入，不要只给 Y 地址就期望全彩转换。
+- 异步/任务接口要注意 fence 和 buffer 生命周期：在 RGA 完成前不要 `RK_MPI_MMZ_Free`/
+  释放 MB；需要和 VENC/VPSS 共享帧时处理引用计数。简单场景先用同步接口验证，再到
+  主链路做异步流水。
+- RGA 强项是固定功能 2D：缩放/裁剪/旋转/镜像/格式转换/alpha 合成/矩形填充；**不是**
+  通用卷积/风格化滤镜，也没有 RVE 的 256 项任意 LUT 艺术滤镜能力；复杂算法用
+  RVE（小图）+ CPU 后处理或 NPU 模型。
+- 与 VPSS 职责重叠：主 UVC 链路缩放/裁剪已由 VPSS 在绑定链路完成，不要为了 RGA
+  再增加一次整帧拷贝。RGA 更适合旁路：例如取小图做格式转换/旋转/合成，或把
+  RVE 输出的灰度小图转成 RGB/叠加层；先算清楚“减少的 CPU/带宽”是否大于新增
+  RGA 任务/UYV 拷贝成本。
+- 当前未把 RGA 接入 UVC 主链路；要接入先在独立 app 或关 UVC 的测试中验证
+  `rga3.ko`、格式、stride、HDMI?/显示分辨率和错误日志；并发 UVC 时再测 VENC/UVC
+  帧率和 `CmaAllocated`。
+
+### 10.7 RVE / RKIVE（直方图、边缘、形态学、统计与风格化）
+
+**代码入口**
+
+- SDK：`media/ive/ive/include/rk_mpi_ive.h`、`rk_ive.h`、`rk_comm_ive.h`；
+  `librve.so` + `librockit.so`；`rve.ko`；示例 `media/ive/ive/sample/`。
+- 本仓：
+  - `project/solutions/uvc/app/uvc_app/uvc/uvc_rve_stats.cpp`：VI 小通道 ->
+    RVE Hist -> 32 桶快照；
+  - `project/solutions/uvc/app/uvc_app/uvc/uvc_rve_effect.cpp`：VI Y 平面 ->
+    多算子风格化 -> CPU 调色板 -> RGN overlay；
+  - `project/app/rve_demo/`：独立 25 项算子 smoke test（DMA/Filter/Thresh/
+    Morph/Map/LBP/Integral/EqualizeHist/CSC/Canny/MagAndAng/SAD/Logic/Add/Sub/
+    8BitTo8Bit/NCC/CCL 等）；
+  - 实测与细节：[ive-rve.md](../topics/ive-rve.md) §3.6–3.7。
+
+**最小 RVE 调用骨架**
+
+```c
+RK_MPI_IVE_Init();                     /* 进程级初始化一次（或按模块/流启停配对） */
+
+/* 准备输入/输出描述符：enType=U8C1 等，stride 单位是元素；按 16 对齐 */
+IVE_IMAGE_S src = {0}, dst = {0};
+src.enType = IVE_IMAGE_TYPE_U8C1;
+src.u32Width = width; src.u32Height = height;
+src.au32Stride[0] = stride;             /* >= width, 通常 16/64 对齐 */
+src.au64PhyAddr[0] = phy; src.au64VirAddr[0] = vir;
+/* dst 同理，用 RK_MPI_MMZ_Alloc 分配；大小 = stride * height * sizeof(type) */
+
+IVE_HANDLE h = 0;
+RK_S32 ret = RK_MPI_IVE_Hist(&h, &src, &hist_mem, RK_TRUE);
+if (ret == RK_SUCCESS) {
+    bool finish = false;
+    do {
+        ret = RK_MPI_IVE_Query(h, &finish, true);
+    } while (ret == ERR_IVE_QUERY_TIMEOUT);
+    if (ret == RK_SUCCESS && finish) {
+        /* 读取输出：设备写 -> CPU 读前先 invalidate 对应 MMZ */
+        RK_MPI_SYS_MmzFlushCache(out_blk, RK_TRUE);
+        /* consume output; copy to small snapshot before releasing input */
+    }
+}
+RK_MPI_IVE_Deinit();
+```
+
+**算子/格式/内存要点**
+
+- `IVE_IMAGE_S` 常用类型：`U8C1`（Y 平面、灰度）、`S8C1`、`U16C1/S16C1`
+  （MagAndAng 幅值等）、`U32C1`（Integral SUM）、`U64C1`（Integral 合并）、
+  `YUV420SP`/`U8C3_PACKAGE`（CSC 输入/输出）；多数统计/二值算子只支持 `U8C1`。
+- `IVE_MEM_INFO_S` 是独立暂存/输出内存：`Hist` 输出 256×`U32`；`Integral` 必须提供
+  `ctrl.stMem` 至少 `w*h*6` 字节；`EqualizeHist` 的 `u32HistMem` 256×`U32` 是工作区
+  （不应依赖它回写直方图）；`Canny` 的 `ctrl.stMem` 至少 `w*h`，输入 stride 需
+  64 像素对齐；`MagAndAng` `stMem` 为 `w*h*4` 字节。
+- **数据复用**：按分辨率/模式预分配输入输出和中间 MMZ 缓冲，循环内不要每帧
+  malloc/MMZ；输入来自 VI 帧时可直接用 `RK_MPI_MB_Handle2PhysAddr(blk)` 作为
+  `au64PhyAddr[0]`，RVE 只读 Y 平面，避免 CPU 拷贝。中间结果由 RVE 直写 MMZ，
+  最后一步再由 CPU 写回 canvas/调色板。
+- **CPU/RVE cache**：§10.1.2 的 `RK_FALSE` clean / `RK_TRUE` invalidate 必须成对做；
+  否则会出现半张图旧 0 的假失败。RVE 输出缓冲用
+  `RK_MPI_MMZ_Alloc(..., RK_MMZ_ALLOC_TYPE_CMA | RK_MMZ_ALLOC_UNCACHEABLE)`。
+- **DMA 的限制**：`RK_MPI_IVE_DMA` 支持 direct copy / interval copy / set-3byte /
+  set-8byte（8 字节值按 little-endian 写入）；只能做等宽/固定模式复制或填充，不能做
+  `8bit -> RGBA32` 的调色板扩展。输入/中间链路已经零拷贝，RVE DMA 适合做明确的
+  copy/fill/间隔采样，不是每像素 LUT 工具。
+- **当前 librve 实测/踩坑**（接入前实测确认，不能只看 `rk_ive.h` 注释）：
+  - `OrdStatFilter` raw `enMode`：本板 `0/1/2` 实际为 **3×3 min/median/max**
+    （与 CPU 逐像素核对通过）；头文件枚举名顺序是 `MEDIAN=0, MAX=1, MIN=2`，
+    两者不一致；当前效果代码用 raw `1` 作 median。换 SDK/库版本要重新校准。
+  - `CSC`：`U8C3_PACKAGE` 输出需设置 `au64VirAddr[1/2]`、`au64PhyAddr[1/2]` 和
+    `au32Stride[1/2]`（参考 `sample_comm_rve.c`）；实测 `LIMIT` 模式输出 RGB
+    限幅 `[16,235]`，`FULL` 模式按 `(Y-16)*255/219` 展开到 `[0,255]`（中性
+    U=V=128，BT.601）。
+  - `CCL`：`IVE_CCBLOB_S.s8LabelStatus=-1` 表示区域可能有分裂/合并标记，但外接
+    矩形仍可用；干净的两个矩形输入可得到 `status=0, regions=2`。
+  - `Hist`/Sobel/STCandiCorner/STCorner/NCC 已在当前固件复测；`GMM/GMM2`、
+    `MatchBgModel/UpdateBgModel`、`LKOpticalFlow/Pyramid`、`NormGrad`、
+    `16BitTo8Bit`、DMA interval copy 尚未逐项验证，接入前先小图验证。
+- **实时效果优化经验**：纯灰度/二值风格的 invert/posterize/brighten 可合并进 CPU
+  256 项调色板，省掉一次全图 `RK_MPI_IVE_Map` pass；中间的 RVE 算子数越少，
+  640×480 每帧越接近 5–9ms 预算。当前实时效果 640×480 约 30fps、720p 约 29.8fps、
+  1080p 约 14fps（见 §7.2.1），瓶颈已从 RVE 转向 RGBA 画布渲染/带宽。
+- **调试/排错**：`/proc/rve/scheduler_status`（看 `pd_ref` 应回到 0、`total_int_cnt`
+  随任务增长）、`/proc/interrupts | grep rve`、`dmesg | grep -i rve`；`/proc/rve/debug`
+  开关是 toggle，调试完必须确认全部 `DIS`；不要在未确认寄存器语义时手写
+  `SWCFG*`/CRU 复位（历史风险见 [ive-rve.md](../topics/ive-rve.md) §4–5）。
+
+### 10.8 NPU / RockIVA / RKNN（AI 推理）
+
+**代码入口**：`uvc/face_detect.c/.h`；模型 `rockiva/object_detection_pfp.data` 安装到
+`/oem/usr/share/rockiva/`；驱动/库 `rknpu.ko`、`librknnmrt.so`、`librockiva.so`。
+
+**推荐流程（当前人脸检测实现）**
+
+```c
+/* 1. 初始化 RockIVA：模型目录、输入 640x360 NV12、coreMask=0x04 */
+RockIvaInitParam p = {0};
+p.logLevel = ROCKIVA_LOG_ERROR;
+snprintf(p.modelPath, sizeof(p.modelPath), "%s", model_dir);
+p.coreMask = 0x04;
+p.detModel = ROCKIVA_DET_MODEL_PFP;
+p.imageInfo.width = 640; p.imageInfo.height = 360;
+p.imageInfo.format = ROCKIVA_IMAGE_FORMAT_YUV420SP_NV12;
+ROCKIVA_Init(&g_iva, ROCKIVA_MODE_VIDEO, &p, NULL);
+ROCKIVA_SetFrameReleaseCallback(g_iva, release_cb);
+
+RockIvaDetTaskParams det = {0};
+det.detObjectType = ROCKIVA_OBJECT_TYPE_BITMASK(ROCKIVA_OBJECT_TYPE_FACE);
+det.scores[0] = 50; det.min_det_count = 1;
+ROCKIVA_DETECT_Init(g_iva, &det, detect_cb);
+
+/* 2. 推理线程：约 10fps 从 VI NN 通道取 NV12 frame */
+RK_MPI_VI_GetChnFrame(pipe, nn_chn, &frame, 100);
+RockIvaImage img = {0};
+img.frameId = frame_id++;
+img.info.width = width; img.info.height = height;
+img.info.format = ROCKIVA_IMAGE_FORMAT_YUV420SP_NV12;
+img.dataFd = RK_MPI_MB_Handle2Fd(frame.stVFrame.pMbBlk);
+ROCKIVA_PushFrame(g_iva, &img, NULL);
+/* 等待 release callback 确认本帧可释放，再加超时保护 */
+rockiva_wait_release(expect_id, 300ms);
+RK_MPI_VI_ReleaseChnFrame(pipe, nn_chn, &frame);
+
+/* 3. 回调里只做结果转换/快照，不阻塞推理线程和 USB 线程 */
+/* result->objInfo[i].rect -> 0..9999 归一化框，写入 snapshot + seq */
+
+/* 4. 停止：先停线程，再 WaitFinish/Detect_Release/ROCKIVA_Release */
+ROCKIVA_WaitFinish(g_iva, -1, 1000);
+ROCKIVA_DETECT_Release(g_iva);
+ROCKIVA_Release(g_iva);
+```
+
+**编程要点**
+
+- **模型/运行时/驱动三者版本匹配**：当前模型 `object_detection_pfp.data` 与
+  `rknpu.ko`、`librknnmrt.so`、`librockiva.so` 随固件配套；替换模型或升级内核后
+  要重新验证初始化日志、`RockIVA` 版本和推理耗时。模型文件权限/路径失败会直接
+  `face detect: model not found`。
+- **frame 生命周期**：`ROCKIVA_PushFrame` 是异步的；当前用 `release callback` +
+  条件变量等待释放，超时 300ms 防止卡死。**禁止在回调完成前 `ReleaseChnFrame`
+  或释放 MB**；失败/超时分支也要释放 VI frame，不能泄漏。
+- **输入格式/分辨率**：当前 `vi_cfg.nn` 640×360 NV12、`buf_cnt=2`、`u32Depth=1`；
+  RockIVA `imageInfo` 必须与模型/VI 通道一致。要缩放到更小输入时同时改模型/通道/
+  参数，不要只改一个地方。
+- **推理与视频解耦**：推理线程约 10fps（`FACE_DETECT_PERIOD_MS=100`），结果只写
+  最新 snapshot（mutex+seq）；OSD 线程按 20–25fps 取最新框画，不在 USB 线程、
+  VENC 线程或回调里做重活。检测框坐标是 0..9999 归一化值，OSD/画面按当前分辨率
+  换算，不要按固定像素写死。
+- **效果/普通相机模式切换**：实时 RVE effects 开启时当前实现会跳过 NN VI 通道配置和
+  `face_detect_start()`，避免无谓的 NPU/CPU/ISP 通道消耗；关闭效果即恢复。若需
+  “效果 + 人脸框同时显示”，要另外设计半透明/画中画 OSD 和调度策略，不要默认
+  两个全屏覆盖互相打架。
+- **自定义 RKNN 未在本仓验证**：板端 SDK 具备 RKNPU/RKNN 运行时，但当前 UVC
+  只接入 RockIVA PFP 检测；换自定义模型需单独做模型转换、输入输出 layout、
+  MPP 零拷贝/NHWC、NPU 内存/NPU core 和帧率/延迟压测。
+
+### 10.9 RGN / OSD / VENC 叠加（文字、框、面板、像素画布）
+
+**代码入口**：`uvc/osd.c`（人脸框 + 统计小面板）、`uvc/uvc_rve_effect.cpp`
+（全屏实时效果）、SDK `rk_mpi_rgn.h`/`rk_comm_rgn.h`、`/dev/mpi/vrgn`。
+
+**推荐调用流程**
+
+```c
+RGN_ATTR_S attr = {0};
+attr.enType = OVERLAY_RGN;
+attr.unAttr.stOverlay.enPixelFmt = RK_FMT_RGBA8888;
+attr.unAttr.stOverlay.stSize.u32Width = w;
+attr.unAttr.stOverlay.stSize.u32Height = h;
+RK_MPI_RGN_Create(handle, &attr);
+
+RGN_CHN_ATTR_S chn = {0};
+chn.bShow = RK_TRUE;
+chn.enType = OVERLAY_RGN;
+chn.unChnAttr.stOverlayChn.stPoint.s32X = x;
+chn.unChnAttr.stOverlayChn.stPoint.s32Y = y;
+chn.unChnAttr.stOverlayChn.u32BgAlpha = 0;
+chn.unChnAttr.stOverlayChn.u32FgAlpha = 255;
+chn.unChnAttr.stOverlayChn.u32Layer = layer; /* 0..7 */
+RK_MPI_RGN_AttachToChn(handle, &venc_chn, &chn);
+
+RGN_CANVAS_INFO_S info;
+RK_MPI_RGN_GetCanvasInfo(handle, &info);
+/* info.u64VirAddr 作为 uint32_t*；行 stride 用 info.u32VirWidth（像素） */
+/* 写入/绘制 canvas（透明像素写 0） */
+RK_MPI_RGN_UpdateCanvas(handle);
+
+/* 清理：先 DetachFromChn，再 Destroy；发生在 VENC 销毁前 */
+RK_MPI_RGN_DetachFromChn(handle, &venc_chn);
+RK_MPI_RGN_Destroy(handle);
+```
+
+**编程要点**
+
+- **尺寸/图层限制**：`OVERLAY_ATTR_S` 尺寸需 16 对齐；`u32Layer` 只有 0..7。
+  实测 1280×720 单块大画布不生效；720p 要拆成 2×2 个 `640×368` tile，1080p 必须
+  用 2×2 个 `960×544` tile（旧 3×3=9 个 `640×368` 会因 region/layer 限制整组
+  不显示）；640×480 默认 2 个 tile（`640×368` + `640×112`）。`osd.c` 与
+  `uvc_rve_effect.cpp` 都使用分块逻辑。
+- **像素格式/字节序**：当前 `RK_FMT_RGBA8888` 的 little-endian 内存字节序是
+  **R,G,B,A**，C 里 32-bit 字写成
+  `0xFF000000 | ((uint32_t)B << 16) | ((uint32_t)G << 8) | R`
+  （可记作 `AABBGGRR`）；如果按 `AARRGGBB` 填，红蓝互换，灰度面板看不出来。
+  透明像素写 `0x00000000`，背景 alpha 与 `u32BgAlpha/u32FgAlpha` 按要求设置；
+  `u32ClutNum/u32Clut` 仅用于特定 CLUT/BGRA 场景，不随意启用。
+- **防撕裂**：每个 tile 的 `GetCanvasInfo -> 写 canvas -> UpdateCanvas` 不是跨 tile
+  原子的。更新线程应：
+  1. 维护内容快照/脏标记，只重绘有变化的 tile（face 框按旧框/新框相交 tile 标脏）；
+  2. 先把所有脏 tile 的 canvas 写完（或准备好）；
+  3. 再连续调用 `RK_MPI_RGN_UpdateCanvas()` 提交，尽量落在同一 VENC 帧；
+  4. 固定小面板/统计面板用独立小 region（如 `432×144`/`288×96`），不要画在大 tile
+     里随全屏刷新。单线程负责同一 RGN/同一 VENC 通道的更新，避免多线程竞争写 canvas。
+- **内容策略**：人脸框只在框变化时更新；统计面板只用快照并限制频率（约 12fps）；
+  全屏效果时不要同时开全屏不透明效果 + 全屏其他 overlay 抢图层/带宽，必要时让效果
+  模式取代 face/stats OSD（当前 `uvc_process.cpp` 即如此）。
+- **释放/顺序**：停止时先 join 绘制线程，再 `DetachFromChn`/`Destroy`，最后才
+  `stopVenc`；反过来容易报 `RK_ERR_RGN_BUSY`/attach 失败或残留 overlay。
+- **画布拷贝成本**：CPU 写 RGBA 画布本身就是 4 字节/像素带宽；640×480 2 tile 约
+  1.2 MiB/帧，实测渲染 3–4ms；不要把 canvas 每帧先清零整屏再只画几个小框（用
+  dirty tile 或直接覆写），大分辨率下效果更新降帧属正常。
+
+### 10.10 CPU / NEON / 线程与音频边界
+
+**编译/运行环境**：Cortex-A7 单核（RV1106G3），32-bit ARMv7，硬浮点，
+`arm-rockchip830-linux-uclibcgnueabihf-gcc`（GCC 8.3）+ uClibc；常用编译选项
+`-O2/-O3 -march=armv7-a -mfpu=neon -mfloat-abi=hard`。`project/mk/toolchain.mk`
+统一维护工具链映射，不要为应用换 glibc/musl。
+
+**编程要点**
+
+1. **先算预算再写循环**：30fps 时每帧 33.3ms，且主链路其他工作也在同一核。对
+   1920×1080 逐像素 CPU 滤镜/拷贝通常直接超预算；优先降分辨率、ROI、抽帧或交给
+   ISP/RVE/RGN/NPU，实测数据见 §7.2.1 / §9.3。
+2. **NEON 用法**：优先让编译器向量化简单连续内存循环（`-O3`、限制别名/分支），
+   需要手写时用 `<arm_neon.h>`，按 16 字节 load/store 处理 4×float/8×int16/16×uint8；
+   uClibc 工具链已带 NEON 头。音频 BF/合成器已有 NEON 实践（参见
+   [音频栈](../topics/audio.md)/[FluidSynth RT](../topics/fluidsynth-rt.md)）；视频小图调色板 LUT
+   （256 项 32-bit 表查表）不是 NEON 强项，保持标量查表/展开即可，当前 640×480
+   渲染约 3–4ms 已可接受。
+3. **线程模型**：UVC 主流程线程负责取码流/送 USB，独立线程做 face/stats/effect/OSD；
+   线程名用 `prctl(PR_SET_NAME, "...")` 便于排查；共享数据用互斥锁/条件变量或最新
+   快照，回调只做短工作，不在回调/中断式路径里等 I/O、打印大日志或做推理。
+4. **停止与实时性**：所有线程用 `volatile`/同步变量 + join 优雅退出；不要在
+   `signal` handler 里做复杂清理；音频 RT 线程用 `SCHED_FIFO`/`mlockall`，视频
+   worker 不要随意拉满实时优先级与 RT 冲突。单核上重复的高频 `usleep`/poll 会抢
+   CPU，取帧/查询 API 本身有 timeout 时可利用阻塞接口。
+5. **日志限频**：串口/控制台输出在单核上很贵；统计/效果日志按 5s/100 帧输出一次，
+   调试完去掉每帧 INFO；保留 failure 的限频告警（`errors % 50`）。
+6. **音频是 CPU 软件链路**：BF/AINR/合成器不经过 RVE/NPU；与视频 RVE/ISP 共用
+   CPU 预算，RT 内核必须成套重建并在同一固件加载匹配的 vendor 模块（详见
+   [preempt-rt.md](../topics/preempt-rt.md)、[audio.md](../topics/audio.md)、[fluidsynth-rt.md](../topics/fluidsynth-rt.md)）。
+
+### 10.11 源码/示例索引与按需验证顺序
+
+| 能力 | 首选源码/示例 | 备注 |
+| --- | --- | --- |
+| UVC 主链路/线程/停止顺序 | `project/solutions/uvc/app/uvc_app/uvc/uvc_process.cpp` | STREAMON/OFF、线程、缓冲计数、ISP reset 总入口 |
+| ISP/RKAIQ 参数 | `uvc/isp/isp.c/.h`、`camera_control.c`、`camera_pu_control.c` | `rkuvc.ini` 参数读取；IQ 文件在 `/oem/usr/share/iqfiles` |
+| VI/VPSS/VENC | `uvc/uvc_mpi_vi.cpp`、`uvc_mpi_vpss.cpp`、`uvc_mpi_venc.cpp` | 分别封装 dev/pipe/chn、grp/chn、编码 chn |
+| RVE 小图统计 | `uvc/uvc_rve_stats.cpp` | 320×180 -> Hist -> 32 桶快照 -> OSD 小面板 |
+| RVE 实时效果 | `uvc/uvc_rve_effect.cpp` | 640×480 30fps；720p ~30fps；1080p ~14fps；自动跳过 NN/OSD |
+| RVE 25 项算子验证 | `project/app/rve_demo/` | 独立 app，`rve_demo.c` + README；接入新算子先跑它或新增用例 |
+| RGN/OSD | `uvc/osd.c`、`uvc/uvc_rve_effect.cpp` | 分块 tile、防撕裂、RGBA byte order |
+| RockIVA/RKNN | `uvc/face_detect.c` | 640×360 NV12，异步回调 + 快照；自定义 RKNN 未验证 |
+| RGA | `media/rga/.../include/rga/im2d.h`、`rga_samples/` | 当前未接入 UVC；先单测再评估是否旁路 |
+| 内存/cache | `project/app/rve_demo/rve_demo.c`、`memory-layout.md` | `RK_MPI_SYS_MmzFlushCache` 最小示例 |
+
+**接入一个新单元的推荐验证顺序**：
+
+1. 读对应驱动/头文件确认本板支持、模块加载和 `/dev` 节点；
+2. 独立 app/小图（≤320×240/640×480）验证 API 返回值、输出像素/数值与 CPU 参考；
+3. 在板端与 `S99uvc` 并发/停机切换测试，检查 `CmaAllocated`、`pd_ref`、dmesg、
+   帧率、延迟和错误日志；
+4. 接入 UVC/OSD/NPU 线程前先确定输入格式/stride/cache/生命周期，不要直接改主
+   零拷贝绑定；
+5. 更新本文件、对应专题文档和 `docs/reference/troubleshooting.md`，再提交。
 
 ---
 

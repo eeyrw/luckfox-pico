@@ -67,7 +67,7 @@
 
 - [常见问题与排错](reference/troubleshooting.md)：按现象查原因；新手遇到报错先查这里。
 - [内存布局与 CMA 预留](reference/memory-layout.md)：为什么 256M 板子普通可用内存约 180M、`rk_dma_heap_cma` 和 `CONFIG_CMA_INACTIVE` 的关系。
-- [SoC 加速器选型与最佳实践](reference/soc-acceleration-best-practices.md)：ISP/VI/VPSS/VENC/RGA/RVE/NPU/RGN 分工、内存缓存、实时性预算和验证清单。
+- [SoC 加速器选型与最佳实践](reference/soc-acceleration-best-practices.md)：ISP/VI/VPSS/VENC/RGA/RVE/NPU/RGN 分工、内存缓存、实时性预算、验证清单，以及 §10 各单元源码入口、API 调用顺序、关键参数和编程坑详解。
 - [构建流程详解](reference/build-flow.md)：每个构建阶段的输入、输出、中间目录和 stage stamp。
 - [project/ 目录说明](reference/project-layout.md)：`project/` 下脚本、配置和方案目录。
 - [sysdrv/ 目录说明](reference/sysdrv-layout.md)：`sysdrv/` 下内核、U-Boot、驱动和工具。
