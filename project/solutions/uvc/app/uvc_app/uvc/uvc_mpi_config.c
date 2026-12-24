@@ -198,6 +198,13 @@ static int parse_check_uvc_common_cfg(cJSON *root, UVC_MPI_CFG *mpiCfg,
             strstr(child_item->valuestring, "on") ? 1 : 0;
         commonCfg->change |= MPI_UVC_COMMON_CFG_UVC_ENABLE_VPSS;
       }
+      child_item = cJSON_GetObjectItem(child_property_param,
+                                       "rve_edge_enable");
+      if (child_item) {
+        commonCfg->rve_edge_enable =
+            strstr(child_item->valuestring, "on") ? 1 : 0;
+        commonCfg->change |= MPI_UVC_COMMON_CFG_RVE_EDGE_ENABLE;
+      }
       LOG_INFO("uvc common change:0x%x\n", commonCfg->change);
     }
   }
@@ -1506,6 +1513,7 @@ void uvc_mpi_cfg_set_default(UVC_MPI_CFG *mpiCfg) {
   mpiCfg->common_cfg.geometric_output_den = 1;
   mpiCfg->common_cfg.geometric_output_num = 1;
   mpiCfg->common_cfg.uvc_enable_vpss = 0;
+  mpiCfg->common_cfg.rve_edge_enable = 0;
   // vi_cfg uvc
   mpiCfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].change = MPI_VI_CFG_CHANGE_ALL;
   mpiCfg->vi_cfg[MPI_VI_CHANNEL_TYPE_UVC].dev_id = 0;

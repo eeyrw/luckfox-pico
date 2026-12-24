@@ -163,6 +163,34 @@ VLC 3.0.23 默认可打开 H264，但不建议强行 `--live-caching=0 --clock-j
 - 相关配置在 `uvc_mpi_cfg.conf`：`nn_enable=on`、VI NN channel 2、`osd_cfg.enable=on`、
   VENC `channel_id=0`。
 
+## 4.2 可选的 RVE Sobel 边缘检测
+
+`rk_mpi_uvc` 已接入可选的 RVE 边缘检测路径（默认关闭，定义在
+`uvc/uvc_rve_edge.cpp`）。开启后视频链路变为：
+
+```text
+VI (NV12) -> VPSS 用户态取帧 -> RVE Sobel（S16 H/V）
+    -> CPU 合成 |H|+|V| 到 Y 平面、UV=128 -> VENC -> UVC
+```
+
+- 配置：把 `/oem/usr/share/uvc_mpi_cfg.conf` 中
+  `common_cfg.property.param_init.rve_edge_enable` 改为 `"on"`，然后
+  `/etc/init.d/S99uvc restart`；也可在手动启动时用环境变量 `UVC_RVE_EDGE=1`
+  覆盖配置。恢复普通画面改回 `"off"` 并重启即可。
+- 该模式下 VPSS 不再直接绑定 VENC，`u32Depth` 至少为 3，由应用取帧、调用
+  `RK_MPI_IVE_Sobel`（3x3 Sobel，`IVE_SOBEL_OUT_CTRL_BOTH`，S16 输出），再把
+  梯度幅值裁剪到 `0..255` 写入 NV12 的 Y 平面；输出画面是黑底白边的灰度边缘图，
+  不是原始彩色画面（UVC 仍协商 MJPEG/H264/H265）。
+- 2026-12-24 在 Pro Max UVC solution 固件上实测：640×480 MJPEG 与 H264 均能
+  正常出流并看到清晰边缘；`/tmp/app.log` 中 `rve edge: frame N done in X ms`
+  显示 RVE+CPU 合成约 6–10 ms/帧（首帧约 24 ms），连续抓 60 帧 MJPEG 耗时约
+  2.26 s（约 26 fps，主机请求 30 fps）；期间 `total_int_cnt` 逐帧递增、
+  `pd_ref = 0`、dmesg 无 timeout/error。
+- 1280×720/1920×1080 下 CPU 合成像素数显著增加，实时余量更小；建议先用
+  640×480 验证。该模式会占用 RVE 且增加 CPU 负载，UVC+CDC-NCM+ADB、RockIVA
+  人脸检测和 OSD 仍可共存。
+- 驱动/算子能力与寄存器注意事项见 [RKIVE / RVE 调研与实测记录](ive-rve.md)。
+
 ## 5. 图像发暗 / 噪点大 / 颜色异常
 
 现象：反复开关 UVC 后画面变暗、灰绿、噪点多；`/proc/rkisp-vir0` 中 `GAMMA_OUT`、

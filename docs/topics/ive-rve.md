@@ -238,7 +238,9 @@ rm -f /root/data/stream/rocker_640x360_f300.yuv \
 ### 3.5 当前可用结论
 
 - **RVE 在当前固件上可用**，可优先用于直方图、ST corner、NCC 等固定功能算子；
-  更复杂的实时链路是否值得放到 RVE，需再测延迟、DDR 带宽与 CPU 占用。
+  UVC 应用已接入可选的 RVE Sobel 边缘检测模式（默认关闭，640×480 实测约
+  6–10 ms/帧），详见 [UVC 应用试跑指南的 RVE 边缘检测一节](uvc-app.md)。
+  更复杂的实时链路是否值得放到 RVE，仍需按场景测延迟、DDR 带宽与 CPU 占用。
 - 不要因为 `/proc/rve/scheduler_status` 里 `rd_bandwidth`/`wr_bandwidth` 显示 0
   就误判“没有 AXI 事务”：`MONITOR` 调试开关默认关闭，这些统计通常不更新；
   以任务是否完成、`pu32Hist`/角点结果、`total_int_cnt` 和 dmesg 为准。

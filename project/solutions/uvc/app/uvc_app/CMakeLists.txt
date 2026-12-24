@@ -36,6 +36,7 @@ set(LIB_SOURCE
     uvc/uvc_mpi_venc.cpp
     uvc/uvc_mpi_vi.cpp
     uvc/uvc_mpi_vpss.cpp
+    uvc/uvc_rve_edge.cpp
     uvc/uevent.c
     uvc/uvc_configfs.c
     uvc/camera_control.c
@@ -76,6 +77,7 @@ set(RK_MPI_UVC_DEPENDENT_LIBS
     librkaudio_detect.a
     libaec_bf_process.a
     librga.a
+    rve
 )
     message(STATUS "RK_ENABLE_FASTBOOT is enabled.")
 else()
@@ -86,6 +88,7 @@ else()
         rockit
         rockiva
         rknnmrt
+        rve
     )
     message(STATUS "RK_ENABLE_FASTBOOT is disabled.")
 endif()
