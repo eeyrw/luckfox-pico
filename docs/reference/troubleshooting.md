@@ -300,17 +300,22 @@ RGN/OSD 两套独立问题。记录如下，后续不要重复排查。
     组合在该 vendor 版本上不作为最终方案。
 - 当前实现：
   - 画布改用 `RK_FMT_RGBA8888`、VENC `channel_id=0`；
-  - 按 `640x368` 分块覆盖 1280x720（2x2 共 4 个 region，每块独立 RGBA canvas），
-    1920x1080 时自动按同规则扩展为多块（`OSD_MAX_TILES=16` 足够覆盖当前
-    480p/720p/1080p 输出）；
+  - 按 `640x368` 分块覆盖 1280x720（2x2 共 4 个 region，每块独立 RGBA canvas）；
+    1920x1080 实际必须用 2x2 共 4 个 `960x544` region：旧实现按同规则扩成
+    3x3=9 个 `640x368` tile 时，虽然 `/dev/mpi/vrgn` 能看到 9 个 OVERLAY 和
+    attach、日志无报错，但主机抓帧完全不显示叠加；根因是 vendor RGN/VENC
+    对 overlay region/layer 的实际支持有限（`u32Layer` 只有 0..7，旧代码还有
+    `handle % 8` 回绕），不是 RGA 画框能力或线程/格式问题。改成 4 个较大
+    tile 后 1920x1080 面板/测试框均可显示。
   - 每帧把所有 tile 的 canvas 清零后按全局坐标把检测框边框裁剪绘制到相交 tile，
     再逐个 `RK_MPI_RGN_UpdateCanvas`；
   - `UVC_FACE_TEST_BOX=1` 时在无人脸情况下画固定框验证链路；`UVC_FACE_TEST_FULL`
     调试填充已移除。
 - 底片验证：抓取 `ffmpeg -f v4l2 -input_format mjpeg -video_size 1280x720
   -i /dev/video0 -t 3 -c:v copy out.avi`，取 `-ss 2` 帧检查白框/满屏验证，不要只看
-  第一帧。当前 1280x720 实测 4 tile 全白覆盖 100%、测试框边缘位置正确；正常模式
-  无人脸时 `face overlay: 0 face(s)` 不破坏画面。
+  第一帧。当前 1280x720 实测 4 tile 覆盖正常、测试框边缘位置正确；正常模式
+  无人面时 `face overlay: 0 face(s)` 不破坏画面。当前 `osd.c` 对 1920x1080 使用
+  2x2 `960x544`（4 tile），RVE 统计面板在 640/720/1080p MJPEG 下均实测可见。
 
 ## 16. 编译系统审计后的注意事项（2026-12）
 

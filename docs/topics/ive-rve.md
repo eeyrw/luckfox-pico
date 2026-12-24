@@ -238,8 +238,9 @@ rm -f /root/data/stream/rocker_640x360_f300.yuv \
 ### 3.5 当前可用结论
 
 - **RVE 在当前固件上可用**，可优先用于直方图、ST corner、NCC 等固定功能算子；
-  UVC 应用已接入可选的 RVE Sobel 边缘检测模式（默认关闭，640×480 实测约
-  6–10 ms/帧），详见 [UVC 应用试跑指南的 RVE 边缘检测一节](uvc-app.md)。
+  UVC 应用已接入小分辨率 VI 通道 + RVE Hist 统计 + OSD 直方图叠加（默认开启，
+  320×180 统计约 0–5 ms/次，约 12 fps 刷新快照），详见
+  [UVC 应用试跑指南的 RVE 统计叠加一节](uvc-app.md)。
   更复杂的实时链路是否值得放到 RVE，仍需按场景测延迟、DDR 带宽与 CPU 占用；
   与其他 SoC 加速器的分工与性能/内存规范见
   [SoC 加速器选型与最佳实践](../reference/soc-acceleration-best-practices.md)。

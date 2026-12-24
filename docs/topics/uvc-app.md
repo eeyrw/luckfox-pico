@@ -155,40 +155,45 @@ VLC 3.0.23 默认可打开 H264，但不建议强行 `--live-caching=0 --clock-j
 - 模型：RockIVA RV1106 PFP `object_detection_pfp.data`，部署在
   `/oem/usr/share/rockiva/`；初始化后从 VI NN channel 2（640x360 NV12）抓帧推理，
   约 10 fps，结果写成线程安全快照。
-- OSD：VENC channel 0 上使用 `RK_FMT_RGBA8888` overlay，按 `640x368` 分块为
-  2x2 共 4 个 RGN region 覆盖 1280x720 屏幕；当前 vendor RGN 对单个 1280x720 大画布
-  不生效，分块后正常显示。每个检测框按 tile 裁剪后绘制白框，约 25 fps 刷新。
+- OSD：VENC channel 0 上使用 `RK_FMT_RGBA8888` overlay，分块为独立 RGN region
+  覆盖画面：640×480/1280×720 使用 `<=640×368` tile（720p 为 2x2 共 4 块）；
+  1920×1080 使用 2x2 共 4 块 `960×544` tile。当前 vendor RGN 对单个 1280×720
+  大画布以及 1080p 的 3x3=9 个 tile 不生效（layer 0..7 及实际 region 限制），
+  4 个 tile 的分块方案已验证正常。每个检测框按 tile 裁剪后绘制白框，约 25 fps 刷新。
 - 调试：`UVC_FACE_TEST_BOX=1` 在无人脸时画一个固定测试框，便于验证链路。
 - 相机较暗/无真实人脸时只验证推理与测试框；真实人脸框需把镜头对准人脸。
 - 相关配置在 `uvc_mpi_cfg.conf`：`nn_enable=on`、VI NN channel 2、`osd_cfg.enable=on`、
   VENC `channel_id=0`。
 
-## 4.2 可选的 RVE Sobel 边缘检测
+## 4.2 VI 小分辨率 + RVE 统计 + OSD 实时显示
 
-`rk_mpi_uvc` 已接入可选的 RVE 边缘检测路径（默认关闭，定义在
-`uvc/uvc_rve_edge.cpp`）。开启后视频链路变为：
+`rk_mpi_uvc` 已接入小分辨率 VI 通道 + RVE 直方图统计 + 画面实时叠加
+（定义在 `uvc/uvc_rve_stats.cpp`，默认开启；之前的 Sobel 边缘检测实验已移除，
+不再接入 UVC）。链路为：
 
 ```text
-VI (NV12) -> VPSS 用户态取帧 -> RVE Sobel（S16 H/V）
-    -> CPU 合成 |H|+|V| 到 Y 平面、UV=128 -> VENC -> UVC
+VI 主通道(UVC/VPSS/VENC 零拷贝保持原分辨率)
+VI 小分辨率统计通道 (320×180 NV12, 2 buffer)
+    -> RVE Hist（约 12 fps，取 Y 平面）
+    -> 32-bucket 统计快照（RVE total_int_cnt 逐帧递增）
+    -> OSD RGBA tile 直方图面板（左上角，暗底白条+均值线）-> VENC -> UVC
 ```
 
-- 配置：把 `/oem/usr/share/uvc_mpi_cfg.conf` 中
-  `common_cfg.property.param_init.rve_edge_enable` 改为 `"on"`，然后
-  `/etc/init.d/S99uvc restart`；也可在手动启动时用环境变量 `UVC_RVE_EDGE=1`
-  覆盖配置。恢复普通画面改回 `"off"` 并重启即可。
-- 该模式下 VPSS 不再直接绑定 VENC，`u32Depth` 至少为 3，由应用取帧、调用
-  `RK_MPI_IVE_Sobel`（3x3 Sobel，`IVE_SOBEL_OUT_CTRL_BOTH`，S16 输出），再把
-  梯度幅值裁剪到 `0..255` 写入 NV12 的 Y 平面；输出画面是黑底白边的灰度边缘图，
-  不是原始彩色画面（UVC 仍协商 MJPEG/H264/H265）。
-- 不同分辨率实测（MJPEG，主机请求 30 fps）：
-  - 640×480：约 6–10 ms/帧，连续抓 60 帧约 2.26 s（约 26 fps）；
-  - 1280×720：约 17–25 ms/帧，连续抓 60 帧约 2.49 s（扣除启动后约 30 fps）；
-  - 1920×1080：约 50–70 ms/帧，稳态约 15–18 fps，能正常出边缘画面且无 RVE
-    timeout/OOM，但达不到 1080p30。
-  当前瓶颈是用户态逐像素合成 `|H|+|V|` 与填 UV 的 CPU 开销，不是 RVE 超时。
-  需要 1080p30 时应先降分辨率处理、优化 CPU 合成（NEON/裁剪 ROI）或改走
-  RVE 直接输出路径；当前已验证的组合以 640×480 最稳妥。
+- 配置：`/oem/usr/share/uvc_mpi_cfg.conf` 的
+  `common_cfg.property.param_init.rve_stats_enable`，默认 `"on"`；改为 `"off"`
+  可关闭直方图面板，也可用环境变量 `UVC_RVE_STATS=0/1` 临时覆盖。修改后
+  `/etc/init.d/S99uvc restart`。
+- 统计通道：`rve_stats_start()` 自动在 VI 通道 0..3 中选择 UVC/NN 未占用的通道
+  （当前 UVC=1、NN=2，实际选中 VI 通道 0），配置 320×180、NV12、2 buffer；
+  `RK_MPI_IVE_Hist` 输出 256×`U32`，统计线程合并为 32 条柱状图并约 80ms
+  更新快照一次。实测 320×180 Hist 约 0–5 ms/次（多数 0–2 ms），主链路
+  640×480 / 1280×720 / 1920×1080 MJPEG 均可同时正常出流，`pd_ref=0`、无 RVE timeout。
+- OSD 面板：左上角固定区域（640p 约 280×86，720p/1080p 约 420×130），
+  32 根柱状条和白色均值线；原先有 `rve_stats_enable` 时 `osd_cfg.enable` 必须为
+  `on` 才会创建 RGN。关闭 OSD 配置时只跳过统计叠加。
+- 1080p 注意：OSD tile 逻辑对 1080p 使用 2x2 `960×544`（4 个 region），而不是
+  3x3 `640×368`（9 个 region）；9 个 region 会超过 RGN layer 0..7 及 vendor
+  VENC 实际叠加限制，整组 overlay 不生效。4 tile 方案 1080p 已实测可见。
 - 驱动/算子能力与寄存器注意事项见 [RKIVE / RVE 调研与实测记录](ive-rve.md)；
   SoC 加速器统一选型、内存与实时性最佳实践见
   [SoC 加速器选型与最佳实践](../reference/soc-acceleration-best-practices.md)。

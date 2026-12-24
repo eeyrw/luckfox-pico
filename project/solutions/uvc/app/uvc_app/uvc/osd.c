@@ -11,6 +11,7 @@
 
 #include "osd.h"
 #include "face_detect.h"
+#include "uvc_rve_stats.h"
 #include "uvc_log.h"
 
 #include <pthread.h>
@@ -113,7 +114,88 @@ static void draw_box_on_tile(uint32_t *base, uint32_t stride, uint32_t ch,
                     x1 - thickness, top_end, x1, bottom_start, OSD_BOX_PIXEL);
 }
 
+static void draw_rve_stats_on_tile(uint32_t *base, uint32_t stride, uint32_t ch,
+                                   const OsdTile *tile,
+                                   const UvcRveStatsSnapshot *stats) {
+  int pw = g_width >= 1280 ? 420 : 280;
+  int ph = g_height >= 720 ? 130 : 86;
+  int x0 = 12;
+  int y0 = 12;
+  int x1 = x0 + pw;
+  int y1 = y0 + ph;
+  if (x0 < 0)
+    x0 = 0;
+  if (y0 < 0)
+    y0 = 0;
+  if (x1 > g_width)
+    x1 = g_width;
+  if (y1 > g_height)
+    y1 = g_height;
+  if (x1 - x0 < 40 || y1 - y0 < 24)
+    return;
+
+  const uint32_t panel_color = 0xFF181818u;
+  /* Top-left panel stays in tile 0 on every resolution. */
+  const uint32_t border_color = 0xFF707070u;
+  const uint32_t bar_color = 0xFFE0E0E0u;
+  const uint32_t mean_color = 0xFFFFFFFFu;
+  fill_rect_clipped(base, stride, ch, tile->w, tile->x, tile->y, x0, y0, x1,
+                    y1, panel_color);
+  fill_rect_clipped(base, stride, ch, tile->w, tile->x, tile->y, x0, y0, x1,
+                    y0 + 1, border_color);
+  fill_rect_clipped(base, stride, ch, tile->w, tile->x, tile->y, x0, y1 - 1,
+                    x1, y1, border_color);
+  fill_rect_clipped(base, stride, ch, tile->w, tile->x, tile->y, x0, y0,
+                    x0 + 1, y1, border_color);
+  fill_rect_clipped(base, stride, ch, tile->w, tile->x, tile->y, x1 - 1, y0,
+                    x1, y1, border_color);
+
+  int inner_x0 = x0 + 6;
+  int inner_y0 = y0 + 6;
+  int inner_x1 = x1 - 6;
+  int inner_y1 = y1 - 7;
+  int inner_w = inner_x1 - inner_x0;
+  int inner_h = inner_y1 - inner_y0;
+  if (inner_w <= 0 || inner_h <= 0)
+    return;
+
+  uint32_t max_val = stats->bar_max ? stats->bar_max : 1;
+  int slot = inner_w / UVC_RVE_HIST_BARS;
+  if (slot < 2)
+    slot = 2;
+  int bar_w = slot > 1 ? slot - 1 : 1;
+  for (int i = 0; i < UVC_RVE_HIST_BARS; i++) {
+    int bx0 = inner_x0 + i * slot;
+    if (bx0 >= inner_x1)
+      break;
+    int bx1 = bx0 + bar_w;
+    if (bx1 > inner_x1)
+      bx1 = inner_x1;
+    int bh = (int)((uint64_t)stats->bars[i] * (uint64_t)inner_h / max_val);
+    if (bh < 1 && stats->bars[i] > 0)
+      bh = 1;
+    if (bh > inner_h)
+      bh = inner_h;
+    if (bh > 0)
+      fill_rect_clipped(base, stride, ch, tile->w, tile->x, tile->y, bx0,
+                        inner_y1 - bh, bx1, inner_y1, bar_color);
+  }
+
+  int mx = inner_x0 +
+           (int)((uint64_t)stats->mean * (uint64_t)(inner_w - 1) / 255);
+  if (mx >= inner_x1)
+    mx = inner_x1 - 1;
+  fill_rect_clipped(base, stride, ch, tile->w, tile->x, tile->y, mx, inner_y0,
+                    mx + 2 > inner_x1 ? inner_x1 : mx + 2, inner_y1,
+                    mean_color);
+}
+
 static int osd_update_canvas(const UvcFaceSnapshot *snap, int count) {
+  UvcRveStatsSnapshot stats;
+  memset(&stats, 0, sizeof(stats));
+  rve_stats_get_latest(&stats);
+  int show_stats = rve_stats_is_running() && stats.frame_count > 0;
+
   for (int t = 0; t < g_tile_count; t++) {
     const OsdTile *tile = &g_tiles[t];
     RGN_CANVAS_INFO_S info;
@@ -141,6 +223,8 @@ static int osd_update_canvas(const UvcFaceSnapshot *snap, int count) {
       int y1 = box->y2 * g_height / 10000;
       draw_box_on_tile(base, stride, ch, tile, x0, y0, x1, y1, g_line_px);
     }
+    if (show_stats)
+      draw_rve_stats_on_tile(base, stride, ch, tile, &stats);
 
     ret = RK_MPI_RGN_UpdateCanvas(tile->handle);
     if (ret != RK_SUCCESS)
@@ -217,16 +301,24 @@ static void osd_destroy_tiles(void) {
 static int osd_create_tiles(void) {
   int fw = (g_width + 15) & ~15;
   int fh = (g_height + 15) & ~15;
+  int tile_w = OSD_TILE_W;
+  int tile_h = OSD_TILE_H;
+  if (g_width > 1280 && g_height > 720) {
+    /* 2x2=4 tiles for 1080p; 9 smaller tiles exceed the working VENC/RGN
+     * overlay-layer setup (layers 0..7) and the overlay is not applied. */
+    tile_w = 960;
+    tile_h = 544;
+  }
   int idx = 0;
 
-  for (int ty = 0; ty < fh; ty += OSD_TILE_H) {
+  for (int ty = 0; ty < fh; ty += tile_h) {
     int th = fh - ty;
-    if (th > OSD_TILE_H)
-      th = OSD_TILE_H;
-    for (int tx = 0; tx < fw; tx += OSD_TILE_W) {
+    if (th > tile_h)
+      th = tile_h;
+    for (int tx = 0; tx < fw; tx += tile_w) {
       int tw = fw - tx;
-      if (tw > OSD_TILE_W)
-        tw = OSD_TILE_W;
+      if (tw > tile_w)
+        tw = tile_w;
       if (idx >= OSD_MAX_TILES) {
         LOG_ERROR("face osd: too many tiles for %dx%d\n", g_width, g_height);
         goto fail;
@@ -276,8 +368,8 @@ static int osd_create_tiles(void) {
   }
 
   g_tile_count = idx;
-  LOG_INFO("face osd: %d tile(s) %dx%d region, VENC chn %d\n", g_tile_count,
-           OSD_TILE_W, OSD_TILE_H, g_chn.s32ChnId);
+  LOG_INFO("face osd: %d tile(s) <=%dx%d region, VENC chn %d\n", g_tile_count,
+           tile_w, tile_h, g_chn.s32ChnId);
   return 0;
 
 fail:

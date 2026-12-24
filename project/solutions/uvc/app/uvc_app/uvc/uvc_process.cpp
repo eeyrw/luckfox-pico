@@ -36,7 +36,7 @@
 #include "uvc_mpi_venc.h"
 #include "uvc_mpi_vi.h"
 #include "uvc_mpi_vpss.h"
-#include "uvc_rve_edge.h"
+#include "uvc_rve_stats.h"
 #include "uvc_video.h"
 
 #include "uvc_log.h"
@@ -64,7 +64,6 @@ typedef enum _UVC_FMT_TYPE {
   UVC_FMT_TYPE_VI_VENC_UVC,        // now only run VI_VPSS_VENC_UVC
   UVC_FMT_TYPE_VI_VPSS_UVC,
   UVC_FMT_TYPE_VI_VPSS_VENC_UVC,
-  UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC,
   UVC_FMT_TYPE_MAX,
 } UVCFmtType;
 
@@ -224,7 +223,6 @@ void _uvc_process_release_frame(UVCProcessCtx *ctx, void *frame) {
     break;
   case UVC_FMT_TYPE_VI_VENC_UVC:
   case UVC_FMT_TYPE_VI_VPSS_VENC_UVC:
-  case UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC:
     ctx->vencTempInfo.stReleaseVencFrame.pstPack->pMbBlk = blk;
     RK_MPI_VENC_ReleaseStream(ctx->vencChnCtx.channelId,
                               &ctx->vencTempInfo.stReleaseVencFrame);
@@ -479,9 +477,9 @@ int UVCProcess::configProcess(UVC_CTRL_INFO uvcCtrlInfo) {
       ctx->mUvcCfg.venc_cfg.common_cfg.change |=
           MPI_VENC_COMMON_CFG_CHANGE_CREATE;
     }
-    const char *rve_edge_env = getenv("UVC_RVE_EDGE");
-    if (rve_edge_env && atoi(rve_edge_env) != 0)
-      ctx->mUvcCfg.common_cfg.rve_edge_enable = 1;
+    const char *rve_stats_env = getenv("UVC_RVE_STATS");
+    if (rve_stats_env && rve_stats_env[0])
+      ctx->mUvcCfg.common_cfg.rve_stats_enable = atoi(rve_stats_env) != 0;
     clock_gettime(CLOCK_MONOTONIC, &now_tm);
     now_time_us = now_tm.tv_sec * 1000000LL + now_tm.tv_nsec / 1000; // us
     use_time_us = now_time_us - last_time_us;
@@ -513,12 +511,7 @@ int UVCProcess::configProcess(UVC_CTRL_INFO uvcCtrlInfo) {
           ctx->mUvcCfg.vpss_cfg[MPI_VPSS_CHANNEL_TYPE_UVC].buf_cnt;
       break;
     case V4L2_PIX_FMT_MJPEG:
-      if (ctx->mUvcCfg.common_cfg.rve_edge_enable) {
-        ctx->mFmtType = UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC;
-        ctx->mUvcBuffCount =
-            ctx->mUvcCfg.venc_cfg.mjpeg_cfg.buf_cnt +
-            ctx->mUvcCfg.vpss_cfg[MPI_VPSS_CHANNEL_TYPE_UVC].buf_cnt;
-      } else if (ctx->mUvcCfg.common_cfg.uvc_enable_vpss) {
+      if (ctx->mUvcCfg.common_cfg.uvc_enable_vpss) {
           ctx->mFmtType = UVC_FMT_TYPE_VI_VPSS_VENC_UVC;
           ctx->mUvcBuffCount =
               ctx->mUvcCfg.venc_cfg.mjpeg_cfg.buf_cnt +
@@ -530,12 +523,7 @@ int UVCProcess::configProcess(UVC_CTRL_INFO uvcCtrlInfo) {
       ctx->vencTempInfo.force_idr_cnt = 0;
       break;
     case V4L2_PIX_FMT_H264:
-      if (ctx->mUvcCfg.common_cfg.rve_edge_enable) {
-        ctx->mFmtType = UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC;
-        ctx->mUvcBuffCount =
-            ctx->mUvcCfg.venc_cfg.h264_cfg.buf_cnt +
-            ctx->mUvcCfg.vpss_cfg[MPI_VPSS_CHANNEL_TYPE_UVC].buf_cnt;
-      } else if (ctx->mUvcCfg.common_cfg.uvc_enable_vpss) {
+      if (ctx->mUvcCfg.common_cfg.uvc_enable_vpss) {
         ctx->mFmtType = UVC_FMT_TYPE_VI_VPSS_VENC_UVC;
         ctx->mUvcBuffCount =
             ctx->mUvcCfg.venc_cfg.h264_cfg.buf_cnt +
@@ -551,12 +539,7 @@ int UVCProcess::configProcess(UVC_CTRL_INFO uvcCtrlInfo) {
 
       break;
     case V4L2_PIX_FMT_H265:
-      if (ctx->mUvcCfg.common_cfg.rve_edge_enable) {
-        ctx->mFmtType = UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC;
-        ctx->mUvcBuffCount =
-            ctx->mUvcCfg.venc_cfg.h265_cfg.buf_cnt +
-            ctx->mUvcCfg.vpss_cfg[MPI_VPSS_CHANNEL_TYPE_UVC].buf_cnt;
-      } else if (ctx->mUvcCfg.common_cfg.uvc_enable_vpss) {
+      if (ctx->mUvcCfg.common_cfg.uvc_enable_vpss) {
         ctx->mFmtType = UVC_FMT_TYPE_VI_VPSS_VENC_UVC;
         ctx->mUvcBuffCount =
             ctx->mUvcCfg.venc_cfg.h265_cfg.buf_cnt +
@@ -592,11 +575,6 @@ int UVCProcess::configProcess(UVC_CTRL_INFO uvcCtrlInfo) {
       configVenc();
       break;
     case UVC_FMT_TYPE_VI_VPSS_VENC_UVC:
-      configVi();
-      configVpss();
-      configVenc();
-      break;
-    case UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC:
       configVi();
       configVpss();
       configVenc();
@@ -690,17 +668,6 @@ int UVCProcess::startProcess() {
     bindViVpss();
     bindVpssVenc();
     break;
-  case UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC:
-    if (uvc_rve_edge_init(ctx->mUvcCfg.uvc_cfg.width,
-                          ctx->mUvcCfg.uvc_cfg.height) != 0) {
-      LOG_ERROR("rve edge: init failed\n");
-      return -1;
-    }
-    startVi();
-    startVpss();
-    startVenc();
-    bindViVpss();
-    break;
   default:
     LOG_ERROR("not support this type:%d\n", ctx->mFmtType);
     break;
@@ -714,6 +681,15 @@ int UVCProcess::startProcess() {
 
   if (ctx->mUvcCfg.osd_cfg.enable)
     osd_start(&ctx->mUvcCfg);
+
+  if (ctx->mUvcCfg.common_cfg.rve_stats_enable) {
+    if (ctx->mUvcCfg.osd_cfg.enable) {
+      if (rve_stats_start(&ctx->mUvcCfg) != 0)
+        LOG_ERROR("rve stats: start failed\n");
+    } else {
+      LOG_WARN("rve stats: osd_cfg.enable is off, skip stats overlay\n");
+    }
+  }
 
   return 0;
 }
@@ -730,6 +706,9 @@ int UVCProcess::stopProcess() {
 
   if (ctx->mUvcCfg.common_cfg.nn_enable)
     face_detect_stop();
+
+  if (ctx->mUvcCfg.common_cfg.rve_stats_enable)
+    rve_stats_stop();
 
   if (ctx->mUvcCfg.osd_cfg.enable)
     osd_stop(&ctx->mUvcCfg);
@@ -760,13 +739,6 @@ int UVCProcess::stopProcess() {
     stopVenc();
     stopVpss();
     stopVi();
-    break;
-  case UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC:
-    unBindViVpss();
-    stopVenc();
-    stopVpss();
-    stopVi();
-    uvc_rve_edge_deinit();
     break;
   default:
     LOG_ERROR("not support this type:%d\n", ctx->mFmtType);
@@ -833,7 +805,6 @@ UVC_RET_TYPE dequeue_uvc_buf(UVCProcessCtx *ctx, void *frame) {
       break;
     case UVC_FMT_TYPE_VI_VENC_UVC:
     case UVC_FMT_TYPE_VI_VPSS_VENC_UVC:
-    case UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC:
       vencFrame = reinterpret_cast<VENC_STREAM_S *>(frame);
       uvc_buf.frame = reinterpret_cast<void *>(vencFrame->pstPack->pMbBlk);
       uvc_buf.buffer = RK_MPI_MB_Handle2VirAddr(
@@ -856,8 +827,8 @@ UVC_RET_TYPE dequeue_uvc_buf(UVCProcessCtx *ctx, void *frame) {
     if (ctx->mUvcCfg.common_cfg.uvc_debug) {
       if (ctx->mUvcDebug.pDebugFile && ctx->mUvcCfg.common_cfg.uvc_debug_cnt) {
         if (ctx->mFmtType != UVC_FMT_TYPE_VI_VENC_UVC &&
-            ctx->mFmtType != UVC_FMT_TYPE_VI_VPSS_VENC_UVC &&
-            ctx->mFmtType != UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC)
+            ctx->mFmtType !=
+                UVC_FMT_TYPE_VI_VPSS_VENC_UVC) // venc will flush cache
           RK_MPI_SYS_MmzFlushCache((MB_BLK)uvc_buf.frame, RK_TRUE);
         fwrite(uvc_buf.buffer, 1, uvc_buf.size, ctx->mUvcDebug.pDebugFile);
         ctx->mUvcDebug.debugCnt++;
@@ -876,8 +847,8 @@ UVC_RET_TYPE dequeue_uvc_buf(UVCProcessCtx *ctx, void *frame) {
         if (ctx->mUvcDebug.pDebugFile) {
           LOG_INFO("debug out file open\n");
           if (ctx->mFmtType != UVC_FMT_TYPE_VI_VENC_UVC &&
-              ctx->mFmtType != UVC_FMT_TYPE_VI_VPSS_VENC_UVC &&
-              ctx->mFmtType != UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC)
+              ctx->mFmtType !=
+                  UVC_FMT_TYPE_VI_VPSS_VENC_UVC) // venc will flush cache
             RK_MPI_SYS_MmzFlushCache((MB_BLK)uvc_buf.frame, RK_TRUE);
           fwrite(uvc_buf.buffer, 1, uvc_buf.size, ctx->mUvcDebug.pDebugFile);
           ctx->mUvcDebug.debugCnt = 1;
@@ -1034,61 +1005,6 @@ static UVC_RET_TYPE uvc_out_venc_process(UVCProcessCtx *ctx) {
   return ret;
 }
 
-static UVC_RET_TYPE uvc_out_rve_venc_process(UVCProcessCtx *ctx) {
-  RK_S32 s32Ret;
-  UVC_RET_TYPE ret = UVC_RET_WAT;
-
-  queue_uvc_buf(ctx);
-  if (!ctx->mUvcBuf) {
-    LOG_DEBUG("uvc_buffer_write_get null buff\n");
-    usleep(2 * 1000);
-    return ret;
-  }
-
-  VIDEO_FRAME_INFO_S vpssFrame;
-  memset(&vpssFrame, 0, sizeof(vpssFrame));
-  s32Ret = RK_MPI_VPSS_GetChnFrame(ctx->vpssChnCtx.group,
-                                   ctx->vpssChnCtx.channelId, &vpssFrame, 33);
-  if (s32Ret != RK_SUCCESS) {
-    LOG_DEBUG("rve edge: get vpss timeout:0x%x\n", s32Ret);
-    return ret;
-  }
-
-  uint64_t pts = vpssFrame.stVFrame.u64PTS;
-  uint32_t time_ref = vpssFrame.stVFrame.u32TimeRef;
-  VIDEO_FRAME_INFO_S edgeFrame;
-  memset(&edgeFrame, 0, sizeof(edgeFrame));
-  s32Ret = uvc_rve_edge_run(&vpssFrame, &edgeFrame);
-  RK_MPI_VPSS_ReleaseChnFrame(ctx->vpssChnCtx.group,
-                              ctx->vpssChnCtx.channelId, &vpssFrame);
-  if (s32Ret != RK_SUCCESS) {
-    return ret;
-  }
-  edgeFrame.stVFrame.u64PTS = pts;
-  edgeFrame.stVFrame.u32TimeRef = time_ref;
-
-  s32Ret = RK_MPI_VENC_SendFrame(ctx->vencChnCtx.channelId, &edgeFrame, -1);
-  uvc_rve_edge_release(&edgeFrame);
-  if (s32Ret != RK_SUCCESS) {
-    LOG_ERROR("rve edge: VENC_SendFrame failed 0x%x\n", s32Ret);
-    return UVC_RET_ERR;
-  }
-
-  s32Ret = RK_MPI_VENC_GetStream(ctx->vencChnCtx.channelId,
-                                 &ctx->vencTempInfo.stVencFrame, 33);
-  if (s32Ret == RK_SUCCESS) {
-    ret = dequeue_uvc_buf(ctx, (void *)&ctx->vencTempInfo.stVencFrame);
-    ctx->vencTempInfo.recvCnt++;
-  } else if (s32Ret == RK_ERR_VENC_NOT_CONFIG) {
-    LOG_ERROR("venc chn:%d not config\n", ctx->vencChnCtx.channelId);
-    ret = UVC_RET_ERR;
-  } else {
-    LOG_DEBUG("rve edge: get venc timeout:0x%x\n", s32Ret);
-  }
-
-  return ret;
-}
-
 // uvc_video can call this func direct to reduce thread use.
 static UVC_RET_TYPE do_process(UVCProcessCtx *ctx) {
   UVC_RET_TYPE ret = UVC_RET_OK;
@@ -1102,9 +1018,6 @@ static UVC_RET_TYPE do_process(UVCProcessCtx *ctx) {
   case UVC_FMT_TYPE_VI_VENC_UVC:
   case UVC_FMT_TYPE_VI_VPSS_VENC_UVC:
     ret = uvc_out_venc_process(ctx);
-    break;
-  case UVC_FMT_TYPE_VI_VPSS_RVE_VENC_UVC:
-    ret = uvc_out_rve_venc_process(ctx);
     break;
   default:
     LOG_ERROR("not support this type:%d\n", ctx->mFmtType);

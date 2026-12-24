@@ -36,7 +36,7 @@ set(LIB_SOURCE
     uvc/uvc_mpi_venc.cpp
     uvc/uvc_mpi_vi.cpp
     uvc/uvc_mpi_vpss.cpp
-    uvc/uvc_rve_edge.cpp
+    uvc/uvc_rve_stats.cpp
     uvc/uevent.c
     uvc/uvc_configfs.c
     uvc/camera_control.c

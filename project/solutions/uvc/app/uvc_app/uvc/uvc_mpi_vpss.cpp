@@ -83,21 +83,7 @@ static MPI_VPSS_CTX_S uvc_get_vpss_ctx(UVC_MPI_CFG uvcCfg,
     case V4L2_PIX_FMT_H264:
     case V4L2_PIX_FMT_H265:
       outFormat = RK_FMT_YUV420SP;
-      if (uvcCfg.common_cfg.rve_edge_enable) {
-        // User-space RVE path: keep frames available to GetChnFrame instead
-        // of binding VPSS directly to VENC.
-        RK_U32 depth = uvcCfg.vpss_cfg[chnType].buf_cnt;
-        if (depth < 3)
-          depth = 3;
-        if (depth > 8)
-          depth = 8;
-        vpssCtx.stVpssCfg.stVpssChnAttr[chn].u32Depth = depth;
-        vpssCtx.stVpssCfg.stVpssChnAttr[chn].u32FrameBufCnt = depth;
-      } else {
-        vpssCtx.stVpssCfg.stVpssChnAttr[chn].u32Depth = 0; // bind venc.
-        vpssCtx.stVpssCfg.stVpssChnAttr[chn].u32FrameBufCnt =
-            uvcCfg.vpss_cfg[chnType].buf_cnt;
-      }
+      vpssCtx.stVpssCfg.stVpssChnAttr[chn].u32Depth = 0; // bind venc.
       break;
     default:
       LOG_ERROR("vpss not support this fcc 0x%x\n", uvcCfg.uvc_cfg.fcc);
@@ -137,11 +123,8 @@ static MPI_VPSS_CTX_S uvc_get_vpss_ctx(UVC_MPI_CFG uvcCfg,
     vpssCtx.stVpssCfg.stVpssChnAttr[chn].stFrameRate.s32DstFrameRate = -1;
     vpssCtx.stVpssCfg.stVpssChnAttr[chn].enCompressMode =
         uvcCfg.vpss_cfg[chnType].fbc;
-    if (!((chnType == MPI_VPSS_CHANNEL_TYPE_UVC) &&
-          uvcCfg.common_cfg.rve_edge_enable)) {
-      vpssCtx.stVpssCfg.stVpssChnAttr[chn].u32FrameBufCnt =
-          uvcCfg.vpss_cfg[chnType].buf_cnt;
-    }
+    vpssCtx.stVpssCfg.stVpssChnAttr[chn].u32FrameBufCnt =
+        uvcCfg.vpss_cfg[chnType].buf_cnt;
   }
 
   return vpssCtx;
