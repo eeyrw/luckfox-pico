@@ -3,19 +3,10 @@
  * DRM driver for a 192x64 monochrome GLCD made of two ST7565 controllers
  * sharing SCLK/MOSI/A0/RESET, selected by CS1/CS2.
  *
- * Target: LuckFox Pico Max (RV1106G3), vendor kernel 5.10.110.
+ * Target: LuckFox Pico Max (RV1106G3), vendor kernel 5.10.160.
  * API baseline: drivers/gpu/drm/tiny/repaper.c @ v5.10.
  *
- * v2 = audited revision.  Changes vs v1:
- *   - All spi_write() buffers are DMA-safe (drmm_kzalloc), never on stack.
- *   - hw_lock serialises the shared tx buffer, shadow buffers and CS GPIOs.
- *   - drm_plane_enable_fb_damage_clips() added, as required by
- *     drm_gem_fb_create_with_dirty() documentation.
- *   - 0xE2 software reset is followed by a proper delay; power-on ramp
- *     reordered; init error returns are checked.
- *   - Dropped the redundant spi->bits_per_word assignment.
- *
- * Design decisions for this board (see st7565-dual-pico-max-v2.dts):
+ * Design decisions for this board (see rv1106-luckfox-pico-pro-max-ipc.dtsi):
  *  - The SPI controller's native CS pin is NOT muxed (our &spi0 pinctrl-0
  *    contains only spi0m0_clk and spi0m0_mosi). rockchip_spi_set_cs() then
  *    only toggles the SER register, which has no physical effect.
@@ -39,20 +30,20 @@
 #include <linux/slab.h>
 #include <linux/spi/spi.h>
 #include <linux/string.h>
+#include <asm/unaligned.h>
 
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_connector.h>
 #include <drm/drm_damage_helper.h>
 #include <drm/drm_drv.h>
+#include <drm/drm_fourcc.h>
 #include <drm/drm_fb_cma_helper.h>
-#include <drm/drm_format_helper.h>
 #include <drm/drm_gem_cma_helper.h>
 #include <drm/drm_gem_framebuffer_helper.h>
 #include <drm/drm_managed.h>
 #include <drm/drm_modes.h>
 #include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_probe_helper.h>
-#include <drm/drm_rect.h>
 #include <drm/drm_simple_kms_helper.h>
 
 #define ST7565_WIDTH		192
@@ -211,6 +202,28 @@ static int st7565_clear_chip(struct st7565_dual *s, int chip)
 
 /* ---------- framebuffer -> ST7565 page/column layout ---------- */
 
+/* XRGB8888 -> gray8 without the 5.10 helper's internal, failure-silent
+ * per-line kmalloc.  The caller validates size/format and holds hw_lock. */
+static void st7565_xrgb8888_to_gray8(u8 *dst, const u8 *src,
+				     const struct drm_framebuffer *fb)
+{
+	unsigned int x, y;
+
+	for (y = 0; y < ST7565_HEIGHT; y++) {
+		const u8 *line = src + y * fb->pitches[0];
+		u8 *out = dst + y * ST7565_WIDTH;
+
+		for (x = 0; x < ST7565_WIDTH; x++) {
+			u32 px = get_unaligned_le32(line + x * 4);
+			u8 r = (px >> 16) & 0xff;
+			u8 g = (px >> 8) & 0xff;
+			u8 b = px & 0xff;
+
+			out[x] = (3 * r + 6 * g + b) / 10;
+		}
+	}
+}
+
 /*
  * s->shadow is 1bpp row-major with bit (x % 8) == pixel (x, y),
  * pitch = ST7565_PITCH (24).  ST7565 RAM is page-major:
@@ -291,43 +304,49 @@ static const u8 st7565_bayer8[8][8] = {
 	{ 63, 31, 55, 23, 61, 29, 53, 21 },
 };
 
-/* XRGB8888 -> gray8 -> dithered 1bpp row-major, then split to the chips. */
-static int st7565_fb_dirty(struct drm_framebuffer *fb)
+/* XRGB8888 -> gray8 -> dithered 1bpp row-major, then split to the chips.
+ * Caller holds s->hw_lock and a drm_dev_enter() reference. */
+static int st7565_fb_dirty_locked(struct st7565_dual *s,
+				  struct drm_framebuffer *fb)
 {
-	struct drm_gem_cma_object *cma_obj = drm_fb_cma_get_gem_obj(fb, 0);
-	struct dma_buf_attachment *import_attach = cma_obj->base.import_attach;
-	struct st7565_dual *s = drm_to_st7565(fb->dev);
-	struct drm_rect full;
+	struct drm_gem_cma_object *cma_obj;
+	const u8 *src;
+	struct dma_buf_attachment *import_attach;
 	unsigned int xb, y, i;
-	int idx, ret = 0;
+	int ret = 0;
 
-	if (!drm_dev_enter(fb->dev, &idx))
-		return -ENODEV;
+	if (fb->width != ST7565_WIDTH || fb->height != ST7565_HEIGHT ||
+	    fb->format->format != DRM_FORMAT_XRGB8888 ||
+	    fb->pitches[0] < ST7565_WIDTH * 4) {
+		drm_err_ratelimited(fb->dev,
+				    "unsupported framebuffer %ux%u fmt=%08x pitch=%u\n",
+				    fb->width, fb->height, fb->format->format,
+				    fb->pitches[0]);
+		return -EINVAL;
+	}
 
-	mutex_lock(&s->hw_lock);
-
-	/* Whole framebuffer: 12288 B gray8, 1536 B over SPI.  Avoids
-	 * unaligned damage clips which 1bpp conversion cannot handle. */
-	full.x1 = 0;
-	full.x2 = fb->width;
-	full.y1 = 0;
-	full.y2 = fb->height;
+	cma_obj = drm_fb_cma_get_gem_obj(fb, 0);
+	if (!cma_obj || !cma_obj->vaddr) {
+		drm_err_ratelimited(fb->dev, "framebuffer has no CPU vaddr\n");
+		return -EINVAL;
+	}
+	src = (const u8 *)cma_obj->vaddr + fb->offsets[0];
+	import_attach = cma_obj->base.import_attach;
 
 	if (import_attach) {
 		ret = dma_buf_begin_cpu_access(import_attach->dmabuf,
 					       DMA_FROM_DEVICE);
 		if (ret)
-			goto out_unlock;
+			return ret;
 	}
 
-	drm_fb_xrgb8888_to_gray8(s->gray8,
-				 (u8 *)cma_obj->vaddr + fb->offsets[0],
-				 fb, &full);
+	st7565_xrgb8888_to_gray8(s->gray8, src, fb);
+
 	if (import_attach) {
 		ret = dma_buf_end_cpu_access(import_attach->dmabuf,
 					     DMA_FROM_DEVICE);
 		if (ret)
-			goto out_unlock;
+			return ret;
 	}
 
 	/* gray8 -> 1bpp row-major with 8x8 Bayer ordered dithering,
@@ -355,17 +374,15 @@ static int st7565_fb_dirty(struct drm_framebuffer *fb)
 	if (s->have_last &&
 	    !memcmp(s->shadow, s->last_shadow,
 		    ST7565_PITCH * ST7565_HEIGHT))
-		goto out_unlock;
+		return 0;
 
 	memcpy(s->last_shadow, s->shadow, ST7565_PITCH * ST7565_HEIGHT);
 	s->have_last = true;
 	ret = st7565_flush_both(s);
-	if (ret)
+	if (ret) {
 		s->have_last = false;
-
-out_unlock:
-	mutex_unlock(&s->hw_lock);
-	drm_dev_exit(idx);
+		s->enabled = false;
+	}
 	return ret;
 }
 
@@ -373,15 +390,23 @@ out_unlock:
 
 static int st7565_set_spi_hz(struct st7565_dual *s, u32 hz)
 {
-	if (s->spi->max_speed_hz == hz)
+	u32 old_hz = s->spi->max_speed_hz;
+	int ret;
+
+	if (old_hz == hz)
 		return 0;
 	s->spi->max_speed_hz = hz;
-	return spi_setup(s->spi);
+	ret = spi_setup(s->spi);
+	if (ret)
+		s->spi->max_speed_hz = old_hz;
+	return ret;
 }
 
 static int st7565_hw_enable_commands(struct st7565_dual *s)
 {
 	int i, ret;
+
+	s->have_last = false;
 
 	/*
 	 * Some boot stages leave RST low for a long time before this driver
@@ -426,7 +451,6 @@ static int st7565_hw_enable_commands(struct st7565_dual *s)
 			return ret;
 		}
 	}
-	s->have_last = false;
 	return 0;
 }
 
@@ -488,16 +512,17 @@ static void st7565_pipe_enable(struct drm_simple_display_pipe *pipe,
 static void st7565_pipe_disable(struct drm_simple_display_pipe *pipe)
 {
 	struct st7565_dual *s = drm_to_st7565(pipe->crtc.dev);
-	int idx;
 
-	if (!drm_dev_enter(pipe->crtc.dev, &idx))
-		return;
-
+	/*
+	 * This callback is intentionally not protected by drm_dev_enter/exit:
+	 * remove() calls drm_dev_unplug() before drm_atomic_helper_shutdown(),
+	 * and we still want to send display-off/power-off on driver unload.
+	 * The underlying SPI device is still bound while remove() runs.
+	 */
 	mutex_lock(&s->hw_lock);
 	st7565_hw_disable(s);
 	s->enabled = false;
 	mutex_unlock(&s->hw_lock);
-	drm_dev_exit(idx);
 }
 
 static void st7565_pipe_update(struct drm_simple_display_pipe *pipe,
@@ -505,34 +530,37 @@ static void st7565_pipe_update(struct drm_simple_display_pipe *pipe,
 {
 	struct st7565_dual *s = drm_to_st7565(pipe->crtc.dev);
 	struct drm_plane_state *state = pipe->plane.state;
-	int ret;
+	int idx, ret;
 
 	(void)old_state;
-	if (!pipe->crtc.state->active || !state->fb)
+	if (!drm_dev_enter(pipe->crtc.dev, &idx))
 		return;
 
+	if (!pipe->crtc.state || !pipe->crtc.state->active ||
+	    !state || !state->fb)
+		goto out_exit;
+
+	mutex_lock(&s->hw_lock);
 	if (!s->enabled) {
-		mutex_lock(&s->hw_lock);
-		if (!s->enabled) {
-			ret = st7565_hw_enable(s);
-			if (!ret)
-				s->enabled = true;
-			else
-				dev_err_ratelimited(&s->spi->dev,
-						    "ST7565 re-init failed: %d\n",
-						    ret);
+		ret = st7565_hw_enable(s);
+		if (!ret)
+			s->enabled = true;
+		else {
+			dev_err_ratelimited(&s->spi->dev,
+					    "ST7565 re-init failed: %d\n", ret);
+			goto out_unlock;
 		}
-		mutex_unlock(&s->hw_lock);
-		if (!s->enabled)
-			return;
 	}
 
-	ret = st7565_fb_dirty(state->fb);
-	if (ret) {
-		dev_err_ratelimited(&s->spi->dev, "ST7565 flush failed: %d\n",
+	ret = st7565_fb_dirty_locked(s, state->fb);
+	if (ret)
+		dev_err_ratelimited(&s->spi->dev, "ST7565 update failed: %d\n",
 				    ret);
-		s->enabled = false;
-	}
+
+out_unlock:
+	mutex_unlock(&s->hw_lock);
+out_exit:
+	drm_dev_exit(idx);
 }
 
 static const struct drm_simple_display_pipe_funcs st7565_pipe_funcs = {
@@ -572,8 +600,21 @@ static const struct drm_connector_funcs st7565_connector_funcs = {
 	.atomic_destroy_state = drm_atomic_helper_connector_destroy_state,
 };
 
+static struct drm_framebuffer *
+st7565_fb_create(struct drm_device *dev, struct drm_file *file_priv,
+		 const struct drm_mode_fb_cmd2 *mode_cmd)
+{
+	if (mode_cmd->pixel_format != DRM_FORMAT_XRGB8888 ||
+	    mode_cmd->width != ST7565_WIDTH ||
+	    mode_cmd->height != ST7565_HEIGHT ||
+	    (mode_cmd->flags & DRM_MODE_FB_INTERLACED))
+		return ERR_PTR(-EINVAL);
+
+	return drm_gem_fb_create_with_dirty(dev, file_priv, mode_cmd);
+}
+
 static const struct drm_mode_config_funcs st7565_mode_config_funcs = {
-	.fb_create = drm_gem_fb_create_with_dirty,
+	.fb_create = st7565_fb_create,
 	.atomic_check = drm_atomic_helper_check,
 	.atomic_commit = drm_atomic_helper_commit,
 };
@@ -640,18 +681,50 @@ static int st7565_parse_dt(struct st7565_dual *s)
 	s->shl = ST7565_SHL_REVERSE;
 	s->regulator_ratio = ST7565_REG_RATIO | 0x04;
 
-	if (!device_property_read_u32(dev, "sitronix,column-offset", &val))
-		s->column_offset = val & 0x7f;
-	if (!device_property_read_u32(dev, "sitronix,contrast", &val))
-		s->contrast = val & 0x3f;
-	if (!device_property_read_u32(dev, "sitronix,bias", &val))
+	if (!device_property_read_u32(dev, "sitronix,column-offset", &val)) {
+		if (val > ST7565_RAM_WIDTH - ST7565_CHIP_WIDTH) {
+			dev_err(dev, "invalid sitronix,column-offset: %u\n", val);
+			return -EINVAL;
+		}
+		s->column_offset = val;
+	}
+	if (!device_property_read_u32(dev, "sitronix,contrast", &val)) {
+		if (val > 0x3f) {
+			dev_err(dev, "invalid sitronix,contrast: %u\n", val);
+			return -EINVAL;
+		}
+		s->contrast = val;
+	}
+	if (!device_property_read_u32(dev, "sitronix,bias", &val)) {
+		if (val != ST7565_BIAS_1_9 && val != ST7565_BIAS_1_7) {
+			dev_err(dev, "invalid sitronix,bias: 0x%x\n", val);
+			return -EINVAL;
+		}
 		s->bias = val;
-	if (!device_property_read_u32(dev, "sitronix,adc", &val))
+	}
+	if (!device_property_read_u32(dev, "sitronix,adc", &val)) {
+		if (val != ST7565_ADC_NORMAL && val != ST7565_ADC_REVERSE) {
+			dev_err(dev, "invalid sitronix,adc: 0x%x\n", val);
+			return -EINVAL;
+		}
 		s->adc = val;
-	if (!device_property_read_u32(dev, "sitronix,shl", &val))
+	}
+	if (!device_property_read_u32(dev, "sitronix,shl", &val)) {
+		if (val != ST7565_SHL_NORMAL && val != ST7565_SHL_REVERSE) {
+			dev_err(dev, "invalid sitronix,shl: 0x%x\n", val);
+			return -EINVAL;
+		}
 		s->shl = val;
-	if (!device_property_read_u32(dev, "sitronix,regulator-ratio", &val))
+	}
+	if (!device_property_read_u32(dev, "sitronix,regulator-ratio", &val)) {
+		if (val < ST7565_REG_RATIO ||
+		    val > (ST7565_REG_RATIO | 0x07)) {
+			dev_err(dev, "invalid sitronix,regulator-ratio: 0x%x\n",
+				val);
+			return -EINVAL;
+		}
 		s->regulator_ratio = val;
+	}
 
 	return 0;
 }
@@ -681,6 +754,15 @@ static int st7565_probe(struct spi_device *spi)
 	drm = &s->drm;
 	s->spi = spi;
 	s->max_spi_hz = spi->max_speed_hz;
+	if (!s->max_spi_hz) {
+		dev_err(dev, "missing spi-max-frequency\n");
+		return -EINVAL;
+	}
+	if (spi->bits_per_word != 8 ||
+	    (spi->mode & (SPI_CPOL | SPI_CPHA | SPI_LSB_FIRST))) {
+		dev_err(dev, "ST7565 requires 8-bit SPI mode 0\n");
+		return -EINVAL;
+	}
 	s->mode = &st7565_mode;
 	mutex_init(&s->hw_lock);
 
@@ -739,8 +821,8 @@ static int st7565_remove(struct spi_device *spi)
 {
 	struct drm_device *drm = spi_get_drvdata(spi);
 
-	drm_atomic_helper_shutdown(drm);
 	drm_dev_unplug(drm);
+	drm_atomic_helper_shutdown(drm);
 	return 0;
 }
 
@@ -752,6 +834,7 @@ static void st7565_shutdown(struct spi_device *spi)
 static struct spi_driver st7565_spi_driver = {
 	.driver = {
 		.name = "st7565-dual",
+		.owner = THIS_MODULE,
 		.of_match_table = st7565_of_match,
 	},
 	.probe = st7565_probe,
