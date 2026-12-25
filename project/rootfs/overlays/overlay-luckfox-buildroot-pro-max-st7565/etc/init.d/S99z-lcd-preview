@@ -1,19 +1,19 @@
 #!/bin/sh
 # Drive the ST7565 LCD via the DRM KMS atomic API.
-# Default: cycle 0%..100% gray steps (1s per step) through DRM KMS.
+# Default: cycle raw 1-bit test patterns through DRM KMS (2s per pattern).
 # Preview autostart is opt-in via /oem/enable_lcd_preview.
 
 APP=/oem/usr/bin/rk_lcd_preview
-GRAY_APP=/oem/usr/bin/rk_lcd_gray_once
+PATTERN_APP=/oem/usr/bin/rk_lcd_pattern
 LOG=/tmp/lcd_preview.log
-GRAY_LOG=/tmp/lcd_gray_once.log
+PATTERN_LOG=/tmp/lcd_pattern.log
 
 lcd_pids() {
 	for path in /proc/[0-9]*; do
 		[ -r "$path/comm" ] || continue
 		comm=$(cat "$path/comm" 2>/dev/null) || continue
 		case "$comm" in
-		rk_lcd_preview*|rk_lcd_gray_on*)
+		rk_lcd_preview*|rk_lcd_pattern*)
 			pid=${path#/proc/}
 			state=$(awk '{print $3}' "$path/stat" 2>/dev/null)
 			[ "$state" != "Z" ] && echo "$pid"
@@ -33,10 +33,10 @@ start_lcd() {
 			nohup "$APP" >"$LOG" 2>&1 </dev/null &
 		)
 	else
-		[ -x "$GRAY_APP" ] || exit 0
+		[ -x "$PATTERN_APP" ] || exit 0
 		(
 			export HOME=/oem
-			nohup "$GRAY_APP" /dev/dri/card0 10 >"$GRAY_LOG" 2>&1 </dev/null &
+			nohup "$PATTERN_APP" /dev/dri/card0 2 >"$PATTERN_LOG" 2>&1 </dev/null &
 		)
 	fi
 }

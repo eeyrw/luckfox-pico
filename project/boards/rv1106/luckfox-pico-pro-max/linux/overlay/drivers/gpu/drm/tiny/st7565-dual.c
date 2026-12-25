@@ -57,6 +57,10 @@
 #define ST7565_TXBUF		8	/* command/address scratch, DMA-safe */
 #define ST7565_INIT_SPI_HZ	500000
 
+static bool st7565_dither;
+module_param_named(dither, st7565_dither, bool, 0444);
+MODULE_PARM_DESC(dither, "Enable 8x8 Bayer ordered dithering (default: off)");
+
 /* ST7565 command set */
 #define ST7565_DISPLAY_OFF	0xae
 #define ST7565_DISPLAY_ON	0xaf
@@ -397,12 +401,17 @@ static int st7565_fb_dirty_locked(struct st7565_dual *s,
 				unsigned int x = xb * 8 + i;
 				unsigned int gray =
 					s->gray8[y * ST7565_WIDTH + x];
-				unsigned int level =
-					(2U * st7565_bayer8[y & 7][x & 7] +
-					 1U) * 255U;
 
-				if (gray * 128U > level)
+				if (st7565_dither) {
+					unsigned int level =
+						(2U * st7565_bayer8[y & 7][x & 7] +
+						 1U) * 255U;
+
+					if (gray * 128U > level)
+						byte |= BIT(i);
+				} else if (gray >= 128) {
 					byte |= BIT(i);
+				}
 			}
 			s->shadow[y * ST7565_PITCH + xb] = byte;
 		}
