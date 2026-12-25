@@ -221,6 +221,7 @@ static const char *const pattern_names[] = {
 	"block_checker_16",
 	"dot_grid_16",
 	"border_2px",
+	"checker_1px_frame",
 };
 
 static int pattern_pixel(unsigned int pattern, unsigned int x, unsigned int y)
@@ -256,6 +257,10 @@ static int pattern_pixel(unsigned int pattern, unsigned int x, unsigned int y)
 		return (x % 16) == 0 && (y % 16) == 0;
 	case 14:
 		return x < 2 || x >= LCD_W - 2 || y < 2 || y >= LCD_H - 2;
+	case 15:
+		if (x < 2 || x >= LCD_W - 2 || y < 2 || y >= LCD_H - 2)
+			return 1;
+		return ((x + y) & 1) == 0;
 	default:
 		return 0;
 	}
