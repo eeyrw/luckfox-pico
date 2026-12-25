@@ -77,6 +77,9 @@ MODULE_PARM_DESC(dither, "Enable 8x8 Bayer ordered dithering (default: off)");
 #define ST7565_POWER_OFF	0x28
 #define ST7565_POWER_ON		0x2f
 #define ST7565_REG_RATIO	0x20
+#define ST7565_BOOSTER_CMD	0xf8
+#define ST7565_BOOSTER_4X	0x00
+#define ST7565_BOOSTER_5X	0x01
 #define ST7565_EV_CMD		0x81
 #define ST7565_ALLPTS_NORMAL	0xa4
 #define ST7565_INVERSE_OFF	0xa6
@@ -103,6 +106,7 @@ struct st7565_dual {
 	u8 adc;
 	u8 shl;
 	u8 regulator_ratio;
+	u8 booster;
 	bool enabled;
 	bool have_last;
 	u32 max_spi_hz;
@@ -181,6 +185,8 @@ static int st7565_config_chip(struct st7565_dual *s, int chip)
 
 	CMD(s->bias);			/* 1/9 bias */
 	CMD(s->regulator_ratio);	/* 0x24 */
+	CMD(ST7565_BOOSTER_CMD);	/* Set Booster: double-byte command */
+	CMD(s->booster);		/* 0 = 4x, 1 = 5x on ST7567 */
 	CMD(ST7565_EV_CMD);		/* electronic volume mode */
 	CMD(s->contrast & 0x3f);	/* 0x29 */
 	CMD(s->adc);			/* SEG normal */
@@ -750,6 +756,8 @@ static int st7565_parse_dt(struct st7565_dual *s)
 	s->adc = ST7565_ADC_NORMAL;
 	s->shl = ST7565_SHL_REVERSE;
 	s->regulator_ratio = ST7565_REG_RATIO | 0x04;
+	/* ST7567 1/65 duty, 1/9 bias example recommends booster x5. */
+	s->booster = ST7565_BOOSTER_5X;
 
 	if (!device_property_read_u32(dev, "sitronix,column-offset", &val)) {
 		if (val > ST7565_RAM_WIDTH - ST7565_CHIP_WIDTH) {
@@ -794,6 +802,13 @@ static int st7565_parse_dt(struct st7565_dual *s)
 			return -EINVAL;
 		}
 		s->regulator_ratio = val;
+	}
+	if (!device_property_read_u32(dev, "sitronix,booster", &val)) {
+		if (val != ST7565_BOOSTER_4X && val != ST7565_BOOSTER_5X) {
+			dev_err(dev, "invalid sitronix,booster: %u\n", val);
+			return -EINVAL;
+		}
+		s->booster = val;
 	}
 
 	return 0;

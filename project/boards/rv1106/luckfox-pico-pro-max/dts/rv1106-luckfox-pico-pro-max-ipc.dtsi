@@ -303,6 +303,8 @@
 		sitronix,adc = <0xa0>;
 		sitronix,shl = <0xc8>;
 		sitronix,regulator-ratio = <0x24>;
+		/* Set Booster (0xF8): 0 = x4, 1 = x5.  1/65 duty recommends x5. */
+		sitronix,booster = <1>;
 	};
 };
 // I2C
