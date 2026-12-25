@@ -27,9 +27,12 @@
 
 
 
+
+
+
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/st7565-dual.c
-@@ -0,0 +1,737 @@
+@@ -0,0 +1,789 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * DRM driver for a 192x64 monochrome GLCD made of two ST7565 controllers
@@ -96,6 +99,7 @@
 +#define ST7565_CHIP_RAM		(ST7565_PAGES * ST7565_CHIP_WIDTH) /* 768 B */
 +#define ST7565_FB_GRAY		(ST7565_WIDTH * ST7565_HEIGHT)	/* 12288 B */
 +#define ST7565_TXBUF		8	/* command/address scratch, DMA-safe */
++#define ST7565_INIT_SPI_HZ	500000
 +
 +/* ST7565 command set */
 +#define ST7565_DISPLAY_OFF	0xae
@@ -141,6 +145,7 @@
 +	u8 shl;
 +	u8 regulator_ratio;
 +	bool enabled;
++	u32 max_spi_hz;
 +
 +	u8 *txbuf;			/* DMA-safe scratch for commands/addresses */
 +	u8 *shadow;			/* 1bpp row-major, ST7565_PITCH * 64 */
@@ -213,9 +218,7 @@
 +	CMD(ST7565_ALLPTS_NORMAL);
 +	CMD(ST7565_INVERSE_OFF);
 +	CMD(ST7565_SET_START_LINE | 0);
-+
-+	/* All setup through Power Control must finish within 5ms of reset. */
-+	return st7565_cmd(s, chip, ST7565_VFOLLOW_ON); /* 0x2f */
++	return 0;
 +}
 +#undef CMD
 +
@@ -396,7 +399,15 @@
 +
 +/* ---------- simple display pipe (5.10 tiny DRM API) ---------- */
 +
-+static int st7565_hw_enable(struct st7565_dual *s)
++static int st7565_set_spi_hz(struct st7565_dual *s, u32 hz)
++{
++	if (s->spi->max_speed_hz == hz)
++		return 0;
++	s->spi->max_speed_hz = hz;
++	return spi_setup(s->spi);
++}
++
++static int st7565_hw_enable_commands(struct st7565_dual *s)
 +{
 +	int i, ret;
 +
@@ -428,10 +439,10 @@
 +		gpiod_set_value_cansleep(s->reset, 1); /* assert, active low */
 +		msleep(50);
 +		gpiod_set_value_cansleep(s->reset, 0); /* release */
-+		/* Busy-wait for reset recovery (tR <= 3us plus margin for
-+		 * the module's RSTB RC); avoid sleeping inside the 5ms
-+		 * Power Control window. */
-+		udelay(100);
++		/* ST7567: tR <= 3us; ST7565S initialization flow asks for
++		 * reset-circuit stabilization (<1ms).  Busy-wait 1ms so we
++		 * still reach function setup well inside the 5ms window. */
++		udelay(1000);
 +	}
 +
 +	/* Both controllers must be configured within 5ms of reset release. */
@@ -444,7 +455,25 @@
 +		}
 +	}
 +
-+	/* Let the internal power circuits settle before DDRAM init. */
++	/* Ramp the built-in power circuits: Booster -> Regulator -> Follower.
++	 * Direct 0x2F after reset has been unreliable on this panel. */
++	for (i = 0; i < 2; i++) {
++		ret = st7565_cmd(s, i, ST7565_BOOSTER_ON);
++		if (ret)
++			return ret;
++	}
++	msleep(50);
++	for (i = 0; i < 2; i++) {
++		ret = st7565_cmd(s, i, ST7565_VREG_ON);
++		if (ret)
++			return ret;
++	}
++	msleep(50);
++	for (i = 0; i < 2; i++) {
++		ret = st7565_cmd(s, i, ST7565_VFOLLOW_ON);
++		if (ret)
++			return ret;
++	}
 +	msleep(100);
 +	for (i = 0; i < 2; i++) {
 +		ret = st7565_clear_chip(s, i);
@@ -463,6 +492,31 @@
 +		}
 +	}
 +	return 0;
++}
++
++static int st7565_hw_enable(struct st7565_dual *s)
++{
++	int ret, speed_ret;
++
++	/* Initialize the panel at a conservative SPI clock, then switch to
++	 * the normal transfer clock for framebuffer refreshes. */
++	ret = st7565_set_spi_hz(s, min_t(u32, s->max_spi_hz,
++					  ST7565_INIT_SPI_HZ));
++	if (ret) {
++		drm_err(&s->drm, "ST7565 init SPI speed setup failed: %d\n", ret);
++		return ret;
++	}
++
++	ret = st7565_hw_enable_commands(s);
++
++	speed_ret = st7565_set_spi_hz(s, s->max_spi_hz);
++	if (speed_ret) {
++		drm_err(&s->drm, "ST7565 runtime SPI speed setup failed: %d\n",
++			speed_ret);
++		if (!ret)
++			ret = speed_ret;
++	}
++	return ret;
 +}
 +
 +static void st7565_hw_disable(struct st7565_dual *s)
@@ -689,6 +743,7 @@
 +
 +	drm = &s->drm;
 +	s->spi = spi;
++	s->max_spi_hz = spi->max_speed_hz;
 +	s->mode = &st7565_mode;
 +	mutex_init(&s->hw_lock);
 +
