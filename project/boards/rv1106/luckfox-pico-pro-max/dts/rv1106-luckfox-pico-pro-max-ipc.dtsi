@@ -303,8 +303,14 @@
 		sitronix,adc = <0xa0>;
 		sitronix,shl = <0xc8>;
 		sitronix,regulator-ratio = <0x24>;
-		/* Set Booster (0xF8): 0 = x4, 1 = x5.  1/65 duty recommends x5. */
-		sitronix,booster = <1>;
+		/*
+		 * Do not send Set Booster (0xF8) by default: the module is
+		 * documented as ST7565 x2, where 0xF8 is the Test command and
+		 * the booster ratio is fixed by the external CAP wiring.
+		 * Uncomment for ST7565S/ST7567 panels that need software
+		 * booster selection (0 = x4, 1 = x5):
+		 * sitronix,booster = <1>;
+		 */
 	};
 };
 // I2C

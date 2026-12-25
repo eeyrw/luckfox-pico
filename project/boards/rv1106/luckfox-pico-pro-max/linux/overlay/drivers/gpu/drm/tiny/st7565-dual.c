@@ -107,6 +107,7 @@ struct st7565_dual {
 	u8 shl;
 	u8 regulator_ratio;
 	u8 booster;
+	bool has_booster;
 	bool enabled;
 	bool have_last;
 	u32 max_spi_hz;
@@ -185,8 +186,13 @@ static int st7565_config_chip(struct st7565_dual *s, int chip)
 
 	CMD(s->bias);			/* 1/9 bias */
 	CMD(s->regulator_ratio);	/* 0x24 */
-	CMD(ST7565_BOOSTER_CMD);	/* Set Booster: double-byte command */
-	CMD(s->booster);		/* 0 = 4x, 1 = 5x on ST7567 */
+	if (s->has_booster) {
+		/* ST7565S/ST7567 Set Booster; original ST7565 has no
+		 * such command (0xF8 is its Test command), so keep it
+		 * disabled unless the board DT explicitly enables it. */
+		CMD(ST7565_BOOSTER_CMD);
+		CMD(s->booster);
+	}
 	CMD(ST7565_EV_CMD);		/* electronic volume mode */
 	CMD(s->contrast & 0x3f);	/* 0x29 */
 	CMD(s->adc);			/* SEG normal */
@@ -756,8 +762,8 @@ static int st7565_parse_dt(struct st7565_dual *s)
 	s->adc = ST7565_ADC_NORMAL;
 	s->shl = ST7565_SHL_REVERSE;
 	s->regulator_ratio = ST7565_REG_RATIO | 0x04;
-	/* ST7567 1/65 duty, 1/9 bias example recommends booster x5. */
 	s->booster = ST7565_BOOSTER_5X;
+	s->has_booster = false;
 
 	if (!device_property_read_u32(dev, "sitronix,column-offset", &val)) {
 		if (val > ST7565_RAM_WIDTH - ST7565_CHIP_WIDTH) {
@@ -809,6 +815,7 @@ static int st7565_parse_dt(struct st7565_dual *s)
 			return -EINVAL;
 		}
 		s->booster = val;
+		s->has_booster = true;
 	}
 
 	return 0;
