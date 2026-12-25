@@ -43,6 +43,7 @@ load_profile_feature() {
 	st7565)
 		# Pro Max dual ST7565 GLCD: panel driver module, fbcon/fbdev disabled
 		# and DRM KMS direct camera preview autostart.
+		project_add_kernel_source_overlay "boards/rv1106/luckfox-pico-pro-max/linux/overlay"
 		append_var RK_KERNEL_DEFCONFIG_FRAGMENT "rv1106-st7565-dual.config"
 		append_var RK_POST_OVERLAY "overlay-luckfox-buildroot-pro-max-st7565"
 		;;

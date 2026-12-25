@@ -3,7 +3,7 @@
 ##########################################################################################
 kernel_prepare_src:
 	@$(SYNC_PATCHED_SOURCE_SCRIPT) kernel "$(KERNEL_VENDOR_DIR)" "$(KERNEL_DIR)" \
-		"$(KERNEL_PATCH_DIRS)" "$(KERNEL_PATCH_MANIFEST)" "$(SOLUTION_KERNEL_SOURCE_OVERLAYS)"
+		"$(KERNEL_PATCH_DIRS)" "$(KERNEL_PATCH_MANIFEST)" "$(ALL_KERNEL_SOURCE_OVERLAYS)"
 
 kernel_menuconfig: kernel_prepare_src
 	cp "$(KERNEL_DIR)/arch/$(ARCH)/configs/$(KERNEL_CFG)" "$(KERNEL_DIR)/.config"

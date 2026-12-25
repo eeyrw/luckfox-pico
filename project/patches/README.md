@@ -11,11 +11,13 @@ patches/
 └── packages/android-tools/4.2.2/ # legacy sysdrv 静态 adbd 兼容 patch
 ```
 
-方案专属 kernel patch 与 kernel source overlay 位于
-`project/solutions/<name>/kernel/{patches,prebuilt}/`（如 UVC 的 `0001`、RT 的
-`0002`/`0003`、fastboot 内置驱动 Kbuild patch + prebuilt `.S`）；构建时先应用
+板级 kernel source overlay 位于 `project/boards/<soc>/<board>/linux/overlay/`（例如
+Pro Max 的 ST7565 驱动源码），由 BoardConfig/feature 通过
+`project_add_kernel_source_overlay` 注册；方案专属 kernel patch 与 kernel source
+overlay 位于 `project/solutions/<name>/kernel/{patches,prebuilt}/`（如 UVC 的 `0001`、
+RT 的 `0002`/`0003`、fastboot 内置驱动 Kbuild patch + prebuilt `.S`）。构建时先应用
 `patches/linux/5.10.160/` 公共 patch，再按 `load_solution` 顺序应用各方案的 patch，
-最后复制 solution source overlay 到板级 kernel 工作树。
+最后复制板级和 solution source overlay 到板级 kernel 工作树。
 
 media/ 不再自带通用库；`alsa-lib`、`libdrm`、`libv4l` 等由 Buildroot package
 提供，media 通过 Buildroot staging sysroot 使用它们。详见
@@ -60,6 +62,10 @@ uclibc `b64_pton`/base64、头文件兼容以及动态链接 OpenSSL/zlib 所需
   endpoint dequeue/stall/ENDTRANSFER 修复，所有 USB 方案共用。
 - `linux/5.10.160/0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch`：DWC3 EP0
   断开超时恢复修复，所有 USB 方案共用。
+- `linux/5.10.160/0006-drm-add-st7565-dual-panel-driver.patch`：只在 tiny DRM 的
+  `Kconfig`/`Makefile` 注册 `CONFIG_DRM_ST7565_DUAL`；驱动源码独立维护在
+  `boards/rv1106/luckfox-pico-pro-max/linux/overlay/drivers/gpu/drm/tiny/st7565-dual.c`，
+  经 board kernel source overlay 复制进板级工作树，不再塞进 patch。
 
 ### Kernel（solution 专属）
 

@@ -6,8 +6,11 @@
 
 - `0004-dwc3-gadget-fix-endpoint-teardown.patch`
 - `0005-dwc3-reset-ep0-on-unresponsive-disconnect.patch`
-- `0006-drm-add-st7565-dual-panel-driver.patch`：双 ST7565 192×64 单色 GLCD 的
-  DRM/fbdev 驱动模块、并口时序、初始化、对比度配置与 8×8 Bayer 有序抖动
+- `0006-drm-add-st7565-dual-panel-driver.patch`：只在 tiny DRM 的
+  `Kconfig`/`Makefile` 注册 `CONFIG_DRM_ST7565_DUAL`；双 ST7565 192×64 单色 GLCD
+  驱动源码独立维护在
+  `project/boards/rv1106/luckfox-pico-pro-max/linux/overlay/drivers/gpu/drm/tiny/st7565-dual.c`，
+  由 feature `st7565` 通过 kernel source overlay 复制到板级工作树
 - `0007-fbcon-do-not-reserve-logo-space-without-logo.patch`：修复没有可用启动
   logo 时 fbcon 仍按 `SHOW_CENTER` 预留顶部 logo 行、导致 192×64 屏幕上半区
   不能显示 console 的问题

@@ -43,6 +43,25 @@ project_add_buildroot_fragment() {
 	append_var RK_BUILDROOT_FRAGMENTS "$rel"
 }
 
+# Add a project-owned kernel source overlay directory (mirrors the kernel
+# source tree and is copied into the board worktree after patches).
+project_add_kernel_source_overlay() {
+	local rel=$1 path
+	[ -n "$rel" ] || {
+		echo "config_model: project_add_kernel_source_overlay requires a path" >&2
+		return 1
+	}
+	case "$rel" in
+	/*) path=$rel ;;
+	*) path="$CONFIG_MODEL_DIR/$rel" ;;
+	esac
+	[ -d "$path" ] || {
+		echo "config_model: kernel source overlay not found: $path" >&2
+		return 1
+	}
+	append_var RK_KERNEL_SOURCE_OVERLAYS "$rel"
+}
+
 # Board switches RK_ENABLE_* select optional Buildroot packages the same way
 # sysdrv/cfg/package.mk selected sysdrv/tools/board tools.  Defaults match the
 # historical boardtools defaults (gdb enabled, optional tools disabled).

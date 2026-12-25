@@ -129,7 +129,9 @@ function stage_dependency_fingerprint() {
 	# Inputs shared by kernel and out-of-tree module builds.
 	kernel_config_paths=(
 		"$project"/boards/*/common/linux/config
+		"$project"/boards/*/common/linux/overlay
 		"$project"/boards/*/*/linux/config
+		"$project"/boards/*/*/linux/overlay
 		"$project"/patches/linux
 		"$project/scripts/sync-patched-source.sh"
 	)
@@ -466,6 +468,7 @@ EOF
 		echo "kernel_fragments: ${RK_KERNEL_DEFCONFIG_FRAGMENT:-}"
 		echo "solutions: ${RK_SOLUTION_NAMES:-}"
 		echo "solution_kernel_patches: ${RK_SOLUTION_KERNEL_PATCH_DIRS:-}"
+		echo "kernel_source_overlays: ${RK_KERNEL_SOURCE_OVERLAYS:-}"
 		echo "solution_kernel_source_overlays: ${RK_SOLUTION_KERNEL_SOURCE_OVERLAYS:-}"
 		echo "solution_dts_fragments: ${RK_SOLUTION_DTS_FRAGMENTS:-}"
 		echo "buildroot_fragments: ${RK_BUILDROOT_FRAGMENTS:-}"
