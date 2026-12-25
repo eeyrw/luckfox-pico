@@ -23,9 +23,11 @@
  obj-$(CONFIG_TINYDRM_ST7735R)		+= st7735r.o
 +obj-$(CONFIG_DRM_ST7565_DUAL)		+= st7565-dual.o
 
+
+
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/st7565-dual.c
-@@ -0,0 +1,681 @@
+@@ -0,0 +1,692 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * DRM driver for a 192x64 monochrome GLCD made of two ST7565 controllers
@@ -95,6 +97,7 @@
 +
 +/* ST7565 command set */
 +#define ST7565_DISPLAY_OFF	0xae
++#define ST7565_RESET		0xe2
 +#define ST7565_DISPLAY_ON	0xaf
 +#define ST7565_SET_START_LINE	0x40
 +#define ST7565_SET_PAGE	0xb0
@@ -107,7 +110,6 @@
 +#define ST7565_BIAS_1_9	0xa2
 +#define ST7565_BIAS_1_7	0xa3
 +#define ST7565_POWER_OFF	0x28
-+#define ST7565_RESET		0xe2
 +#define ST7565_BOOSTER_ON	0x2c
 +#define ST7565_VREG_ON		0x2e
 +#define ST7565_VFOLLOW_ON	0x2f
@@ -139,7 +141,7 @@
 +
 +	u8 *txbuf;			/* DMA-safe scratch for commands/addresses */
 +	u8 *shadow;			/* 1bpp row-major, ST7565_PITCH * 64 */
-+	u8 *chip_buf;			/* page/column layout, 768 B */
++	u8 *chip_buf;			/* page/column layout, 2 x 768 B */
 +	u8 *gray8;			/* preallocated XRGB8888->gray8 target */
 +};
 +
@@ -197,7 +199,7 @@
 +
 +	CMD(ST7565_DISPLAY_OFF);
 +	CMD(ST7565_RESET);
-+	udelay(10);			/* software reset recovery */
++	udelay(10);
 +
 +	CMD(s->bias);			/* 0xa2 / 0xa3 */
 +	CMD(s->adc);			/* 0xa0 / 0xa1 */
@@ -250,7 +252,7 @@
 +static void st7565_pack_chip(struct st7565_dual *s, int chip)
 +{
 +	unsigned int page, col, bit;
-+	u8 *out = s->chip_buf;
++	u8 *out = s->chip_buf + chip * ST7565_CHIP_RAM;
 +
 +	for (page = 0; page < ST7565_PAGES; page++) {
 +		for (col = 0; col < ST7565_CHIP_WIDTH; col++) {
@@ -269,39 +271,45 @@
 +	}
 +}
 +
-+/* One CS interval per page: 3 address commands then 96 data bytes. */
-+static int st7565_flush_chip(struct st7565_dual *s, int chip)
++/* One CS interval per page: 3 address commands then 96 data bytes.
++ * Interleave the two chips page by page so left and right halves of the
++ * same row are refreshed back-to-back instead of one full half trailing
++ * the other by an entire 8-page transfer. */
++static int st7565_flush_both(struct st7565_dual *s)
 +{
 +	unsigned int page, col0 = s->column_offset;
-+	int ret;
++	int chip, ret;
 +
-+	st7565_pack_chip(s, chip);
++	st7565_pack_chip(s, 0);
++	st7565_pack_chip(s, 1);
 +
 +	for (page = 0; page < ST7565_PAGES; page++) {
-+		/* Column address restarts at 0 for each chip. */
-+		s->txbuf[0] = ST7565_SET_PAGE | page;
-+		s->txbuf[1] = ST7565_SET_COL_HI | (col0 >> 4);
-+		s->txbuf[2] = ST7565_SET_COL_LO | (col0 & 0x0f);
++		for (chip = 0; chip < 2; chip++) {
++			s->txbuf[0] = ST7565_SET_PAGE | page;
++			s->txbuf[1] = ST7565_SET_COL_HI | (col0 >> 4);
++			s->txbuf[2] = ST7565_SET_COL_LO | (col0 & 0x0f);
 +
-+		st7565_select(s, chip, true);
-+		ret = st7565_spi_write(s, false, s->txbuf, 3);
-+		if (!ret)
-+			ret = st7565_spi_write(s, true,
-+					s->chip_buf + page * ST7565_CHIP_WIDTH,
++			st7565_select(s, chip, true);
++			ret = st7565_spi_write(s, false, s->txbuf, 3);
++			if (!ret)
++				ret = st7565_spi_write(s, true,
++					s->chip_buf +
++					chip * ST7565_CHIP_RAM +
++					page * ST7565_CHIP_WIDTH,
 +					ST7565_CHIP_WIDTH);
-+		st7565_select(s, chip, false);
-+		if (ret)
-+			return ret;
++			st7565_select(s, chip, false);
++			if (ret)
++				return ret;
++		}
 +	}
 +	return 0;
 +}
 +
 +/*
-+ * 8x8 Bayer ordered-dither matrix (0..63).  On this white-background
-+ * panel RAM bit 1 is a dark pixel; this driver deliberately maps a larger
-+ * gray8 value to more ink (which turns fbcon's white-on-black console into
-+ * black-on-white), and the preview helper pre-inverts its camera image to
-+ * match that polarity.
++ * 8x8 Bayer ordered-dither matrix (0..63).  This is a negative (blue
++ * background / white lit pixel) panel: RAM bit 1 turns a pixel white while
++ * bit 0 leaves the blue background, so a larger gray8 value selects more
++ * lit white dots.
 + */
 +static const u8 st7565_bayer8[8][8] = {
 +	{  0, 32,  8, 40,  2, 34, 10, 42 },
@@ -355,7 +363,7 @@
 +
 +	/* gray8 -> 1bpp row-major with 8x8 Bayer ordered dithering,
 +	 * first pixel in LSB of the first byte.  A larger gray8 value
-+	 * asks for more ink (bit 1 in the panel RAM). */
++	 * selects more lit white dots (RAM bit 1) on this negative panel. */
 +	for (y = 0; y < ST7565_HEIGHT; y++) {
 +		for (xb = 0; xb < ST7565_PITCH; xb++) {
 +			u8 byte = 0;
@@ -375,11 +383,7 @@
 +		}
 +	}
 +
-+	for (i = 0; i < 2; i++) {
-+		ret = st7565_flush_chip(s, i);
-+		if (ret)
-+			break;
-+	}
++	ret = st7565_flush_both(s);
 +
 +out_unlock:
 +	mutex_unlock(&s->hw_lock);
@@ -426,7 +430,10 @@
 +		gpiod_set_value_cansleep(s->reset, 1); /* assert, active low */
 +		msleep(50);
 +		gpiod_set_value_cansleep(s->reset, 0); /* release */
-+		usleep_range(10, 20);			/* reset recovery > tR */
++		/* Busy-wait for reset recovery (tR <= 3us plus margin for
++		 * the module's RSTB RC); avoid sleeping inside the 5ms
++		 * Power Control window. */
++		udelay(20);
 +	}
 +
 +	/* Both controllers must be configured within 5ms of reset release. */
@@ -457,7 +464,6 @@
 +			break;
 +		}
 +	}
-+
 +out_unlock:
 +	mutex_unlock(&s->hw_lock);
 +	drm_dev_exit(idx);
@@ -637,7 +643,7 @@
 +
 +	s->txbuf = devm_kzalloc(dev, ST7565_TXBUF, GFP_KERNEL);
 +	s->shadow = devm_kzalloc(dev, ST7565_PITCH * ST7565_HEIGHT, GFP_KERNEL);
-+	s->chip_buf = devm_kzalloc(dev, ST7565_CHIP_RAM, GFP_KERNEL);
++	s->chip_buf = devm_kzalloc(dev, ST7565_CHIP_RAM * 2, GFP_KERNEL);
 +	s->gray8 = devm_kzalloc(dev, ST7565_FB_GRAY, GFP_KERNEL);
 +	if (!s->txbuf || !s->shadow || !s->chip_buf || !s->gray8)
 +		return -ENOMEM;
@@ -675,8 +681,15 @@
 +		return ret;
 +
 +	spi_set_drvdata(spi, drm);
-+	/* 32 = XRGB8888 fbdev emulation; fbcon then works out of the box. */
++	/* 32 = XRGB8888 fbdev emulation for /dev/fb0. */
 +	drm_fbdev_generic_setup(drm, 32);
++	/* With fbcon disabled nobody calls fb_set_par() at boot, so commit
++	 * the initial fbdev mode explicitly to probe and initialize the panel. */
++	if (drm->fb_helper) {
++		ret = drm_fb_helper_restore_fbdev_mode_unlocked(drm->fb_helper);
++		if (ret)
++			drm_err(drm, "failed to enable fbdev mode: %d\n", ret);
++	}
 +	return 0;
 +}
 +

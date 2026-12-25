@@ -5,10 +5,11 @@
  *
  * Frames come from the RV1106 ISP low-resolution path (rkisp_mainpath_4x4sampling,
  * /dev/video14, 320x180 NV12) so the normal UVC/WebRTC pipelines on the main
- * and self paths keep running. The image is cropped to 3:1, downsampled with a
- * small box filter, inverted for the ST7565 "1 = dark dot" panel polarity, and
- * written as XRGB8888 to /dev/fb0. The DRM driver performs the final 8x8 Bayer
- * ordered dithering to 1bpp in st7565_fb_dirty().
+ * and self paths keep running. The image is cropped to 3:1, downsampled with
+ * a small box filter, brightened, and written as XRGB8888 to /dev/fb0. This
+ * is a negative (blue background / white lit pixel) ST7565 panel, and the DRM
+ * driver maps brighter pixels to white RAM bits with 8x8 Bayer ordered
+ * dithering in st7565_fb_dirty().
  */
 
 #define _GNU_SOURCE
@@ -295,10 +296,9 @@ static int capture_dequeue(struct capture *cap, unsigned int *idx,
 
 /*
  * Center-crop the source to the panel's 3:1 aspect ratio and box-filter it
- * down to 192x64.  The VTM19264G8 is a white-background/black-ink ST7567
- * panel: RAM bit 1 is dark ink and RAM bit 0 is white background.  Brighten
- * camera mid-tones a little, then invert the gray value so bright parts stay
- * white while dark parts select black ink dots in the DRM dithering stage.
+ * down to 192x64.  The VTM19264G8 is a negative (blue background / white lit
+ * pixel) ST7565 panel: brighten camera mid-tones and keep the normal image
+ * polarity so bright areas become lit white pixels and dark areas stay blue.
  */
 static void convert_to_fb(uint32_t *dst, const uint8_t *y, unsigned int src_w,
 			  unsigned int src_h, unsigned int stride)
@@ -342,7 +342,6 @@ static void convert_to_fb(uint32_t *dst, const uint8_t *y, unsigned int src_w,
 			v += (unsigned int)g_offset;
 			if (v > 255)
 				v = 255;
-			v = 255 - v;
 			dst[yy * LCD_W + x] =
 				((uint32_t)v << 16) | ((uint32_t)v << 8) | v;
 		}
