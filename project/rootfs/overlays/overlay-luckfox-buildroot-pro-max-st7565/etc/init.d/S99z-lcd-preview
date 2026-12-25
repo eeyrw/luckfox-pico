@@ -1,12 +1,26 @@
 #!/bin/sh
-# Start the camera preview on the ST7565 LCD framebuffer after the UVC app.
+# Start the camera preview on the ST7565 LCD via the DRM KMS atomic API.
 
 APP=/oem/usr/bin/rk_lcd_preview
 LOG=/tmp/lcd_preview.log
 
+preview_pids() {
+	for path in /proc/[0-9]*; do
+		[ -r "$path/comm" ] || continue
+		comm=$(cat "$path/comm" 2>/dev/null) || continue
+		case "$comm" in
+		rk_lcd_preview*)
+			pid=${path#/proc/}
+			state=$(awk '{print $3}' "$path/stat" 2>/dev/null)
+			[ "$state" != "Z" ] && echo "$pid"
+			;;
+		esac
+	done
+}
+
 start_preview() {
 	[ -x "$APP" ] || exit 0
-	pidof rk_lcd_preview >/dev/null 2>&1 && exit 0
+	[ -n "$(preview_pids)" ] && exit 0
 
 	(
 		export HOME=/oem
@@ -16,7 +30,28 @@ start_preview() {
 }
 
 stop_preview() {
-	killall rk_lcd_preview 2>/dev/null || true
+	pids=$(preview_pids)
+	[ -n "$pids" ] || return 0
+	for pid in $pids; do
+		kill "$pid" 2>/dev/null || true
+	done
+	i=0
+	while [ "$i" -lt 50 ]; do
+		alive=0
+		for pid in $pids; do
+			if [ -d "/proc/$pid" ]; then
+				state=$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null)
+				[ "$state" != "Z" ] && alive=1
+			fi
+		done
+		[ "$alive" = 0 ] && break
+		usleep 100000 2>/dev/null || sleep 1
+		i=$((i + 1))
+	done
+	for pid in $pids; do
+		[ -d "/proc/$pid" ] && kill -9 "$pid" 2>/dev/null || true
+	done
+	return 0
 }
 
 case "$1" in
@@ -28,7 +63,6 @@ stop)
 	;;
 restart | reload)
 	stop_preview
-	sleep 1
 	start_preview
 	;;
 *)

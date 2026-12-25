@@ -41,8 +41,8 @@ load_profile_feature() {
 		export RK_ENABLE_WIFI=y
 		;;
 	st7565)
-		# Pro Max dual ST7565 GLCD: panel driver module, fbcon disabled and
-		# camera preview autostart.
+		# Pro Max dual ST7565 GLCD: panel driver module, fbcon/fbdev disabled
+		# and DRM KMS direct camera preview autostart.
 		append_var RK_KERNEL_DEFCONFIG_FRAGMENT "rv1106-st7565-dual.config"
 		append_var RK_POST_OVERLAY "overlay-luckfox-buildroot-pro-max-st7565"
 		;;

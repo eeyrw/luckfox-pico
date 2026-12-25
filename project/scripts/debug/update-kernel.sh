@@ -36,6 +36,9 @@ Options:
   --yes                Do not ask for confirmation
   -h, --help           Show this help
 
+Note: only the boot FIT image is flashed; kernel modules/apps in /oem
+(e.g. st7565-dual.ko, rk_lcd_preview) require a rootfs/oem update.
+
 Environment:
   BOARD_PASSWORD=luckfox ./project/scripts/debug/update-kernel.sh --build --yes --reboot
 USAGE
@@ -167,6 +170,7 @@ if [ "$DO_VERIFY" = 1 ]; then
 fi
 
 info "Kernel update complete"
+info "Note: /oem kernel modules and apps are NOT updated by this script"
 if [ "$DO_REBOOT" = 1 ]; then
 	board_ssh "rm -f '$remote_tmp' /tmp/luckfox-boot-$$.verify /tmp/luckfox-boot-$$.backup" >/dev/null 2>&1 || true
 	REBOOTING=1

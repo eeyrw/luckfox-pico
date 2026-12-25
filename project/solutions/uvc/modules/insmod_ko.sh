@@ -38,7 +38,11 @@ __chk_camera_sensor_height()
 	done
 }
 
-__insmod st7565-dual.ko
+if [ -f st7565-dual.ko ]; then
+	insmod st7565-dual.ko || echo "insmod st7565-dual.ko failed" >&2
+else
+	echo "missing st7565-dual.ko" >&2
+fi
 
 __insmod rk_dvbm.ko
 

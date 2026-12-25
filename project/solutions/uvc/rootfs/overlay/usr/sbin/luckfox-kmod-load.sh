@@ -35,7 +35,8 @@ if ! strings "$CHECK_MOD" | grep -q "^vermagic=$KVER "; then
 fi
 
 if [ -d /sys/module/sc3336 ] && [ -d /sys/module/video_rkisp ] && \
-   [ -d /sys/module/rockit ] && [ -d /sys/module/rknpu ]; then
+   [ -d /sys/module/rockit ] && [ -d /sys/module/rknpu ] && \
+   [ -d /sys/module/st7565_dual ]; then
 	echo "luckfox-kmod: camera/ISP/MPP/NPU modules already loaded"
 	exit 0
 fi

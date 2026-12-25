@@ -66,15 +66,19 @@ ifeq ($(PKG_BIN),)
 $(error ### $(CURRENT_DIR): PKG_BIN is NULL, Please Check !!!)
 endif
 
+.PHONY: all clean distclean
+
 all: $(PKG_TARGET) lcd_preview
 	@echo "build $(PKG_NAME) done"
 
-lcd_preview: $(LCD_PREVIEW_BIN)
+.PHONY: lcd_preview
 
-$(LCD_PREVIEW_BIN): $(LCD_PREVIEW_SRC)
-	@mkdir -p $(dir $@)
-	$(RK_APP_CROSS)-gcc $(RK_APP_CROSS_CFLAGS) -O2 -Wall -Wextra -std=gnu11 \
-		-o $@ $<
+lcd_preview:
+	@mkdir -p $(dir $(LCD_PREVIEW_BIN))
+	$(RK_APP_CROSS)-gcc $(RK_APP_CROSS_CFLAGS) \
+		-D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64 \
+		-O2 -Wall -Wextra -std=gnu11 \
+		-o $(LCD_PREVIEW_BIN) $(LCD_PREVIEW_SRC)
 
 uvc_app-build:
 	@echo "RK_APP_CHIP is $(RK_APP_CHIP)"
@@ -99,7 +103,7 @@ uvc_app-build:
 	$(call MAROC_COPY_PKG_TO_APP_OUTPUT, $(RK_APP_OUTPUT), $(PKG_BIN))
 
 clean:
-	@rm -rf $(PKG_BIN) $(PKG_BUILD)
+	@rm -rf $(PKG_BIN) $(PKG_BUILD) $(LCD_PREVIEW_BIN)
 
 distclean: clean
 

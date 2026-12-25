@@ -318,7 +318,7 @@
 };
 
 &i2c4 {
-	pinctrl-names = "default", "conifg";
+	pinctrl-names = "default", "config";
 	pinctrl-0 = <&i2c4m2_xfer>;
 	pinctrl-1 = <&i2c4m0_xfer>;
 };
