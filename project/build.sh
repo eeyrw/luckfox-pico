@@ -221,6 +221,7 @@ declare -A COMMAND_HANDLER=(
 	[firmware]=build_firmware
 	[info]=build_info
 	[kernel]=build_kernel
+	[dtb]=build_dtb
 	[kernelconfig]=kernel_config
 	[buildrootconfig]=buildroot_config
 	[mcu]=build_mcu

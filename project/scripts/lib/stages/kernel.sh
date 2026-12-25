@@ -2,6 +2,20 @@
 # Kernel, modules and optional recovery stage.
 # Sourced by project/build.sh.
 
+function __build_kernel_dtb_only() {
+	local kernel_build_options kernel_output_dir
+	if [ -n "${RK_SOLUTION_KERNEL_OUTPUT_DIR:-}" ]; then
+		kernel_output_dir="$RK_PROJECT_PATH_FASTBOOT"
+		kernel_build_options="OUTPUT_SYSDRV_RAMDISK_DIR=$kernel_output_dir"
+		mkdir -p "$kernel_output_dir"
+	fi
+	make kernel_dtb -C "${SDK_SYSDRV_DIR}" \
+		$kernel_build_options \
+		KERNEL_DTS="${RK_KERNEL_DTS}" \
+		KERNEL_CFG="${RK_KERNEL_DEFCONFIG}" \
+		"KERNEL_CFG_FRAGMENT=${RK_KERNEL_DEFCONFIG_FRAGMENT}"
+}
+
 function build_kernel() {
 	check_config RK_KERNEL_DTS RK_KERNEL_DEFCONFIG || return 0
 
@@ -11,6 +25,14 @@ function build_kernel() {
 	echo "TARGET_KERNEL_DTS    =$RK_KERNEL_DTS"
 	echo "TARGET_KERNEL_CONFIG_FRAGMENT =$RK_KERNEL_DEFCONFIG_FRAGMENT"
 	echo "=========================================="
+
+	if kernel_image_stamp_is_current &&
+		[ -f "$(kernel_image_artifact)" ]; then
+		msg_info "Kernel image inputs unchanged; rebuilding DTB/boot.img only"
+		__build_kernel_dtb_only
+		finish_build
+		return 0
+	fi
 
 	local kernel_build_options kernel_output_dir
 	if [ -n "${RK_SOLUTION_KERNEL_OUTPUT_DIR:-}" ]; then
@@ -24,6 +46,20 @@ function build_kernel() {
 		KERNEL_CFG=${RK_KERNEL_DEFCONFIG} \
 		"KERNEL_CFG_FRAGMENT=${RK_KERNEL_DEFCONFIG_FRAGMENT}"
 
+	finish_build
+}
+function build_dtb() {
+	check_config RK_KERNEL_DTS RK_KERNEL_DEFCONFIG || return 0
+
+	echo "============Rebuilding kernel DTB and boot image============"
+	echo "TARGET_ARCH          =$RK_ARCH"
+	echo "TARGET_KERNEL_DTS    =$RK_KERNEL_DTS"
+	echo "=========================================="
+
+	check_kernel_image_stamp || exit 1
+	__build_kernel_dtb_only
+
+	msg_info "boot.img updated; run ./build.sh firmware to repackage update.img"
 	finish_build
 }
 function build_modules() {

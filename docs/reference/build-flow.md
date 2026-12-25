@@ -24,7 +24,7 @@
 ```
 
 常用命令的完整说明和增量重建路径见 [编译与烧写](../getting-started/build-and-flash.md)。阶段入口包括
-`all`/`sysdrv`/`uboot`/`kernel`/`modules`/`rootfs`/`media`/`env`/`meta`/`recovery`/`firmware`/`tool`；
+`all`/`sysdrv`/`uboot`/`kernel`/`dtb`/`modules`/`rootfs`/`media`/`env`/`meta`/`recovery`/`firmware`/`tool`；
 `info`/`check` 为只读命令；`--board <config>` 只影响本次调用，不修改 `.BoardConfig.mk`。
 
 ### 1.2 板级配置
@@ -146,6 +146,18 @@ BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filena
 make -C sysdrv kernel
 ```
 
+只改 DTS/DTSI 时可用快速入口：
+
+```bash
+./build.sh dtb          # make -C sysdrv kernel_dtb
+```
+
+并可选地直接 `make -C sysdrv kernel_dtb`。`build_kernel` 会先比较
+`build/out/stamps/kernel-image.stamp`（源码 patch/overlay/config 摘要，不含 DTS）和
+现有内核镜像产物；若内核镜像输入未变，`./build.sh kernel` 也会自动只调用
+`kernel_dtb`。`kernel_dtb` 只执行 `build-dtb.sh` + `scripts/mkimg` 并更新
+`boot.img`/`resource.img`/`stage/boot/*.dtb`，不改 `.config`、不跑 Kbuild。
+
 > 直接 make 依赖 `output/config/board.mk`（当前板兼容路径）；若缺失且未设置 `RK_CHIP` 会报错。
 
 **输入**
@@ -169,10 +181,13 @@ make -C sysdrv kernel
 1. 通过 `sync-patched-source.sh` 从 vendor 基线准备 `<RK_WORK_DIR>/kernel_src/`，应用
    common/solution patch，再复制 solution kernel source overlay
 2. 在 `O=<RK_WORK_DIR>/objs_kernel` 下配置 defconfig/fragment（增量构建，不再每次 mrproper）
+   - 用 `objs_kernel/.project-config.stamp` 记录 defconfig/fragment 内容摘要；未变化时
+     跳过 `make defconfig`、`merge_config.sh` 和 `olddefconfig`
 3. 构建 `rv1106g-luckfox-pico-pro-max.img`
-   - 编译 `dtb`、`zImage`、`Image.gz`、`Image`
-   - `scripts/mkimg` 生成 `resource.img`
-   - 使用 `boot.its` + `mkimage` 生成 FIT `boot.img`
+   - 编译 `zImage`、`Image.gz`、`Image`
+   - 调用 `make kernel_dtb`：`build-dtb.sh` 编译 `dtb`，`scripts/mkimg` 生成
+     `resource.img`，再用 `boot.its` + `mkimage` 生成 FIT `boot.img`
+   - 仅改 DTS 时不会重新执行 Kbuild；见上面的 `./build.sh dtb` 快速路径
 4. 复制镜像和调试文件
 
 **输出**
@@ -198,6 +213,8 @@ make -C sysdrv kernel
     `uboot.debug.tar.bz2`（调试/保存用；普通内核镜像保留在板级 `board_*` 目录，
     fastboot solution 则放入 `build/out/fastboot/` 供 hook 使用）
 - stage stamp：`output/boards/<board-id>/build/out/stamps/kernel.stamp`
+  - 另有 `kernel-image.stamp` 记录不含 DTS 的内核镜像输入摘要，供 `dtb` 快速路径校验；
+    `dtb` 成功后会把 `kernel.stamp` 刷新到与当前 DTS 一致
 
 ### 3.4 sysdrv rootfs 与 Buildroot
 

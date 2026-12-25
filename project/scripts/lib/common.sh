@@ -111,6 +111,30 @@ function hash_stage_paths() {
 }
 
 
+# Kernel-image inputs only (exclude board DTS and build-dtb.sh): used by the
+# fast `dtb` target to prove that the existing kernel image is still current.
+function kernel_image_dependency_fingerprint() {
+	local project=${PROJECT_TOP_DIR:-${RK_SDK_PROJECT_DIR:-}}
+	local solution_kernel_paths=() kernel_config_paths=() s
+	[ -n "$project" ] || project="$SDK_ROOT_DIR/project"
+
+	for s in ${RK_SOLUTION_NAMES:-}; do
+		solution_kernel_paths+=("$project/solutions/$s/kernel")
+	done
+	kernel_config_paths=(
+		"$project"/boards/*/common/linux/config
+		"$project"/boards/*/common/linux/overlay
+		"$project"/boards/*/*/linux/config
+		"$project"/boards/*/*/linux/overlay
+		"$project"/patches/linux
+		"$project/scripts/sync-patched-source.sh"
+	)
+	hash_stage_paths \
+		"${kernel_config_paths[@]}" \
+		"${solution_kernel_paths[@]}"
+}
+
+
 function stage_dependency_fingerprint() {
 	local stage=$1 project=${PROJECT_TOP_DIR:-${RK_SDK_PROJECT_DIR:-}}
 	local solution_kernel_paths=() solution_rootfs_paths=() solution_module_paths=() s
@@ -207,13 +231,61 @@ function remove_stage_stamps() {
 
 
 function write_stage_stamp() {
-	local stage="$1" stamp_dir cfg deps
+	local stage="$1" stamp_dir cfg deps image_deps
 	[ -n "$RK_PROJECT_OUTPUT" ] || return 0
 	stamp_dir="$RK_PROJECT_OUTPUT/stamps"
 	mkdir -p "$stamp_dir"
 	cfg=$(board_config_fingerprint)
 	deps=$(stage_dependency_fingerprint "$stage")
 	printf '%s %s\n' "$cfg" "$deps" >"$stamp_dir/$stage.stamp"
+	if [ "$stage" = "kernel" ]; then
+		image_deps=$(kernel_image_dependency_fingerprint)
+		printf '%s %s\n' "$cfg" "$image_deps" >"$stamp_dir/kernel-image.stamp"
+	fi
+}
+
+
+function kernel_image_artifact() {
+	local boot_dir="$RK_WORK_DIR/objs_kernel/arch/${RK_ARCH:-arm}/boot"
+	case "${RK_ARCH:-arm}" in
+	arm64) printf '%s\n' "$boot_dir/Image" ;;
+	*) printf '%s\n' "$boot_dir/zImage" ;;
+	esac
+}
+
+
+function kernel_image_stamp_is_current() {
+	local stamp_file="$RK_PROJECT_OUTPUT/stamps/kernel-image.stamp"
+	local current_cfg recorded_cfg recorded_deps
+	current_cfg=$(board_config_fingerprint)
+	[ -f "$stamp_file" ] || return 1
+	read -r recorded_cfg recorded_deps <"$stamp_file" || true
+	[ "$recorded_cfg" = "$current_cfg" ] || return 1
+	[ "$recorded_deps" = "$(kernel_image_dependency_fingerprint)" ] || return 1
+	return 0
+}
+
+
+# The fast DTB-only path may refresh the kernel stage stamp only when the
+# kernel image itself is still up to date with its config/source inputs.
+function check_kernel_image_stamp() {
+	local stamp_file="$RK_PROJECT_OUTPUT/stamps/kernel-image.stamp"
+	local current_cfg recorded_cfg recorded_deps
+	current_cfg=$(board_config_fingerprint)
+	if [ ! -f "$stamp_file" ]; then
+		msg_error "No kernel image build stamp found; run ./build.sh kernel first"
+		return 1
+	fi
+	read -r recorded_cfg recorded_deps <"$stamp_file" || true
+	if [ "$recorded_cfg" != "$current_cfg" ]; then
+		msg_error "Board configuration changed since the last kernel build; run ./build.sh kernel first"
+		return 1
+	fi
+	if [ "$recorded_deps" != "$(kernel_image_dependency_fingerprint)" ]; then
+		msg_error "Kernel image inputs changed since the last kernel build; run ./build.sh kernel first"
+		return 1
+	fi
+	return 0
 }
 
 
@@ -246,6 +318,7 @@ function finish_build() {
 	case "$_caller" in
 	build_uboot) _stage=uboot ;;
 	build_kernel) _stage=kernel ;;
+	build_dtb) _stage=kernel ;;
 	build_rootfs) _stage=rootfs ;;
 	build_media) _stage=media ;;
 	build_driver | build_modules) _stage=driver ;;

@@ -98,6 +98,7 @@ Build:
   tool               - Build host-side packaging tools
   uboot              - Build U-Boot
   kernel             - Build Linux kernel
+  dtb                - Rebuild board DTB and repack boot.img only (fast path)
   driver             - Build kernel and out-of-tree kernel modules
   modules            - Build out-of-tree kernel modules against current kernel build
   rootfs             - Build root filesystem

@@ -104,7 +104,8 @@ arm-rockchip830-linux-uclibcgnueabihf-gcc --version
 | `./build.sh info` | 显示当前 target 的 DTS、defconfig、solution、输出路径等 |
 | `./build.sh config` | 只刷新配置快照和板端启动/挂载脚本，不编译、不打包 |
 | `./build.sh uboot` | 编译 U-Boot，生成 `uboot.img`、`idblock.img`、`download.bin` |
-| `./build.sh kernel` | 编译内核、DTB，生成 `boot.img`（FIT） |
+| `./build.sh kernel` | 编译内核、DTB，生成 `boot.img`（FIT）；仅 DTS 变化时自动走快速路径 |
+| `./build.sh dtb` | 只重编 DTB 并重打 `boot.img`/`resource.img`（需已有内核构建产物） |
 | `./build.sh modules` | 编译并安装内核模块到 `build/work/sysdrv/kernel_drv_ko` |
 | `./build.sh driver` | `kernel` + `modules` |
 | `./build.sh rootfs` | 用 Buildroot（或 legacy busybox）准备 rootfs 并应用 overlay |
@@ -139,8 +140,8 @@ RK_JOBS=8 ./build.sh --board BoardConfig-pro-max-nand-uvc.mk media
 | 你修改了什么 | 推荐操作 |
 | --- | --- |
 | Buildroot defconfig / rootfs overlay / rootfs 后处理 | `./build.sh rootfs && ./build.sh firmware` |
-| 设备树 DTS/DTSI 或仅内核镜像配置 | `./build.sh kernel && ./build.sh firmware` |
-| 内核 defconfig / kernel fragment / kernel patch（可能影响模块 ABI） | `./build.sh kernel && ./build.sh modules && ./build.sh firmware` |
+| 仅设备树 DTS/DTSI（不改内核源码/config） | `./build.sh dtb && ./build.sh firmware`（直接跑 `./build.sh kernel` 也会自动只重编 DTB/boot.img） |
+| 内核 defconfig / kernel fragment / kernel patch / kernel source overlay | `./build.sh kernel && ./build.sh modules && ./build.sh firmware` |
 | 内核模块或 `sysdrv/drv_ko` / 模块加载脚本 | `./build.sh modules && ./build.sh firmware`（若改了内核则先跑 `kernel`） |
 | U-Boot 配置 / DTS / patch | `./build.sh uboot && ./build.sh firmware` |
 | media 库或媒体配置 | `./build.sh media && ./build.sh firmware` |
@@ -148,6 +149,12 @@ RK_JOBS=8 ./build.sh --board BoardConfig-pro-max-nand-uvc.mk media
 | fastboot 方案的 boot/recovery/FIT 钩子 | `./build.sh rootfs && ./build.sh firmware`；用了 recovery 时加 `./build.sh recovery` |
 | 只改 `project/scripts/*` 或 `sysdrv/tools/pc/*/mkfs_*.sh` | 直接重跑对应阶段/`firmware`，`ensure_pc_tools` 会自动同步板级 `pc/` 副本 |
 | 单个用户应用 | UVC solution 默认已把 `rk_mpi_uvc` 打包进 `/oem` 并开机自启；其他应用/迭代调试按 [应用开发与部署](../customization/applications.md) 独立构建/部署 |
+
+> **提示**：`build_kernel` 会比较 `kernel-image.stamp`（内核镜像输入，不含 DTS）和
+> 当前内核产物。如果只改了 DTS/DTSI，`./build.sh kernel` 会自动退化为只重编 DTB 并
+> 重打 `boot.img`；也可以显式用 `./build.sh dtb`。若改了内核源码、patch 或 config，
+> 则仍会走完整的内核构建。`kernel` 的 defconfig/fragment 没变时也会跳过重复的
+> defconfig/olddefconfig。
 
 ### 3.4 `firmware` 的 stage stamp 是什么？
 

@@ -60,10 +60,13 @@ cp project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106g-luckfox-pico-pro-max.d
 ### 3. 编译验证
 
 ```bash
-./build.sh kernel
+./build.sh dtb
 ./build.sh firmware
 ```
 
+只改 DTS/DTSI 时用 `./build.sh dtb`：只调用 `dtc` 编译 DTB 并重打
+`boot.img`/`resource.img`，不会重跑内核配置和 Kbuild（需要先完成过一次内核构建）。
+`./build.sh kernel` 在检测到内核镜像输入未变时也会自动走同样的快速路径。
 修改 DTS 后 `boot.img` 的 DTB 才更新；必须重新 `firmware` 打包。仅清理重建时再执行
 `./build.sh clean kernel`（见 [编译与烧写](../getting-started/build-and-flash.md)）。
 
