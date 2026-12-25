@@ -30,9 +30,14 @@
 
 
 
+
+
+
+
+
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/st7565-dual.c
-@@ -0,0 +1,789 @@
+@@ -0,0 +1,764 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * DRM driver for a 192x64 monochrome GLCD made of two ST7565 controllers
@@ -103,7 +108,6 @@
 +
 +/* ST7565 command set */
 +#define ST7565_DISPLAY_OFF	0xae
-+#define ST7565_RESET		0xe2
 +#define ST7565_DISPLAY_ON	0xaf
 +#define ST7565_SET_START_LINE	0x40
 +#define ST7565_SET_PAGE	0xb0
@@ -116,9 +120,7 @@
 +#define ST7565_BIAS_1_9	0xa2
 +#define ST7565_BIAS_1_7	0xa3
 +#define ST7565_POWER_OFF	0x28
-+#define ST7565_BOOSTER_ON	0x2c
-+#define ST7565_VREG_ON		0x2e
-+#define ST7565_VFOLLOW_ON	0x2f
++#define ST7565_POWER_ON		0x2f
 +#define ST7565_REG_RATIO	0x20
 +#define ST7565_EV_CMD		0x81
 +#define ST7565_ALLPTS_NORMAL	0xa4
@@ -145,12 +147,14 @@
 +	u8 shl;
 +	u8 regulator_ratio;
 +	bool enabled;
++	bool have_last;
 +	u32 max_spi_hz;
 +
 +	u8 *txbuf;			/* DMA-safe scratch for commands/addresses */
 +	u8 *shadow;			/* 1bpp row-major, ST7565_PITCH * 64 */
 +	u8 *chip_buf;			/* page/column layout, 2 x 768 B */
 +	u8 *gray8;			/* preallocated XRGB8888->gray8 target */
++	u8 *last_shadow;		/* skip identical frame refreshes */
 +};
 +
 +static inline struct st7565_dual *drm_to_st7565(struct drm_device *drm)
@@ -206,9 +210,6 @@
 +	int ret;
 +
 +	CMD(ST7565_DISPLAY_OFF);
-+	CMD(ST7565_RESET);
-+	udelay(10);
-+
 +	CMD(s->bias);			/* 0xa2 / 0xa3 */
 +	CMD(s->adc);			/* 0xa0 / 0xa1 */
 +	CMD(s->shl);			/* 0xc0 / 0xc8 */
@@ -218,7 +219,9 @@
 +	CMD(ST7565_ALLPTS_NORMAL);
 +	CMD(ST7565_INVERSE_OFF);
 +	CMD(ST7565_SET_START_LINE | 0);
-+	return 0;
++
++	/* Power Control: booster+regulator+follower on together, per manual. */
++	return st7565_cmd(s, chip, ST7565_POWER_ON);
 +}
 +#undef CMD
 +
@@ -284,7 +287,7 @@
 +static int st7565_flush_both(struct st7565_dual *s)
 +{
 +	unsigned int page, col0 = s->column_offset;
-+	int chip, ret;
++	int chip, ret = 0;
 +
 +	st7565_pack_chip(s, 0);
 +	st7565_pack_chip(s, 1);
@@ -389,7 +392,16 @@
 +		}
 +	}
 +
++	if (s->have_last &&
++	    !memcmp(s->shadow, s->last_shadow,
++		    ST7565_PITCH * ST7565_HEIGHT))
++		goto out_unlock;
++
++	memcpy(s->last_shadow, s->shadow, ST7565_PITCH * ST7565_HEIGHT);
++	s->have_last = true;
 +	ret = st7565_flush_both(s);
++	if (ret)
++		s->have_last = false;
 +
 +out_unlock:
 +	mutex_unlock(&s->hw_lock);
@@ -412,37 +424,18 @@
 +	int i, ret;
 +
 +	/*
-+	 * On warm reboot the panel supply stays up and the previous kernel may
-+	 * have left the controller in an arbitrary power state.  Turn both
-+	 * controllers' internal power blocks off and let V0 discharge before
-+	 * the hardware reset; on cold boot these commands are harmless and are
-+	 * superseded by the reset.
-+	 */
-+	for (i = 0; i < 2; i++) {
-+		ret = st7565_cmd(s, i, ST7565_DISPLAY_OFF);
-+		if (!ret)
-+			ret = st7565_cmd(s, i, ST7565_POWER_OFF);
-+		if (ret) {
-+			drm_err(&s->drm,
-+				"ST7565 chip %d power-down failed: %d\n",
-+				i, ret);
-+			return ret;
-+		}
-+	}
-+	msleep(300);
-+
-+	/*
-+	 * Hardware reset also resets the power circuits; use a long enough low
-+	 * pulse to also cover modules with an RC on RSTB.
++	 * Some boot stages leave RST low for a long time before this driver
++	 * probes (pressing the board reset also clears the panel).  Explicitly
++	 * drive it high, then issue a clean low pulse and release it high.
++	 * With GPIO_ACTIVE_LOW: logical 0 = physical high, logical 1 = low.
 +	 */
 +	if (s->reset) {
-+		gpiod_set_value_cansleep(s->reset, 1); /* assert, active low */
++		gpiod_set_value_cansleep(s->reset, 0); /* physical high */
++		msleep(10);
++		gpiod_set_value_cansleep(s->reset, 1); /* physical low */
 +		msleep(50);
-+		gpiod_set_value_cansleep(s->reset, 0); /* release */
-+		/* ST7567: tR <= 3us; ST7565S initialization flow asks for
-+		 * reset-circuit stabilization (<1ms).  Busy-wait 1ms so we
-+		 * still reach function setup well inside the 5ms window. */
-+		udelay(1000);
++		gpiod_set_value_cansleep(s->reset, 0); /* physical high */
++		udelay(100);
 +	}
 +
 +	/* Both controllers must be configured within 5ms of reset release. */
@@ -455,25 +448,7 @@
 +		}
 +	}
 +
-+	/* Ramp the built-in power circuits: Booster -> Regulator -> Follower.
-+	 * Direct 0x2F after reset has been unreliable on this panel. */
-+	for (i = 0; i < 2; i++) {
-+		ret = st7565_cmd(s, i, ST7565_BOOSTER_ON);
-+		if (ret)
-+			return ret;
-+	}
-+	msleep(50);
-+	for (i = 0; i < 2; i++) {
-+		ret = st7565_cmd(s, i, ST7565_VREG_ON);
-+		if (ret)
-+			return ret;
-+	}
-+	msleep(50);
-+	for (i = 0; i < 2; i++) {
-+		ret = st7565_cmd(s, i, ST7565_VFOLLOW_ON);
-+		if (ret)
-+			return ret;
-+	}
++	/* Let the internal power circuits settle before DDRAM init. */
 +	msleep(100);
 +	for (i = 0; i < 2; i++) {
 +		ret = st7565_clear_chip(s, i);
@@ -491,6 +466,7 @@
 +			return ret;
 +		}
 +	}
++	s->have_last = false;
 +	return 0;
 +}
 +
@@ -527,6 +503,7 @@
 +		st7565_cmd(s, i, ST7565_DISPLAY_OFF);
 +	for (i = 0; i < 2; i++)
 +		st7565_cmd(s, i, ST7565_POWER_OFF);
++	s->have_last = false;
 +}
 +
 +static void st7565_pipe_enable(struct drm_simple_display_pipe *pipe,
@@ -755,7 +732,10 @@
 +	s->shadow = drmm_kzalloc(drm, ST7565_PITCH * ST7565_HEIGHT, GFP_KERNEL);
 +	s->chip_buf = drmm_kzalloc(drm, ST7565_CHIP_RAM * 2, GFP_KERNEL);
 +	s->gray8 = drmm_kzalloc(drm, ST7565_FB_GRAY, GFP_KERNEL);
-+	if (!s->txbuf || !s->shadow || !s->chip_buf || !s->gray8)
++	s->last_shadow = drmm_kzalloc(drm, ST7565_PITCH * ST7565_HEIGHT,
++				      GFP_KERNEL);
++	if (!s->txbuf || !s->shadow || !s->chip_buf || !s->gray8 ||
++	    !s->last_shadow)
 +		return -ENOMEM;
 +
 +	ret = drmm_mode_config_init(drm);

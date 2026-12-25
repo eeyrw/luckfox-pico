@@ -278,7 +278,7 @@
 	st7565: st7565@0 {
 		compatible = "sitronix,st7565-dual";
 		reg = <0>;
-		spi-max-frequency = <1000000>;
+		spi-max-frequency = <8000000>;
 		/* ST7565 serial interface samples SI on SCL rising edge and
 		 * expects SCL idle low (SPI mode 0).  Do not set cpol/cpha. */
 
