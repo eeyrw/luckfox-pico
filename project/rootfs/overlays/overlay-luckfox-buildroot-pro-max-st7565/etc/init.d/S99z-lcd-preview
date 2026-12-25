@@ -1,15 +1,20 @@
 #!/bin/sh
-# Start the camera preview on the ST7565 LCD via the DRM KMS atomic API.
+# Drive the ST7565 LCD via the DRM KMS atomic API.
+# Default: draw one 50% gray frame at boot and keep the DRM master idle
+# (no periodic commits) for panel/SPI debugging.
+# Preview autostart is opt-in via /oem/enable_lcd_preview.
 
 APP=/oem/usr/bin/rk_lcd_preview
+GRAY_APP=/oem/usr/bin/rk_lcd_gray_once
 LOG=/tmp/lcd_preview.log
+GRAY_LOG=/tmp/lcd_gray_once.log
 
-preview_pids() {
+lcd_pids() {
 	for path in /proc/[0-9]*; do
 		[ -r "$path/comm" ] || continue
 		comm=$(cat "$path/comm" 2>/dev/null) || continue
 		case "$comm" in
-		rk_lcd_preview*)
+		rk_lcd_preview*|rk_lcd_gray_on*)
 			pid=${path#/proc/}
 			state=$(awk '{print $3}' "$path/stat" 2>/dev/null)
 			[ "$state" != "Z" ] && echo "$pid"
@@ -18,21 +23,27 @@ preview_pids() {
 	done
 }
 
-start_preview() {
-	# Preview autostart is opt-in while panel/SPI debugging is in progress.
-	[ -f /oem/enable_lcd_preview ] || exit 0
-	[ -x "$APP" ] || exit 0
-	[ -n "$(preview_pids)" ] && exit 0
+start_lcd() {
+	[ -n "$(lcd_pids)" ] && exit 0
 
-	(
-		export HOME=/oem
-		export LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib
-		nohup "$APP" >"$LOG" 2>&1 </dev/null &
-	)
+	if [ -f /oem/enable_lcd_preview ]; then
+		[ -x "$APP" ] || exit 0
+		(
+			export HOME=/oem
+			export LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib
+			nohup "$APP" >"$LOG" 2>&1 </dev/null &
+		)
+	else
+		[ -x "$GRAY_APP" ] || exit 0
+		(
+			export HOME=/oem
+			nohup "$GRAY_APP" /dev/dri/card0 128 >"$GRAY_LOG" 2>&1 </dev/null &
+		)
+	fi
 }
 
-stop_preview() {
-	pids=$(preview_pids)
+stop_lcd() {
+	pids=$(lcd_pids)
 	[ -n "$pids" ] || return 0
 	for pid in $pids; do
 		kill "$pid" 2>/dev/null || true
@@ -58,14 +69,14 @@ stop_preview() {
 
 case "$1" in
 start)
-	start_preview
+	start_lcd
 	;;
 stop)
-	stop_preview
+	stop_lcd
 	;;
 restart | reload)
-	stop_preview
-	start_preview
+	stop_lcd
+	start_lcd
 	;;
 *)
 	echo "Usage: $0 {start|stop|restart}" >&2
