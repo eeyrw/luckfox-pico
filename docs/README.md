@@ -88,6 +88,7 @@
 - [FluidSynth 实时合成器](topics/fluidsynth-rt.md)
 - [RKIVE / RVE 调研与实测](topics/ive-rve.md)
 - [rk_smart_door 调研](topics/rk-smart-door.md)
+- [双 ST7565 192×64 LCD 调试记录（已放弃）](topics/st7565-dual-lcd.md)
 
 ### [工程历史与内部记录](history/README.md)
 

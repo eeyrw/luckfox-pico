@@ -14,6 +14,7 @@
 | [FluidSynth 实时合成器](fluidsynth-rt.md) | `fluidsynth_rt` 移植、部署、性能和 RT 测试 | 运行/优化 MIDI 实时合成 |
 | [RKIVE / RVE 调研与实测](ive-rve.md) | RVE 硬件/驱动接口、HIST/object tracking/25 项其他算子 demo 实测和早期超时排查记录 | 做视觉硬件加速或排查 RVE 调用 |
 | [rk_smart_door 调研](rk-smart-door.md) | Smart Door demo 结构、硬件依赖和平台可行性 | 考虑移植 Smart Door 方案 |
+| [双 ST7565 192×64 LCD 调试记录（已放弃）](st7565-dual-lcd.md) | 双控制器 COG 屏接线、DRM 驱动、初始化/寻址、pattern 测试、ST7565 命令差异与放弃原因 | 复用到类似屏幕或查看 ST7565 调试踩坑 |
 
 使用专题文档时的建议：
 
