@@ -126,11 +126,19 @@ static void st7565_select(struct st7565_dual *s, int chip, bool on)
 	gpiod_set_value_cansleep(s->cs->desc[chip], on ? 1 : 0);
 }
 
+/* Both chip selects are inactive before selecting one chip. */
+static void st7565_deselect_all(struct st7565_dual *s)
+{
+	st7565_select(s, 0, false);
+	st7565_select(s, 1, false);
+}
+
 /* Caller holds the chip selected.  data selects A0/DC level. */
 static int st7565_spi_write(struct st7565_dual *s, bool data,
 			    const void *buf, size_t len)
 {
 	gpiod_set_value_cansleep(s->dc, data ? 1 : 0);
+	udelay(1);
 	return spi_write(s->spi, buf, len);
 }
 
@@ -144,6 +152,7 @@ static int st7565_cmd(struct st7565_dual *s, int chip, u8 cmd)
 	int ret;
 
 	s->txbuf[0] = cmd;
+	st7565_deselect_all(s);
 	st7565_select(s, chip, true);
 	ret = st7565_spi_write(s, false, s->txbuf, 1);
 	st7565_select(s, chip, false);
@@ -188,6 +197,7 @@ static int st7565_clear_chip(struct st7565_dual *s, int chip)
 		s->txbuf[1] = ST7565_SET_COL_HI;
 		s->txbuf[2] = ST7565_SET_COL_LO;
 
+		st7565_deselect_all(s);
 		st7565_select(s, chip, true);
 		ret = st7565_spi_write(s, false, s->txbuf, 3);
 		if (!ret)
@@ -271,6 +281,7 @@ static int st7565_flush_both(struct st7565_dual *s)
 			s->txbuf[1] = ST7565_SET_COL_HI | (col0 >> 4);
 			s->txbuf[2] = ST7565_SET_COL_LO | (col0 & 0x0f);
 
+			st7565_deselect_all(s);
 			st7565_select(s, chip, true);
 			ret = st7565_spi_write(s, false, s->txbuf, 3);
 			if (!ret)
