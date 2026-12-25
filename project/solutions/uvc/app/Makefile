@@ -15,6 +15,8 @@ PKG_BUILD ?= build
 
 LCD_PREVIEW_SRC := rk_lcd_preview/rk_lcd_preview.c
 LCD_PREVIEW_BIN := $(RK_APP_OUTPUT)/bin/rk_lcd_preview
+LCD_GRAY_ONCE_SRC := rk_lcd_preview/rk_lcd_gray_once.c
+LCD_GRAY_ONCE_BIN := $(RK_APP_OUTPUT)/bin/rk_lcd_gray_once
 
 # debug: build cmake with more message
 # PKG_CONF_OPTS += -DCMAKE_VERBOSE_MAKEFILE=ON
@@ -79,6 +81,10 @@ lcd_preview:
 		-D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64 \
 		-O2 -Wall -Wextra -std=gnu11 \
 		-o $(LCD_PREVIEW_BIN) $(LCD_PREVIEW_SRC)
+	$(RK_APP_CROSS)-gcc $(RK_APP_CROSS_CFLAGS) \
+		-D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64 \
+		-O2 -Wall -Wextra -std=gnu11 \
+		-o $(LCD_GRAY_ONCE_BIN) $(LCD_GRAY_ONCE_SRC)
 
 uvc_app-build:
 	@echo "RK_APP_CHIP is $(RK_APP_CHIP)"
@@ -103,7 +109,7 @@ uvc_app-build:
 	$(call MAROC_COPY_PKG_TO_APP_OUTPUT, $(RK_APP_OUTPUT), $(PKG_BIN))
 
 clean:
-	@rm -rf $(PKG_BIN) $(PKG_BUILD) $(LCD_PREVIEW_BIN)
+	@rm -rf $(PKG_BIN) $(PKG_BUILD) $(LCD_PREVIEW_BIN) $(LCD_GRAY_ONCE_BIN)
 
 distclean: clean
 

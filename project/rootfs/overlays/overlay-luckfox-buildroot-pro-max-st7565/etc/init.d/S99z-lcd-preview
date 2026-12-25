@@ -19,6 +19,8 @@ preview_pids() {
 }
 
 start_preview() {
+	# Preview autostart is opt-in while panel/SPI debugging is in progress.
+	[ -f /oem/enable_lcd_preview ] || exit 0
 	[ -x "$APP" ] || exit 0
 	[ -n "$(preview_pids)" ] && exit 0
 
