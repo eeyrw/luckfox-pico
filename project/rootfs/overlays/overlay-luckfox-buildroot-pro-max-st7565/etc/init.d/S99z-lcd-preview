@@ -1,7 +1,6 @@
 #!/bin/sh
 # Drive the ST7565 LCD via the DRM KMS atomic API.
-# Default: draw one 50% gray frame at boot and keep the DRM master idle
-# (no periodic commits) for panel/SPI debugging.
+# Default: cycle 0%..100% gray steps (1s per step) through DRM KMS.
 # Preview autostart is opt-in via /oem/enable_lcd_preview.
 
 APP=/oem/usr/bin/rk_lcd_preview
@@ -37,7 +36,7 @@ start_lcd() {
 		[ -x "$GRAY_APP" ] || exit 0
 		(
 			export HOME=/oem
-			nohup "$GRAY_APP" /dev/dri/card0 128 >"$GRAY_LOG" 2>&1 </dev/null &
+			nohup "$GRAY_APP" /dev/dri/card0 10 >"$GRAY_LOG" 2>&1 </dev/null &
 		)
 	fi
 }

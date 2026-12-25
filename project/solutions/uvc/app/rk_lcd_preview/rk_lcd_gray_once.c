@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * rk_lcd_gray_once - commit one 192x64 50% gray frame through DRM KMS
- * and then hold the DRM master without issuing any further commits.
+ * rk_lcd_gray_once - cycle a 192x64 gray ramp (0%..100%) through DRM KMS,
+ * committing one new frame per second.
  *
- * Used to verify with an oscilloscope/SPI analyzer that the ST7565 panel is
- * only written once and is not continuously refreshed by the driver.
+ * The step is 10% by default, so 0, 10, ... 100% repeats every 11 seconds.
+ * Pass a different step percentage as the second argument if needed.
  */
 
 #define _GNU_SOURCE
@@ -26,6 +26,7 @@
 #define LCD_W 192
 #define LCD_H 64
 #define DEFAULT_DRM_DEV "/dev/dri/card0"
+#define NUM_DRM_BUFS 2
 
 #ifndef DRM_MODE_CONNECTED
 #define DRM_MODE_CONNECTED 1
@@ -59,7 +60,8 @@ struct drm_display {
 	uint32_t plane_crtc_h_prop;
 	uint32_t mode_blob_id;
 	struct drm_mode_modeinfo mode;
-	struct drm_buf buf;
+	struct drm_buf bufs[NUM_DRM_BUFS];
+	unsigned int cur;
 };
 
 struct atomic_req {
@@ -184,6 +186,45 @@ static int atomic_req_commit(struct drm_display *d, struct atomic_req *r,
 	return 0;
 }
 
+static int atomic_req_add_plane(struct atomic_req *r, struct drm_display *d,
+				uint32_t fb_id)
+{
+	if (atomic_req_add(r, d->plane_id, d->plane_fb_id_prop, fb_id) < 0 ||
+	    atomic_req_add(r, d->plane_id, d->plane_crtc_id_prop,
+			   d->crtc_id) < 0 ||
+	    atomic_req_add(r, d->plane_id, d->plane_src_x_prop, 0) < 0 ||
+	    atomic_req_add(r, d->plane_id, d->plane_src_y_prop, 0) < 0 ||
+	    atomic_req_add(r, d->plane_id, d->plane_src_w_prop,
+			   (uint64_t)LCD_W << 16) < 0 ||
+	    atomic_req_add(r, d->plane_id, d->plane_src_h_prop,
+			   (uint64_t)LCD_H << 16) < 0 ||
+	    atomic_req_add(r, d->plane_id, d->plane_crtc_x_prop, 0) < 0 ||
+	    atomic_req_add(r, d->plane_id, d->plane_crtc_y_prop, 0) < 0 ||
+	    atomic_req_add(r, d->plane_id, d->plane_crtc_w_prop, LCD_W) < 0 ||
+	    atomic_req_add(r, d->plane_id, d->plane_crtc_h_prop, LCD_H) < 0)
+		return -1;
+	return 0;
+}
+
+static unsigned int percent_to_gray(unsigned int percent)
+{
+	return (percent * 255U + 50U) / 100U;
+}
+
+static void fill_gray(struct drm_buf *b, unsigned int gray)
+{
+	unsigned int y, x;
+	uint32_t value = ((gray & 0xff) << 16) | ((gray & 0xff) << 8) |
+			 (gray & 0xff);
+
+	for (y = 0; y < LCD_H; y++) {
+		uint32_t *row = (uint32_t *)((uint8_t *)b->map + y * b->pitch);
+
+		for (x = 0; x < LCD_W; x++)
+			row[x] = value;
+	}
+}
+
 static int drm_setup(struct drm_display *d, const char *dev, unsigned int gray)
 {
 	struct drm_mode_card_res res;
@@ -194,12 +235,8 @@ static int drm_setup(struct drm_display *d, const char *dev, unsigned int gray)
 	struct drm_mode_get_plane_res pres;
 	uint32_t planes[16];
 	struct drm_mode_create_blob blob;
-	struct drm_mode_create_dumb creq;
-	struct drm_mode_map_dumb mreq;
-	struct drm_mode_fb_cmd2 fbcmd;
 	struct atomic_req req;
 	unsigned int i, j;
-	unsigned int y, x;
 
 	memset(d, 0, sizeof(*d));
 	d->fd = open(dev, O_RDWR | O_CLOEXEC);
@@ -404,85 +441,74 @@ static int drm_setup(struct drm_display *d, const char *dev, unsigned int gray)
 	}
 	d->mode_blob_id = blob.blob_id;
 
-	memset(&creq, 0, sizeof(creq));
-	creq.width = LCD_W;
-	creq.height = LCD_H;
-	creq.bpp = 32;
-	if (xioctl(d->fd, DRM_IOCTL_MODE_CREATE_DUMB, &creq) < 0) {
-		fprintf(stderr, "rk_lcd_gray_once: CREATE_DUMB failed: %s\n",
-			strerror(errno));
-		goto fail;
-	}
-	d->buf.handle = creq.handle;
-	d->buf.pitch = creq.pitch;
-	d->buf.size = creq.size;
-	memset(&mreq, 0, sizeof(mreq));
-	mreq.handle = d->buf.handle;
-	if (xioctl(d->fd, DRM_IOCTL_MODE_MAP_DUMB, &mreq) < 0) {
-		fprintf(stderr, "rk_lcd_gray_once: MAP_DUMB failed: %s\n",
-			strerror(errno));
-		goto fail;
-	}
-	d->buf.map = mmap(NULL, d->buf.size, PROT_READ | PROT_WRITE,
-			  MAP_SHARED, d->fd, mreq.offset);
-	if (d->buf.map == MAP_FAILED) {
-		d->buf.map = NULL;
-		fprintf(stderr, "rk_lcd_gray_once: dumb mmap failed: %s\n",
-			strerror(errno));
-		goto fail;
+	for (i = 0; i < NUM_DRM_BUFS; i++) {
+		struct drm_mode_create_dumb creq;
+		struct drm_mode_map_dumb mreq;
+		struct drm_mode_fb_cmd2 fbcmd;
+		struct drm_buf *b = &d->bufs[i];
+
+		memset(&creq, 0, sizeof(creq));
+		creq.width = LCD_W;
+		creq.height = LCD_H;
+		creq.bpp = 32;
+		if (xioctl(d->fd, DRM_IOCTL_MODE_CREATE_DUMB, &creq) < 0) {
+			fprintf(stderr, "rk_lcd_gray_once: CREATE_DUMB failed: %s\n",
+				strerror(errno));
+			goto fail;
+		}
+		b->handle = creq.handle;
+		b->pitch = creq.pitch;
+		b->size = creq.size;
+		memset(&mreq, 0, sizeof(mreq));
+		mreq.handle = b->handle;
+		if (xioctl(d->fd, DRM_IOCTL_MODE_MAP_DUMB, &mreq) < 0) {
+			fprintf(stderr, "rk_lcd_gray_once: MAP_DUMB failed: %s\n",
+				strerror(errno));
+			goto fail;
+		}
+		b->map = mmap(NULL, b->size, PROT_READ | PROT_WRITE,
+			      MAP_SHARED, d->fd, mreq.offset);
+		if (b->map == MAP_FAILED) {
+			b->map = NULL;
+			fprintf(stderr, "rk_lcd_gray_once: dumb mmap failed: %s\n",
+				strerror(errno));
+			goto fail;
+		}
+		memset(b->map, 0, b->size);
+
+		memset(&fbcmd, 0, sizeof(fbcmd));
+		fbcmd.width = LCD_W;
+		fbcmd.height = LCD_H;
+		fbcmd.pixel_format = DRM_FORMAT_XRGB8888;
+		fbcmd.handles[0] = b->handle;
+		fbcmd.pitches[0] = b->pitch;
+		fbcmd.offsets[0] = 0;
+		if (xioctl(d->fd, DRM_IOCTL_MODE_ADDFB2, &fbcmd) < 0) {
+			fprintf(stderr, "rk_lcd_gray_once: ADDFB2 failed: %s\n",
+				strerror(errno));
+			goto fail;
+		}
+		b->fb_id = fbcmd.fb_id;
 	}
 
-	/* Fill one XRGB8888 frame with the requested gray level. */
-	for (y = 0; y < LCD_H; y++) {
-		uint32_t *row = (uint32_t *)((uint8_t *)d->buf.map +
-					     y * d->buf.pitch);
-
-		for (x = 0; x < LCD_W; x++)
-			row[x] = ((gray & 0xff) << 16) |
-				 ((gray & 0xff) << 8) | (gray & 0xff);
-	}
-
-	memset(&fbcmd, 0, sizeof(fbcmd));
-	fbcmd.width = LCD_W;
-	fbcmd.height = LCD_H;
-	fbcmd.pixel_format = DRM_FORMAT_XRGB8888;
-	fbcmd.handles[0] = d->buf.handle;
-	fbcmd.pitches[0] = d->buf.pitch;
-	fbcmd.offsets[0] = 0;
-	if (xioctl(d->fd, DRM_IOCTL_MODE_ADDFB2, &fbcmd) < 0) {
-		fprintf(stderr, "rk_lcd_gray_once: ADDFB2 failed: %s\n",
-			strerror(errno));
-		goto fail;
-	}
-	d->buf.fb_id = fbcmd.fb_id;
+	fill_gray(&d->bufs[0], gray);
 
 	memset(&req, 0, sizeof(req));
 	ADD_PROP(&req, d->connector_id, d->conn_crtc_id_prop, d->crtc_id);
 	ADD_PROP(&req, d->crtc_id, d->crtc_active_prop, 1);
 	ADD_PROP(&req, d->crtc_id, d->crtc_mode_id_prop, d->mode_blob_id);
-	ADD_PROP(&req, d->plane_id, d->plane_fb_id_prop, d->buf.fb_id);
-	ADD_PROP(&req, d->plane_id, d->plane_crtc_id_prop, d->crtc_id);
-	ADD_PROP(&req, d->plane_id, d->plane_src_x_prop, 0);
-	ADD_PROP(&req, d->plane_id, d->plane_src_y_prop, 0);
-	ADD_PROP(&req, d->plane_id, d->plane_src_w_prop,
-		 (uint64_t)LCD_W << 16);
-	ADD_PROP(&req, d->plane_id, d->plane_src_h_prop,
-		 (uint64_t)LCD_H << 16);
-	ADD_PROP(&req, d->plane_id, d->plane_crtc_x_prop, 0);
-	ADD_PROP(&req, d->plane_id, d->plane_crtc_y_prop, 0);
-	ADD_PROP(&req, d->plane_id, d->plane_crtc_w_prop, LCD_W);
-	ADD_PROP(&req, d->plane_id, d->plane_crtc_h_prop, LCD_H);
+	if (atomic_req_add_plane(&req, d, d->bufs[0].fb_id) < 0)
+		goto fail;
 	if (atomic_req_commit(d, &req, DRM_MODE_ATOMIC_ALLOW_MODESET) < 0)
 		goto fail;
-
-	printf("rk_lcd_gray_once: committed one 192x64 gray=%u frame on %s\n",
-	       gray & 0xff, dev);
-	fflush(stdout);
+	d->cur = 0;
 	return 0;
 
 fail:
-	if (d->buf.map)
-		munmap(d->buf.map, d->buf.size);
+	for (i = 0; i < NUM_DRM_BUFS; i++) {
+		if (d->bufs[i].map)
+			munmap(d->bufs[i].map, d->bufs[i].size);
+	}
 	if (d->fd >= 0)
 		close(d->fd);
 	memset(d, 0, sizeof(*d));
@@ -493,15 +519,29 @@ fail:
 int main(int argc, char **argv)
 {
 	const char *dev = DEFAULT_DRM_DEV;
-	unsigned int gray = 128;
+	unsigned int step = 10;
+	unsigned int percent = 0;
 	struct sigaction sa;
 	struct drm_display drm;
 	int ret;
 
 	if (argc > 1)
 		dev = argv[1];
-	if (argc > 2)
-		gray = (unsigned int)strtoul(argv[2], NULL, 0);
+	if (argc > 2) {
+		char *end;
+		unsigned long value;
+
+		errno = 0;
+		value = strtoul(argv[2], &end, 0);
+		if (errno || end == argv[2] || *end || value < 1 ||
+		    value > 100) {
+			fprintf(stderr,
+				"Usage: %s [drm_dev] [step_percent 1..100]\n",
+				argv[0]);
+			return 1;
+		}
+		step = (unsigned int)value;
+	}
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = on_signal;
@@ -509,16 +549,55 @@ int main(int argc, char **argv)
 	sigaction(SIGINT, &sa, NULL);
 	sigaction(SIGTERM, &sa, NULL);
 
-	ret = drm_setup(&drm, dev, gray);
+	ret = drm_setup(&drm, dev, percent_to_gray(percent));
 	if (ret)
 		return 1;
+	printf("rk_lcd_gray_once: 192x64 gray 0..100%% step=%u%% on %s\n",
+	       step, dev);
+	printf("rk_lcd_gray_once: gray=%u%% (%u)\n", percent,
+	       percent_to_gray(percent));
+	fflush(stdout);
 
-	/* No more DRM ioctls / page flips from here on: just keep the DRM
-	 * master and framebuffer alive until we are stopped. */
-	while (!g_stop)
-		pause();
+	ret = 0;
+	while (!g_stop) {
+		struct atomic_req req;
+		unsigned int remaining = 1;
+		unsigned int next;
+
+		while (remaining && !g_stop)
+			remaining = sleep(remaining);
+		if (g_stop)
+			break;
+
+		if (percent >= 100) {
+			percent = 0;
+		} else {
+			percent += step;
+			if (percent > 100)
+				percent = 100;
+		}
+		next = drm.cur ^ 1;
+		fill_gray(&drm.bufs[next], percent_to_gray(percent));
+
+		memset(&req, 0, sizeof(req));
+		if (atomic_req_add_plane(&req, &drm,
+					 drm.bufs[next].fb_id) < 0) {
+			fprintf(stderr,
+				"rk_lcd_gray_once: atomic request overflow\n");
+			ret = 1;
+			break;
+		}
+		if (atomic_req_commit(&drm, &req, 0) < 0) {
+			ret = 1;
+			break;
+		}
+		drm.cur = next;
+		printf("rk_lcd_gray_once: gray=%u%% (%u)\n", percent,
+		       percent_to_gray(percent));
+		fflush(stdout);
+	}
 
 	if (drm.fd >= 0)
 		close(drm.fd);
-	return 0;
+	return ret;
 }
