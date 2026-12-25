@@ -22,9 +22,10 @@
  obj-$(CONFIG_TINYDRM_ST7586)		+= st7586.o
  obj-$(CONFIG_TINYDRM_ST7735R)		+= st7735r.o
 +obj-$(CONFIG_DRM_ST7565_DUAL)		+= st7565-dual.o
+
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/st7565-dual.c
-@@ -0,0 +1,658 @@
+@@ -0,0 +1,681 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * DRM driver for a 192x64 monochrome GLCD made of two ST7565 controllers
@@ -295,7 +296,25 @@
 +	return 0;
 +}
 +
-+/* XRGB8888 -> gray8 -> 1bpp row-major, then split to the two chips. */
++/*
++ * 8x8 Bayer ordered-dither matrix (0..63).  On this white-background
++ * panel RAM bit 1 is a dark pixel; this driver deliberately maps a larger
++ * gray8 value to more ink (which turns fbcon's white-on-black console into
++ * black-on-white), and the preview helper pre-inverts its camera image to
++ * match that polarity.
++ */
++static const u8 st7565_bayer8[8][8] = {
++	{  0, 32,  8, 40,  2, 34, 10, 42 },
++	{ 48, 16, 56, 24, 50, 18, 58, 26 },
++	{ 12, 44,  4, 36, 14, 46,  6, 38 },
++	{ 60, 28, 52, 20, 62, 30, 54, 22 },
++	{  3, 35, 11, 43,  1, 33,  9, 41 },
++	{ 51, 19, 59, 27, 49, 17, 57, 25 },
++	{ 15, 47,  7, 39, 13, 45,  5, 37 },
++	{ 63, 31, 55, 23, 61, 29, 53, 21 },
++};
++
++/* XRGB8888 -> gray8 -> dithered 1bpp row-major, then split to the chips. */
 +static int st7565_fb_dirty(struct drm_framebuffer *fb, struct drm_rect *clip)
 +{
 +	struct drm_gem_cma_object *cma_obj = drm_fb_cma_get_gem_obj(fb, 0);
@@ -334,17 +353,22 @@
 +			goto out_unlock;
 +	}
 +
-+	/* gray8 -> 1bpp row-major, first pixel in LSB of the first byte.
-+	 * MSB of gray8 is the foreground/white decision, as documented
-+	 * for drm_fb_xrgb8888_to_gray8() in 5.10. */
++	/* gray8 -> 1bpp row-major with 8x8 Bayer ordered dithering,
++	 * first pixel in LSB of the first byte.  A larger gray8 value
++	 * asks for more ink (bit 1 in the panel RAM). */
 +	for (y = 0; y < ST7565_HEIGHT; y++) {
 +		for (xb = 0; xb < ST7565_PITCH; xb++) {
 +			u8 byte = 0;
 +
 +			for (i = 0; i < 8; i++) {
 +				unsigned int x = xb * 8 + i;
++				unsigned int gray =
++					s->gray8[y * ST7565_WIDTH + x];
++				unsigned int level =
++					(2U * st7565_bayer8[y & 7][x & 7] +
++					 1U) * 255U;
 +
-+				if (s->gray8[y * ST7565_WIDTH + x] & BIT(7))
++				if (gray * 128U > level)
 +					byte |= BIT(i);
 +			}
 +			s->shadow[y * ST7565_PITCH + xb] = byte;

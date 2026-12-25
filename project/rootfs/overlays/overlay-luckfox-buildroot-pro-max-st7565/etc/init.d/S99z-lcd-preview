@@ -1,0 +1,38 @@
+#!/bin/sh
+# Start the camera preview on the ST7565 LCD framebuffer after the UVC app.
+
+APP=/oem/usr/bin/rk_lcd_preview
+LOG=/tmp/lcd_preview.log
+
+start_preview() {
+	[ -x "$APP" ] || exit 0
+	pidof rk_lcd_preview >/dev/null 2>&1 && exit 0
+
+	(
+		export HOME=/oem
+		export LD_LIBRARY_PATH=/oem/usr/lib:/oem/lib:/usr/lib:/lib
+		nohup "$APP" >"$LOG" 2>&1 </dev/null &
+	)
+}
+
+stop_preview() {
+	killall rk_lcd_preview 2>/dev/null || true
+}
+
+case "$1" in
+start)
+	start_preview
+	;;
+stop)
+	stop_preview
+	;;
+restart | reload)
+	stop_preview
+	sleep 1
+	start_preview
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}" >&2
+	exit 1
+	;;
+esac

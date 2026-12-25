@@ -156,7 +156,7 @@ Buildroot 配置 fragment 的来源：profile/storage 通过 `project_add_buildr
 | `86panel` | 追加 `overlay-luckfox-buildroot-86panel` |
 | `ppp_sim7600g` | 追加 PPP/sim7600g overlay 与 `luckfox_rv1106-wwan-ndis-ppp.config` |
 | `nocsi` | 设置 `RK_PRE_BUILD_OEM_SCRIPT=luckfox-buildroot-nocsi-oem-pre.sh` |
-| `st7565` | Pro Max 双 ST7565 LCD：追加 `rv1106-st7565-dual.config` 与 `overlay-luckfox-buildroot-pro-max-st7565`（tty1 副终端） |
+| `st7565` | Pro Max 双 ST7565 LCD：追加 `rv1106-st7565-dual.config` 与 `overlay-luckfox-buildroot-pro-max-st7565`（tty1 副终端、摄像头预览自启） |
 
 profile 要点：
 

@@ -13,6 +13,9 @@ PKG_NAME := uvc_app
 PKG_BIN ?= out
 PKG_BUILD ?= build
 
+LCD_PREVIEW_SRC := rk_lcd_preview/rk_lcd_preview.c
+LCD_PREVIEW_BIN := $(RK_APP_OUTPUT)/bin/rk_lcd_preview
+
 # debug: build cmake with more message
 # PKG_CONF_OPTS += -DCMAKE_VERBOSE_MAKEFILE=ON
 #
@@ -63,8 +66,15 @@ ifeq ($(PKG_BIN),)
 $(error ### $(CURRENT_DIR): PKG_BIN is NULL, Please Check !!!)
 endif
 
-all: $(PKG_TARGET)
+all: $(PKG_TARGET) lcd_preview
 	@echo "build $(PKG_NAME) done"
+
+lcd_preview: $(LCD_PREVIEW_BIN)
+
+$(LCD_PREVIEW_BIN): $(LCD_PREVIEW_SRC)
+	@mkdir -p $(dir $@)
+	$(RK_APP_CROSS)-gcc $(RK_APP_CROSS_CFLAGS) -O2 -Wall -Wextra -std=gnu11 \
+		-o $@ $<
 
 uvc_app-build:
 	@echo "RK_APP_CHIP is $(RK_APP_CHIP)"
