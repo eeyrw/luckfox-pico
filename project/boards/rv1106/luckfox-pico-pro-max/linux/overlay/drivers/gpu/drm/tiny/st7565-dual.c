@@ -76,6 +76,8 @@
 #define ST7565_EV_CMD		0x81
 #define ST7565_ALLPTS_NORMAL	0xa4
 #define ST7565_INVERSE_OFF	0xa6
+#define ST7565_SW_RESET		0xe2
+#define ST7565_READ_MODIFY_WRITE	0xe0
 
 struct st7565_dual {
 	struct drm_device drm;
@@ -165,47 +167,68 @@ static int st7565_cmd(struct st7565_dual *s, int chip, u8 cmd)
 		return ret;				\
 } while (0)
 
+/* Reference hookup: CS1 (index 1) drives the right half, CS2 (index 0)
+ * drives the left half.  Match the vendor example order: right first. */
+static const int st7565_chip_order[2] = { 1, 0 };
+
 static int st7565_config_chip(struct st7565_dual *s, int chip)
 {
 	int ret;
 
-	CMD(ST7565_DISPLAY_OFF);
-	CMD(s->bias);			/* 0xa2 / 0xa3 */
-	CMD(s->adc);			/* 0xa0 / 0xa1 */
-	CMD(s->shl);			/* 0xc0 / 0xc8 */
-	CMD(s->regulator_ratio);	/* 0x20..0x27 */
-	CMD(ST7565_EV_CMD);
-	CMD(s->contrast & 0x3f);
-	CMD(ST7565_ALLPTS_NORMAL);
-	CMD(ST7565_INVERSE_OFF);
+	CMD(s->bias);			/* 1/9 bias */
+	CMD(s->regulator_ratio);	/* 0x24 */
+	CMD(ST7565_EV_CMD);		/* electronic volume mode */
+	CMD(s->contrast & 0x3f);	/* 0x29 */
+	CMD(s->adc);			/* SEG normal */
+	CMD(s->shl);			/* COM scan reverse */
+	CMD(ST7565_POWER_ON);		/* booster + regulator + follower on */
 	CMD(ST7565_SET_START_LINE | 0);
-
-	/* Power Control: booster+regulator+follower on together, per manual. */
-	return st7565_cmd(s, chip, ST7565_POWER_ON);
+	CMD(ST7565_READ_MODIFY_WRITE);
+	return 0;
 }
 #undef CMD
 
-/* Initialise the full controller DDRAM (132 columns x 8 pages) to 0x00. */
-static int st7565_clear_chip(struct st7565_dual *s, int chip)
+static int st7565_set_pos(struct st7565_dual *s, int chip,
+			  unsigned int page, unsigned int col)
 {
-	unsigned int page;
+	int ret;
+
+	s->txbuf[0] = ST7565_SET_PAGE | (page & 0x0f);
+	s->txbuf[1] = ST7565_SET_COL_LO | (col & 0x0f);
+	s->txbuf[2] = ST7565_SET_COL_HI | ((col >> 4) & 0x0f);
+
+	st7565_deselect_all(s);
+	st7565_select(s, chip, true);
+	ret = st7565_spi_write(s, false, s->txbuf, 3);
+	st7565_select(s, chip, false);
+	return ret;
+}
+
+/* Initialise the full controller DDRAM (132 columns x 8 pages) to 0x00,
+ * page by page right-then-left as in the reference driver. */
+static int st7565_clear_all(struct st7565_dual *s)
+{
+	unsigned int page, i;
 	int ret;
 
 	memset(s->chip_buf, 0, ST7565_RAM_WIDTH);
 	for (page = 0; page < ST7565_PAGES; page++) {
-		s->txbuf[0] = ST7565_SET_PAGE | page;
-		s->txbuf[1] = ST7565_SET_COL_HI;
-		s->txbuf[2] = ST7565_SET_COL_LO;
+		for (i = 0; i < 2; i++) {
+			int chip = st7565_chip_order[i];
 
-		st7565_deselect_all(s);
-		st7565_select(s, chip, true);
-		ret = st7565_spi_write(s, false, s->txbuf, 3);
-		if (!ret)
-			ret = st7565_spi_write(s, true, s->chip_buf,
-					       ST7565_RAM_WIDTH);
-		st7565_select(s, chip, false);
-		if (ret)
-			return ret;
+			st7565_deselect_all(s);
+			st7565_select(s, chip, true);
+			s->txbuf[0] = ST7565_SET_PAGE | page;
+			s->txbuf[1] = ST7565_SET_COL_LO;
+			s->txbuf[2] = ST7565_SET_COL_HI;
+			ret = st7565_spi_write(s, false, s->txbuf, 3);
+			if (!ret)
+				ret = st7565_spi_write(s, true, s->chip_buf,
+						       ST7565_RAM_WIDTH);
+			st7565_select(s, chip, false);
+			if (ret)
+				return ret;
+		}
 	}
 	return 0;
 }
@@ -270,16 +293,19 @@ static void st7565_pack_chip(struct st7565_dual *s, int chip)
 static int st7565_flush_both(struct st7565_dual *s)
 {
 	unsigned int page, col0 = s->column_offset;
-	int chip, ret = 0;
+	unsigned int i;
+	int ret = 0;
 
 	st7565_pack_chip(s, 0);
 	st7565_pack_chip(s, 1);
 
 	for (page = 0; page < ST7565_PAGES; page++) {
-		for (chip = 0; chip < 2; chip++) {
+		for (i = 0; i < 2; i++) {
+			int chip = st7565_chip_order[i];
+
 			s->txbuf[0] = ST7565_SET_PAGE | page;
-			s->txbuf[1] = ST7565_SET_COL_HI | (col0 >> 4);
-			s->txbuf[2] = ST7565_SET_COL_LO | (col0 & 0x0f);
+			s->txbuf[1] = ST7565_SET_COL_LO | (col0 & 0x0f);
+			s->txbuf[2] = ST7565_SET_COL_HI | (col0 >> 4);
 
 			st7565_deselect_all(s);
 			st7565_select(s, chip, true);
@@ -416,49 +442,73 @@ static int st7565_set_spi_hz(struct st7565_dual *s, u32 hz)
 static int st7565_hw_enable_commands(struct st7565_dual *s)
 {
 	int i, ret;
+	int left = 0, right = 1;
 
 	s->have_last = false;
 
 	/*
-	 * Some boot stages leave RST low for a long time before this driver
-	 * probes (pressing the board reset also clears the panel).  Explicitly
-	 * drive it high, then issue a clean low pulse and release it high.
-	 * With GPIO_ACTIVE_LOW: logical 0 = physical high, logical 1 = low.
+	 * Follow the reference LCD example: hardware reset low 2ms, high
+	 * 2ms, then software reset (0xE2) both controllers, display off,
+	 * full per-chip configuration, clear, home position, display on.
 	 */
 	if (s->reset) {
-		gpiod_set_value_cansleep(s->reset, 0); /* physical high */
-		msleep(10);
 		gpiod_set_value_cansleep(s->reset, 1); /* physical low */
-		msleep(50);
+		msleep(2);
 		gpiod_set_value_cansleep(s->reset, 0); /* physical high */
-		udelay(100);
+		msleep(2);
 	}
 
-	/* Both controllers must be configured within 5ms of reset release. */
+	st7565_deselect_all(s);
 	for (i = 0; i < 2; i++) {
-		ret = st7565_config_chip(s, i);
+		ret = st7565_cmd(s, st7565_chip_order[i], ST7565_SW_RESET);
 		if (ret) {
-			drm_err(&s->drm,
-				"ST7565 chip %d config failed: %d\n", i, ret);
+			drm_err(&s->drm, "ST7565 chip %d sw reset failed: %d\n",
+				st7565_chip_order[i], ret);
+			return ret;
+		}
+	}
+	msleep(2);
+
+	for (i = 0; i < 2; i++) {
+		ret = st7565_cmd(s, st7565_chip_order[i],
+				 ST7565_DISPLAY_OFF);
+		if (ret) {
+			drm_err(&s->drm, "ST7565 chip %d display off failed: %d\n",
+				st7565_chip_order[i], ret);
 			return ret;
 		}
 	}
 
-	/* Let the internal power circuits settle before DDRAM init. */
-	msleep(100);
 	for (i = 0; i < 2; i++) {
-		ret = st7565_clear_chip(s, i);
+		int chip = st7565_chip_order[i];
+
+		ret = st7565_config_chip(s, chip);
 		if (ret) {
 			drm_err(&s->drm,
-				"ST7565 chip %d clear failed: %d\n", i, ret);
+				"ST7565 chip %d config failed: %d\n", chip, ret);
 			return ret;
 		}
 	}
+
+	ret = st7565_clear_all(s);
+	if (ret) {
+		drm_err(&s->drm, "ST7565 clear failed: %d\n", ret);
+		return ret;
+	}
+
+	ret = st7565_set_pos(s, right, 0, 0);
+	if (!ret)
+		ret = st7565_set_pos(s, left, 0, 0);
+	if (ret) {
+		drm_err(&s->drm, "ST7565 set position failed: %d\n", ret);
+		return ret;
+	}
+
 	for (i = 0; i < 2; i++) {
-		ret = st7565_cmd(s, i, ST7565_DISPLAY_ON);
+		ret = st7565_cmd(s, st7565_chip_order[i], ST7565_DISPLAY_ON);
 		if (ret) {
-			drm_err(&s->drm,
-				"ST7565 chip %d display on failed: %d\n", i, ret);
+			drm_err(&s->drm, "ST7565 chip %d display on failed: %d\n",
+				st7565_chip_order[i], ret);
 			return ret;
 		}
 	}
