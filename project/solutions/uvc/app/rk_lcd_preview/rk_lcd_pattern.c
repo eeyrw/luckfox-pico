@@ -211,6 +211,9 @@ static const char *const pattern_names[] = {
 	"left_on",
 	"right_on",
 	"checker_1px",
+	"checker_1px_inv",
+	"checker_2px",
+	"checker_4px",
 	"vstripe_1px",
 	"hstripe_1px",
 	"vstripe_2px",
@@ -234,18 +237,24 @@ static int pattern_pixel(unsigned int pattern, unsigned int x, unsigned int y)
 	case 4:
 		return ((x + y) & 1) == 0;
 	case 5:
-		return (x & 1) == 0;
+		return ((x + y) & 1) != 0;
 	case 6:
-		return (y & 1) == 0;
+		return (((x >> 1) + (y >> 1)) & 1) == 0;
 	case 7:
-		return ((x >> 1) & 1) == 0;
+		return (((x >> 2) + (y >> 2)) & 1) == 0;
 	case 8:
-		return ((x >> 2) & 1) == 0;
+		return (x & 1) == 0;
 	case 9:
-		return (((x / 16) + (y / 16)) & 1) == 0;
+		return (y & 1) == 0;
 	case 10:
-		return (x % 16) == 0 && (y % 16) == 0;
+		return ((x >> 1) & 1) == 0;
 	case 11:
+		return ((x >> 2) & 1) == 0;
+	case 12:
+		return (((x / 16) + (y / 16)) & 1) == 0;
+	case 13:
+		return (x % 16) == 0 && (y % 16) == 0;
+	case 14:
 		return x < 2 || x >= LCD_W - 2 || y < 2 || y >= LCD_H - 2;
 	default:
 		return 0;
