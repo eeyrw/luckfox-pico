@@ -38,6 +38,8 @@ __chk_camera_sensor_height()
 	done
 }
 
+__insmod st7565-dual.ko
+
 __insmod rk_dvbm.ko
 
 __insmod videobuf2-memops.ko

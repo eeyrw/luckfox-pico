@@ -24,7 +24,7 @@
 +obj-$(CONFIG_DRM_ST7565_DUAL)		+= st7565-dual.o
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/st7565-dual.c
-@@ -0,0 +1,597 @@
+@@ -0,0 +1,658 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * DRM driver for a 192x64 monochrome GLCD made of two ST7565 controllers
@@ -65,6 +65,7 @@
 +#include <linux/property.h>
 +#include <linux/slab.h>
 +#include <linux/spi/spi.h>
++#include <linux/string.h>
 +
 +#include <drm/drm_atomic_helper.h>
 +#include <drm/drm_connector.h>
@@ -84,6 +85,7 @@
 +#define ST7565_WIDTH		192
 +#define ST7565_HEIGHT		64
 +#define ST7565_CHIP_WIDTH	96	/* columns driven by one chip */
++#define ST7565_RAM_WIDTH	132	/* controller DDRAM columns */
 +#define ST7565_PITCH		(ST7565_WIDTH / 8)	/* 24 B/row, 1bpp */
 +#define ST7565_PAGES		(ST7565_HEIGHT / 8)	/* 8 pages */
 +#define ST7565_CHIP_RAM		(ST7565_PAGES * ST7565_CHIP_WIDTH) /* 768 B */
@@ -103,6 +105,7 @@
 +#define ST7565_SHL_REVERSE	0xc8
 +#define ST7565_BIAS_1_9	0xa2
 +#define ST7565_BIAS_1_7	0xa3
++#define ST7565_POWER_OFF	0x28
 +#define ST7565_RESET		0xe2
 +#define ST7565_BOOSTER_ON	0x2c
 +#define ST7565_VREG_ON		0x2e
@@ -187,14 +190,13 @@
 +		return ret;				\
 +} while (0)
 +
-+static int st7565_init_chip(struct st7565_dual *s, int chip)
++static int st7565_config_chip(struct st7565_dual *s, int chip)
 +{
 +	int ret;
 +
-+	/* Each controller needs its own full init; registers are not shared. */
 +	CMD(ST7565_DISPLAY_OFF);
 +	CMD(ST7565_RESET);
-+	msleep(10);			/* wait for the software reset to settle */
++	udelay(10);			/* software reset recovery */
 +
 +	CMD(s->bias);			/* 0xa2 / 0xa3 */
 +	CMD(s->adc);			/* 0xa0 / 0xa1 */
@@ -206,17 +208,34 @@
 +	CMD(ST7565_INVERSE_OFF);
 +	CMD(ST7565_SET_START_LINE | 0);
 +
-+	/* Power supply ramp, with the delays the ST7565 datasheet asks for. */
-+	CMD(ST7565_BOOSTER_ON);	/* 0x2c */
-+	msleep(50);
-+	CMD(ST7565_VREG_ON);		/* 0x2e */
-+	msleep(50);
-+	CMD(ST7565_VFOLLOW_ON);	/* 0x2f */
-+	msleep(50);
-+
-+	return st7565_cmd(s, chip, ST7565_DISPLAY_ON);
++	/* All setup through Power Control must finish within 5ms of reset. */
++	return st7565_cmd(s, chip, ST7565_VFOLLOW_ON); /* 0x2f */
 +}
 +#undef CMD
++
++/* Initialise the full controller DDRAM (132 columns x 8 pages) to 0x00. */
++static int st7565_clear_chip(struct st7565_dual *s, int chip)
++{
++	unsigned int page;
++	int ret;
++
++	memset(s->chip_buf, 0, ST7565_RAM_WIDTH);
++	for (page = 0; page < ST7565_PAGES; page++) {
++		s->txbuf[0] = ST7565_SET_PAGE | page;
++		s->txbuf[1] = ST7565_SET_COL_HI;
++		s->txbuf[2] = ST7565_SET_COL_LO;
++
++		st7565_select(s, chip, true);
++		ret = st7565_spi_write(s, false, s->txbuf, 3);
++		if (!ret)
++			ret = st7565_spi_write(s, true, s->chip_buf,
++					       ST7565_RAM_WIDTH);
++		st7565_select(s, chip, false);
++		if (ret)
++			return ret;
++	}
++	return 0;
++}
 +
 +/* ---------- framebuffer -> ST7565 page/column layout ---------- */
 +
@@ -358,22 +377,64 @@
 +
 +	mutex_lock(&s->hw_lock);
 +
++	/*
++	 * On warm reboot the panel supply stays up and the previous kernel may
++	 * have left the controller in an arbitrary power state.  Turn both
++	 * controllers' internal power blocks off and let V0 discharge before
++	 * the hardware reset; on cold boot these commands are harmless and are
++	 * superseded by the reset.
++	 */
++	for (i = 0; i < 2; i++) {
++		ret = st7565_cmd(s, i, ST7565_DISPLAY_OFF);
++		if (!ret)
++			ret = st7565_cmd(s, i, ST7565_POWER_OFF);
++		if (ret)
++			drm_err(pipe->crtc.dev,
++				"ST7565 chip %d power-down failed: %d\n", i, ret);
++	}
++	msleep(300);
++
++	/*
++	 * Hardware reset also resets the power circuits; use a long enough low
++	 * pulse to also cover modules with an RC on RSTB.
++	 */
 +	if (s->reset) {
 +		gpiod_set_value_cansleep(s->reset, 1); /* assert, active low */
-+		msleep(10);
-+		gpiod_set_value_cansleep(s->reset, 0); /* release */
 +		msleep(50);
++		gpiod_set_value_cansleep(s->reset, 0); /* release */
++		usleep_range(10, 20);			/* reset recovery > tR */
 +	}
 +
++	/* Both controllers must be configured within 5ms of reset release. */
 +	for (i = 0; i < 2; i++) {
-+		ret = st7565_init_chip(s, i);
++		ret = st7565_config_chip(s, i);
 +		if (ret) {
 +			drm_err(pipe->crtc.dev,
-+				"ST7565 chip %d init failed: %d\n", i, ret);
++				"ST7565 chip %d config failed: %d\n", i, ret);
++			goto out_unlock;
++		}
++	}
++
++	/* Let the internal power circuits settle before DDRAM init. */
++	msleep(100);
++	for (i = 0; i < 2; i++) {
++		ret = st7565_clear_chip(s, i);
++		if (ret) {
++			drm_err(pipe->crtc.dev,
++				"ST7565 chip %d clear failed: %d\n", i, ret);
++			goto out_unlock;
++		}
++	}
++	for (i = 0; i < 2; i++) {
++		ret = st7565_cmd(s, i, ST7565_DISPLAY_ON);
++		if (ret) {
++			drm_err(pipe->crtc.dev,
++				"ST7565 chip %d display on failed: %d\n", i, ret);
 +			break;
 +		}
 +	}
 +
++out_unlock:
 +	mutex_unlock(&s->hw_lock);
 +	drm_dev_exit(idx);
 +}
@@ -497,11 +558,11 @@
 +
 +	/* Panel-dependent defaults; override via DT properties. */
 +	s->column_offset = 0;
-+	s->contrast = 0x30;
++	s->contrast = 0x29;
 +	s->bias = ST7565_BIAS_1_9;
 +	s->adc = ST7565_ADC_NORMAL;
 +	s->shl = ST7565_SHL_REVERSE;
-+	s->regulator_ratio = ST7565_REG_RATIO | 0x07;
++	s->regulator_ratio = ST7565_REG_RATIO | 0x04;
 +
 +	if (!device_property_read_u32(dev, "sitronix,column-offset", &val))
 +		s->column_offset = val & 0x7f;

@@ -297,11 +297,11 @@
 		reset-gpios = <&gpio1 RK_PC3 GPIO_ACTIVE_LOW>;
 
 		sitronix,column-offset = <0>;
-		sitronix,contrast = <0x30>;
+		sitronix,contrast = <0x29>;
 		sitronix,bias = <0xa2>;
 		sitronix,adc = <0xa0>;
 		sitronix,shl = <0xc8>;
-		sitronix,regulator-ratio = <0x27>;
+		sitronix,regulator-ratio = <0x24>;
 	};
 };
 // I2C
@@ -357,7 +357,7 @@
 	pinctrl-0 = <&pwm5m1_pins &pwm5m2_pins>;
 };
 &pwm6 {
-	pinctrl-0 = <&pwm6m1_pins &pwm6m2_pins>;
+	pinctrl-0 = <&pwm6m1_pins>;
 };
 &pwm8 {
 	pinctrl-0 = <&pwm8m1_pins>;
