@@ -89,6 +89,7 @@
 - [RKIVE / RVE 调研与实测](topics/ive-rve.md)
 - [rk_smart_door 调研](topics/rk-smart-door.md)
 - [双 ST7565 192×64 LCD 调试记录（已放弃）](topics/st7565-dual-lcd.md)
+- [4.2" 300×400 ST7305 反射屏接入与待办](topics/st7305-lcd.md)
 - [RV1106 U-Boot 2017.09 启动流程与当前行为](topics/uboot-rv1106.md)
 - [自定义 Bootloader、FIT 与直接启动 Linux 调研](topics/custom-boot.md)
 
