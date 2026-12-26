@@ -136,6 +136,9 @@ BoardConfig 入口是 `project/targets/BoardConfig-*.mk`；`--board <path|filena
   - `output/boards/<board-id>/stage/boot/uboot.debug.tar.bz2`
 - stage stamp：`output/boards/<board-id>/build/out/stamps/uboot.stamp`
 
+U-Boot 在本板的启动链、设备树切换、环境变量、`boot_fit` 和 `bootargs` 合并细节见
+[RV1106 U-Boot 2017.09 启动流程与当前行为](../topics/uboot-rv1106.md)。
+
 ### 3.3 Kernel
 
 **入口**
