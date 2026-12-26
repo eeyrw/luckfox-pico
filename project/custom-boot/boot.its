@@ -1,0 +1,43 @@
+/dts-v1/;
+
+/ {
+	description = "custom-boot sample FIT";
+	#address-cells = <1>;
+
+	images {
+		custom-boot {
+			description = "custom-boot sample";
+			data = /incbin/("custom-boot.bin");
+			type = "standalone";
+			arch = "arm";
+			os = "U-Boot";
+			compression = "none";
+			load = <0x00200000>;
+			entry = <0x00200000>;
+			hash {
+				algo = "sha256";
+			};
+		};
+
+		fdt {
+			description = "placeholder fdt for SPL";
+			data = /incbin/("fdt.dtb");
+			type = "flat_dt";
+			arch = "arm";
+			compression = "none";
+			hash {
+				algo = "sha256";
+			};
+		};
+	};
+
+	configurations {
+		default = "conf";
+
+		conf {
+			description = "custom-boot";
+			loadables = "custom-boot";
+			fdt = "fdt";
+		};
+	};
+};

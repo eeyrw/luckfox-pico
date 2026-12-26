@@ -1,0 +1,8 @@
+/dts-v1/;
+
+/ {
+	model = "custom-boot placeholder";
+	compatible = "custom,boot";
+	#address-cells = <1>;
+	#size-cells = <1>;
+};
