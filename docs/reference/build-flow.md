@@ -169,8 +169,10 @@ make -C sysdrv kernel
 - `RK_KERNEL_DTS`（`rv1106g-luckfox-pico-pro-max.dts`）
 - `sysdrv/source/kernel/boot.its`
 - `sysdrv/tools/pc/uboot_tools/mkimage`（显式 `MKIMAGE=` 传入）
-- 启动参数：由分区/方案 hook 生成的 `SYS_BOOTARGS` 写入 `output/image/.env.txt`
-  （`env.img`）；内核构建不读取启动参数模板，也不再维护仅用于展示的兼容变量
+- 启动参数分两部分：板级 DTS `/chosen/bootargs` 提供静态参数（随 DTB 编译，如
+  `earlycon`/`console`/`log_buf_len`）；分区/方案 hook 生成的 `SYS_BOOTARGS` 写入
+  `output/image/.env.txt`（`env.img`，如 `ubi.mtd`/`root`/`rk_dma_heap_cma`）。U-Boot
+  启动时合并两者；内核构建不读取 env 启动参数模板，也不再维护仅用于展示的兼容变量
 - 内核 out 目录：`<RK_WORK_DIR>/objs_kernel/`（`SYSDRV_KERNEL_OBJS_OUTPUT_DIR`）
   - recovery 构建时使用 `<RK_WORK_DIR>/objs_kernel_recovery/`
 - solution kernel source overlay（如 fastboot 的 `solutions/fastboot/kernel/prebuilt/`，

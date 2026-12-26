@@ -74,7 +74,71 @@ cp project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106g-luckfox-pico-pro-max.d
 中的 fdt 条目，以及板端查看 `/proc/device-tree`，见
 [检查最终设备树与配置](../getting-started/inspect-build-output.md)。
 
-### 4. 注意事项
+### 4. 增加内核启动参数（`chosen/bootargs`）
+
+内核最终启动参数由两部分合并：
+
+1. **静态参数**：板级 DTS 的 `/chosen/bootargs`，随 DTB 编译。Pro Max 的静态参数在：
+   ```text
+   project/boards/rv1106/luckfox-pico-pro-max/dts/rv1106-luckfox-pico-pro-max-ipc.dtsi
+   ```
+   文件开头形如：
+   ```dts
+   / {
+       chosen {
+           bootargs = "earlycon=uart8250,mmio32,0xff4c0000 console=ttyFIQ0 rootwait snd_soc_core.prealloc_buffer_size_kbytes=16 coherent_pool=0";
+       };
+   };
+   ```
+2. **运行时参数**：`env.img` 中的 `sys_bootargs`（分区表、`ubi.mtd`、`root=`、`rootfstype=`、
+   `rk_dma_heap_cma=` 等），由 `project/scripts/lib/partitions.sh` 和 `build_env` 生成。
+
+U-Boot 启动内核时会把两者合并，最终以板端 `cat /proc/cmdline` 为准。静态
+`/chosen/bootargs` 只应放早期控制台、通用内核参数或驱动参数，**不要硬编码** `root=` 或
+`rootfstype=`（由分区配置通过 `sys_bootargs` 传入）。
+
+例如增大 printk/dmesg 环形缓冲区，可直接在 `bootargs` 末尾追加：
+
+```dts
+chosen {
+    bootargs = "earlycon=uart8250,mmio32,0xff4c0000 console=ttyFIQ0 rootwait snd_soc_core.prealloc_buffer_size_kbytes=16 coherent_pool=0 log_buf_len=1M";
+};
+```
+
+> **缓冲区大小注意**：不要优先用大 `CONFIG_LOG_BUF_SHIFT` 来扩大缓冲区。它会在内核静态
+> BSS 中增加对应大小的 `__log_buf` 及 printk ringbuffer 元数据；本板实测从默认
+> `CONFIG_LOG_BUF_SHIFT=14` 改到 `20`（1 MiB）后设备无法启动。使用 `log_buf_len=1M`
+> 启动参数由内核在启动时通过 memblock 动态分配，不膨胀静态镜像，实测正常。
+> 修改后仍应从串口或启动日志确认；若设备无法启动，可用 BOOT 键进入 Maskrom 后重烧
+> 已知正常的整包固件恢复。
+
+只修改 `bootargs` 不需要重新编译内核：
+
+```bash
+./build.sh dtb
+./build.sh firmware
+```
+
+主机侧检查编译进 DTB 的静态参数：
+
+```bash
+fdtget -t s output/boards/pro-max-nand-uvc/stage/boot/rv1106g-luckfox-pico-pro-max.dtb \
+    /chosen bootargs
+```
+
+板端确认最终合并结果和缓冲区效果：
+
+```bash
+cat /proc/cmdline
+dmesg | head -3          # 应能看到 [0.000000] 的最早启动日志
+dmesg | wc -l
+dmesg | wc -c
+```
+
+注意：`log_buf_len` 只是加大环形缓冲区；运行很久或日志量超过容量后，最早的日志仍会被
+覆盖。需要长期保留时请执行 `dmesg > /tmp/dmesg.txt` 或用 syslog 落盘。
+
+### 5. 注意事项
 
 - 不要在板级 DTS 中硬编码 `root=/dev/...` 或 rootfstype；root 参数由分区配置通过
   U-Boot 环境变量 `sys_bootargs` 传入；

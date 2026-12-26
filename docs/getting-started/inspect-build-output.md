@@ -144,7 +144,9 @@ sys_bootargs= ubi.mtd=6 root=ubi0:rootfs rootfstype=ubifs rk_dma_heap_cma=66M
 ### 2.2 启动参数有两部分，最终以板端 `/proc/cmdline` 为准
 
 1. 内核 DTB 的 `/chosen/bootargs`：静态基础参数（`earlycon`/`console`/`rootwait` 等），
-   来自板级/solution DTS。
+   来自板级/solution DTS；通用内核/驱动参数也加在这里，例如 `log_buf_len=1M`。
+   修改方法、注意事项和验证命令见
+   [修改设备树：增加内核启动参数](../customization/device-tree.md#4-增加内核启动参数chosenbootargs)。
 2. `env.img` 中的 `mtdparts`、`sys_bootargs`：运行时分区、rootfs 类型、CMA 等参数，
    由 `build_env` 根据存储介质和分区配置生成。
 
