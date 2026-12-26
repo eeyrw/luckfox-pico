@@ -586,7 +586,154 @@ Rockchip loader（例如现有 `download.bin`）和对应的恢复流程。实�
 4. 验通后再考虑简化分区、去掉 `env.img`、替换升级/恢复流程；
 5. 每一步都保留可回退的原始 `update.img` 或 Maskrom 恢复手段。
 
-## 12. 相关文件
+## 12. FIT 体系的初衷与取舍
+
+FIT 的核心目的可以概括为：
+
+> 让 bootloader 用一个自描述、可校验、可配置的容器，把多个启动镜像统一
+> 打包和选择，而不是靠固定偏移和一堆独立镜像。
+
+FIT 是 U-Boot 生态的格式，不是 ARM 或 Rockchip 硬件要求。
+
+### 12.1 FIT 出现前的痛点
+
+FIT 之前 U-Boot 主要使用 legacy `uImage`：
+
+```text
+64 字节 uImage header + 单一 payload
+```
+
+头部只有 `load`、`entry`、`size`、`os`、`arch`、`compression`、单个 hash
+等字段。由此带来几个问题：
+
+1. **一个文件只能装一个镜像**
+   - kernel、DTB、initramfs、logo、ATF/OP-TEE、MCU firmware 要分开存放；
+   - 地址、长度、压缩方式只能写在 loader 代码或环境变量里；
+   - 修改镜像大小或地址可能就要改 loader。
+2. **多镜像启动链不统一**
+   - 启动 kernel 需要 kernel + ramdisk + fdt；
+   - SPL 启动 U-Boot 需要 U-Boot + 自己的 DTB；
+   - 有的 SoC 还需要 ATF/OP-TEE 等多个 loadable；
+   - 缺少统一描述“这些镜像属于同一个配置、应该怎么加载”的结构。
+3. **安全启动和签名困难**
+   - 安全启动需要保证 kernel、DTB、initramfs、firmware 都被校验，
+     且不能随意替换；
+   - 单镜像分别签名容易出现只校验一部分、配置被替换、回滚保护难做；
+   - FIT 允许在配置节点上签名，一次覆盖所选的 kernel、fdt、loadables，
+     并支持 `rollback-index` 等机制。
+4. **通用 bootloader 不想写死每块板的加载布局**
+   - 同一份 SPL/U-Boot 要支持多板、多存储、多启动配置；
+   - FIT 把 `load`、`entry`、`compression`、`type`、`os`、hash、
+     配置选择放进镜像元数据，loader 按元数据执行。
+
+### 12.2 为什么用设备树语法
+
+FIT = **Flattened Image Tree**，本质上是一个 **FDT/device tree 格式的容器**。
+
+U-Boot 本来就有 FDT/libfdt 和 `dtc` 工具链，所以 FIT 直接复用：
+
+- `.its` 文本描述文件（Image Tree Source）；
+- 用 `dtc`/`mkimage` 编译成 `.itb` 二进制（Image Tree Blob）；
+- 结构就是 `/images`、`/configurations` 等节点；
+- 镜像节点支持 `data`、`load`、`entry`、`type`、`arch`、`os`、
+  `compression`、`hash`、`signature`。
+
+当前 `uboot.img` 的逻辑：
+
+```text
+images:
+  uboot: standalone, os=U-Boot, lzma, load=0x00200000
+  fdt:   flat_dt, U-Boot 自己的 DTB
+
+configurations:
+  conf:
+    loadables = "uboot"
+    fdt = "fdt"
+```
+
+SPL 读取它的过程：找默认配置 `conf` → 从 `loadables` 找到 `uboot` →
+按 `load` 地址加载/解压 → 加载配置里的 `fdt` → 校验 hash → 跳转入口。
+
+当前 `boot.img` 也是同样思路：
+
+```text
+images:
+  fdt      -> 板级 DTB
+  kernel   -> zImage
+  resource -> rk-kernel.dtb + logo.bmp（multi-file）
+
+configurations:
+  conf:
+    kernel = "kernel"
+    fdt    = "fdt"
+```
+
+`boot_fit` 用一个入口把内核、DTB、resource 一起加载和校验。
+
+### 12.3 FIT 解决的四类问题
+
+- **多镜像统一管理**：一个 FIT 可以包含 kernel、DTB、ramdisk、
+  U-Boot proper/ATF/OP-TEE/MCU firmware、resource/logo 等，每个镜像
+  有独立属性和压缩方式。
+- **完整性校验**：每个镜像可带 `hash` 子节点（如 SHA256），加载前校验，
+  对应启动日志中的 `## Checking ... sha256 + OK`。
+- **安全启动/签名**：`signature` 节点和配置级签名可用 RSA/ECDSA 对镜像
+  或配置签名，配合 OTP/`rollback-index` 防回滚。不过当前板子没有开启
+  `CONFIG_SPL_FIT_SIGNATURE`，启动日志为 `## Verified-boot: 0`。
+- **多配置选择与压缩**：一个 FIT 可包含多个 `configurations`，按板型、
+  平台或 A/B slot 选择不同组合；每个镜像可单独压缩（当前 U-Boot 用
+  LZMA，kernel 在 FIT 中为 uncompressed zImage，DTB/resource 不压缩）。
+
+### 12.4 FIT 的代价
+
+- SPL/U-Boot 需要带 libfdt + FIT 解析代码；
+- 需要集成对应压缩算法、hash/加密库；
+- FDT 结构调试比固定偏移复杂；
+- `load`/`entry`、配置选择、签名规则配置错误会导致启动失败；
+- SPL 为加载少量文件可能背负几十 KB 解析与校验代码。
+
+因此 FIT 适合：
+
+- 多镜像启动；
+- 完整性校验/安全启动；
+- 多板型/多配置共用 loader；
+- A/B、回滚、恢复；
+- 使用 U-Boot 通用启动框架。
+
+对“固定一块板、自己写 loader、完全控制布局”的项目，FIT 不是必需的。
+一个简单自定义头即可：
+
+```c
+struct boot_hdr {
+    u32 magic;
+    u32 load_addr;
+    u32 entry;
+    u32 size;
+    u32 crc32;      /* 或 sha256 */
+    u32 version;
+};
+```
+
+代价是以后若需要安全启动、A/B、回退、多镜像配置，就要自己重新实现 FIT
+已经解决的问题，或者再引入类似机制。
+
+### 12.5 对当前项目的意义
+
+当前板子使用 FIT 不是因为 RV1106 BootROM 需要，而是因为：
+
+- vendor SPL 编译了 `CONFIG_SPL_LOAD_FIT=y`，所以 `uboot.img` 要做成 FIT；
+- vendor U-Boot 使用 `boot_fit`，所以 `boot.img` 要做成 FIT；
+- Rockchip vendor 启动链统一用 FIT 承载 hash、DTB、resource、loadables。
+
+换成自写 SPL/BOOT 后：
+
+- 第一级 IDBlock 仍受 BootROM 约束；
+- SPL 之后的镜像格式可自行选择；
+- 不用 FIT 也可以，但需自己负责完整性、版本、压缩、配置选择和恢复；
+- 如果未来要做安全启动或复杂升级，可以借鉴 FIT 的设计，或裁剪一个
+  最小 FIT 解析器回来。
+
+## 13. 相关文件
 
 - `project/custom-boot/README.md`
 - `project/custom-boot/start.S`
