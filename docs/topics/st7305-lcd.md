@@ -109,8 +109,9 @@ TE 行为：
   - `dc-gpios = GPIO2_B1 (ACTIVE_HIGH)`；
   - `te-gpios = GPIO1_D2 (ACTIVE_HIGH)`；
   - 新增 `st7305_pins` pinctrl。
-- 保留了工作区未提交的 `rv1106g-luckfox-pico-pro-max.dts` HD44780 节点和
-  `rv1106-st7565-dual.config` HD44780 配置，未改动。
+- HD44780 节点与 `PCF8574A` 配置已单独提交（`77bf5ecdb`）；
+  `st7305` feature 目前仍临时引用 `rv1106-st7565-dual.config` 以延续其中的
+  HD44780 配置，后续可拆成独立 fragment 后去掉这个依赖。
 
 ### 模块加载与启动脚本
 
@@ -139,7 +140,62 @@ TE 行为：
 `rk_lcd_pattern` 已改左右半屏分界为 `LCD_W / 2`；预览程序和文字测试位置仍是
 初步适配，屏幕到货后再按实际视觉效果调整（例如相机画面纵横比）。
 
-## 4. 当前板端与构建状态
+## 4. 模块加载方式：vendor 自定义 vs 标准方案
+
+### 4.1 当前脚本是 SDK 已有的 vendor 机制
+
+`insmod_ko.sh` 和 `luckfox-kmod-load.sh` 不是为 ST7305 新造的，而是 Luckfox SDK
+原有的模块加载机制：
+
+- 固件把所有可加载模块扁平放在 `/oem/usr/ko/*.ko`，不是标准
+  `/lib/modules/$(uname -r)/` 目录树；
+- `/oem` 是独立 UBIFS 分区，相机/ISP/MPP/NPU/WiFi 等 vendor 模块统一放这里，
+  方便随 OEM 一起更新；
+- 模块与内核版本强绑定，`luckfox-kmod-load.sh` 会检查 `uname -r`/vermagic；
+- 相机和 WiFi 模块有明确加载顺序（`rk_dvbm`、`videobuf2`、`video_rkcif`、
+  `video_rkisp`、`rga3`、`mpp`、`rknpu`、rockit、wifi 等）；
+- 目标 rootfs 是 Buildroot + BusyBox init，没有 systemd/udev 模块自动加载服务，
+  板端也没有维护 `modules.dep`/`depmod` 数据库。
+
+因此 SDK 直接用 `insmod` 按固定顺序加载，而不是依赖 `modprobe`。这套方式对
+vendor 相机/WiFi 模块是合理的工程选择，但确实不是通用 Linux 发行版的标准做法。
+
+### 4.2 ST7305 的模块依赖
+
+当前 ST7305 驱动以模块方式构建：
+
+```text
+st7305.ko
+  depends: drm_mipi_dbi
+```
+
+`modinfo st7305.ko` 中 `depends: drm_mipi_dbi`，所以必须在它之前加载
+`drm_mipi_dbi.ko`。现在为了配合 vendor 的 `insmod` 流程，在
+`insmod_ko.sh` 中手动加了两行加载，并把 `luckfox-kmod-load.sh` 的已加载判断
+扩成同时接受 `/sys/module/st7305` 和 `/sys/module/st7565_dual`。
+
+如果想让 ST7305 的加载更标准，有三条路：
+
+| 方案 | 做法 | 优点 | 缺点 |
+| --- | --- | --- | --- |
+| **编译进内核（推荐最终方案）** | `CONFIG_DRM_ST7305=y`（Kconfig 会同时选中 `DRM_MIPI_DBI` 等依赖） | 无 `.ko`、无 `insmod`/`modprobe`、无加载顺序问题；DT 匹配后自动 probe；最标准、最稳 | 改驱动要重编内核并更新 `boot.img`，不能热替换模块 |
+| 标准可加载模块 | 安装到 `/lib/modules/$(uname -r)/extra/`，构建时 `depmod`，用 `modprobe st7305`（init 脚本或 `modules-load.d`） | 符合普通 Linux 模块管理习惯，依赖自动解析 | 与 SDK 的 `/oem/usr/ko` 扁平模块体系不一致；rootfs 构建/版本同步复杂；BusyBox init 下仍需自己的 init 脚本 |
+| 保留 vendor 加载器 | ST7305 继续放 `/oem/usr/ko`，由 `insmod_ko.sh` 按顺序加载 | 调试期改驱动后只需重编/拷贝 `.ko`，可快速 `insmod`/`rmmod` 迭代 | 依赖自定义脚本；模块依赖/版本要脚本维护 |
+
+### 4.3 建议分两阶段
+
+1. **屏幕到货和调试期**：先保留模块模式，方便快速 `rmmod`/`insmod`、调
+   W420 初始化参数、`dither_type` 和 TE；
+2. **显示和 TE 验证通过后**：把 `CONFIG_DRM_ST7305=m` 改为
+   `CONFIG_DRM_ST7305=y` 编译进内核，并删除 `insmod_ko.sh` 中
+   `drm_mipi_dbi.ko`/`st7305.ko` 的 ST7305 专用加载逻辑；`luckfox-kmod-load.sh`
+   也不再依赖 ST7305 模块检查。vendor 的相机/WiFi 加载脚本保持不动，仅用于其
+   原本负责的模块。
+
+`S99z-lcd-preview` 这类“开机启动用户态测试/预览程序”的 init 脚本是正常的
+板级启动脚本，不受模块 built-in 化影响。
+
+## 5. 当前板端与构建状态
 
 ### 软件验证结果
 
@@ -183,7 +239,7 @@ st7305 spi0.0: 300x400 mipi-dbi@4MHz, rotation 0 - ready
 
 当前 ST7305 相关改动全部在工作区，**尚未提交**。
 
-## 5. 待办清单
+## 6. 待办清单
 
 - [ ] **屏幕到货后核对型号/排线**：确认模组确实是 4.2" 300×400 ST7305，
       按第 1 节接线；优先确认 VCC=3.3V、GND 共地、TE 接 `GPIO1_D2`。
@@ -225,13 +281,16 @@ st7305 spi0.0: 300x400 mipi-dbi@4MHz, rotation 0 - ready
 - [ ] 若需要回退：将
       `output/debug-backups/pro-max-nand-uvc-boot-20261226-141733.img` 写回
       `boot` 分区（只回退 boot，rootfs 未改），或烧回旧完整 `update.img`。
-- [ ] 验证完成后提交 ST7305 改动；提交时保留/分离用户未提交的 HD44780 DTS
-      和 fragment 修改，不要误提交。后续可把 HD44780 配置拆成独立 fragment，
-      去掉 `st7305` feature 对 `rv1106-st7565-dual.config` 的临时依赖。
+- [ ] 验证完成后提交 ST7305 改动；HD44780 已提交为 `77bf5ecdb`。后续可把
+      HD44780 配置拆成独立 fragment，去掉 `st7305` feature 对
+      `rv1106-st7565-dual.config` 的临时依赖。
+- [ ] 验证通过后将 ST7305 从模块模式切为 built-in（`CONFIG_DRM_ST7305=y`），
+      清理 `insmod_ko.sh` / `luckfox-kmod-load.sh` 中的 ST7305 专用自定义逻辑，
+      重新构建固件并验证；调试期间保留模块模式以便快速迭代。
 - [ ] 更新 `docs/topics/st7565-dual-lcd.md` 顶部“已放弃”说明并互链本文，
       以及更新 `project/custom-boot` 无关文档索引（如果新增 ST7305 调试记录）。
 
-## 6. 相关文件
+## 7. 相关文件
 
 - 驱动源码：
   `project/boards/rv1106/luckfox-pico-pro-max/linux/overlay/drivers/gpu/drm/tiny/`
