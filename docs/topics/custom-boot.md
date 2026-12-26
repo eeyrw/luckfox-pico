@@ -914,7 +914,179 @@ boot 分区：自定义简单头 + zImage + DTB（或固定偏移分别存放）
 内核本身、DTB、Buildroot 的 UBIFS rootfs 和分区布局都可以保持不变。
 loader 只需要负责把 zImage 与 DTB 放入内存、准备 bootargs 并按协议跳转。
 
-## 14. 相关文件
+## 14. SPL 直接启动 Linux
+
+SPL 可以直接跳转 Linux，不必经过 U-Boot proper。当前项目有两条路线：
+
+### 14.1 复用 vendor SPL 的 thunder boot
+
+仓库里已有 Rockchip `SPL_KERNEL_BOOT`（thunder boot）配置：
+
+```text
+project/boards/rv1106/common/uboot/defconfigs/luckfox_rv1106_spi_nand_tb_defconfig
+```
+
+关键配置：
+
+```config
+CONFIG_SPL_KERNEL_BOOT=y
+CONFIG_SPL_FIT_IMAGE_KB=512
+CONFIG_DEFAULT_DEVICE_TREE="rv1106-luckfox-spi-nand-tb"
+CONFIG_LOADER_INI="RV1106MINIALL_SPI_NAND_TB.ini"
+CONFIG_TRUST_INI="RV1106TOS_TB.ini"
+CONFIG_SPL_MISC_DECOMPRESS=y
+CONFIG_SPL_ROCKCHIP_HW_DECOMPRESS=y
+```
+
+当前本板配置没有启用：
+
+```config
+# CONFIG_SPL_KERNEL_BOOT is not set
+```
+
+所以当前链路是：
+
+```text
+SPL -> U-Boot proper -> Linux
+```
+
+启用后正常启动变为：
+
+```text
+SPL -> 从 boot 分区加载 kernel/DTB -> 直接跳 Linux
+```
+
+`arch/arm/mach-rockchip/spl.c` 的 `spl_next_stage()` 在正常模式下选择内核：
+
+```c
+default:
+    spl->next_stage = SPL_NEXT_STAGE_KERNEL;
+```
+
+而以下情况会回退 U-Boot proper：
+
+- 按住恢复键 / BOOT 键；
+- 串口发送 Ctrl+C；
+- boot mode 为 `loader`、`fastboot`、`charging`、`UMS`、`DFU`；
+- 其他恢复/低电场景。
+
+`common/spl/spl_fit.c` 的 `spl_load_kernel_fit()` 从 `boot` 分区读取
+FIT，取 `fdt`、`kernel`、`ramdisk`，加载校验后通过 `boot_jump_linux()`
+进入内核。因此 vendor thunder boot 仍然依赖 FIT 格式的 `boot.img`，但正常
+启动路径已经不再执行 U-Boot proper。
+
+启用时不能只改一个宏，还需要配套的 DTS、loader ini、trust ini、FIT 大小
+和分区布局；当前板子的普通配置与 thunder boot 配置是两套。
+
+### 14.2 自写 SPL 直接启动 Linux
+
+如果 SPL 也是自己写的，可以完全不要单独的 BOOT 阶段：
+
+```text
+BootROM -> IDBlock(rkbin DDR + 自写 SPL) -> 自写 SPL -> Linux
+```
+
+自写 SPL 需要完成：
+
+1. 复用 rkbin 的 DDR 初始化固件；
+2. 初始化或使用 SFC / SPI NAND；
+3. 从固定偏移读取 zImage 和 DTB 到 RAM；
+4. 准备 bootargs（可硬编码或修改 DTB）；
+5. 关闭中断/MMU/cache，设置 `r0=0`、`r1`、`r2=dtb_addr`；
+6. 跳转 zImage。
+
+这样可以去掉 U-Boot proper、FIT、`env.img`、`resource.img` 和第二级
+bootloader 分区，但需要自己负责：
+
+- SPI NAND 驱动、ECC、坏块处理；
+- 镜像完整性/版本检查；
+- 失败回退、下载/恢复入口；
+- 镜像更新流程。
+
+### 14.3 SPL 直接启动时的地址约束
+
+当前 vendor SPL 的链接与内存布局：
+
+```text
+SPL 链接地址：0x00000000 附近
+SPL BSS / 栈：0x001fe000 一带
+CONFIG_SPL_MAX_SIZE：0x28000（160 KiB）
+当前 SPL 二进制：约 158 KiB（161666 字节）
+```
+
+因此不能把 zImage/DTB 放到会覆盖 SPL 自身的位置。直接启动 Linux 时可采用：
+
+```text
+zImage: 0x02000000（32 MiB 处）
+DTB:    0x00c00000（12 MiB 处）
+```
+
+内核最终解压到：
+
+```text
+Kernel code: 0x00008000 ~ 0x006b1fff
+Kernel data: 0x006ea000 ~ 0x0077e4ab
+```
+
+跳转后内核覆盖 SPL 代码区域没有关系，此时 CPU 已经在 zImage 中运行。
+zImage 的加载地址必须避开 SPL 当前正在执行和使用的区域。
+
+### 14.4 取舍
+
+优点：
+
+- 启动链最短，启动更快；
+- 不需要 U-Boot、FIT、环境变量和脚本；
+- 代码量可以很小，适合学习裸机启动全流程；
+- 直接理解 DDR 初始化之后到 Linux 入口的过程。
+
+代价：
+
+- SPL 空间有限；
+- 没有 U-Boot 命令行、网络、USB、文件系统等调试工具；
+- 修改 SPL 意味着修改 `idblock` 分区，出错后更依赖 Maskrom 恢复；
+- 失败回退、A/B、升级、串口交互要自己实现。
+
+实际工程常用组合：
+
+```text
+正常启动：vendor SPL（SPL_KERNEL_BOOT）直接进 Linux
+异常/恢复：回退 U-Boot proper，保留 Maskrom 救砖
+```
+
+### 14.5 本项目的实验路线
+
+**路线 A：先试 vendor thunder boot**
+
+给 Pro Max 增加一组类似 `spi_nand_tb` 的板级配置，启用
+`CONFIG_SPL_KERNEL_BOOT=y`，配套 DTS、loader ini、trust ini、FIT 大小和
+分区，验证 SPL 直接从 `boot` 分区加载 FIT 启动 Linux，同时验证恢复键/
+loader mode 仍可回退 U-Boot。这条路线最快验证“SPL 直接启动 Linux 在本板
+可行”。
+
+**路线 B：自写 SPL 直接启动 Linux**
+
+在 `project/custom-boot` 基础上继续：
+
+- 把 vendor SPL 的 FIT 加载替换成自写 SPL；
+- 先复用 rkbin DDR 初始化和 IDBlock 打包；
+- 自写 SPL 直接读 `boot` 分区的裸 zImage + DTB；
+- 硬编码或生成完整 bootargs；
+- 按 ARM Linux 启动协议跳转；
+- 保留 `brom`/Maskrom 恢复路径。
+
+最终启动链：
+
+```text
+BootROM
+  -> rkbin DDR init + 自写 SPL（IDBlock）
+  -> 自写 SPL 读取自定义 kernel/DTB 格式
+  -> ARM Linux
+```
+
+路线的学习价值更高；路线 A 更接近现有 Rockchip 工程方案。
+
+## 15. 相关文件
 
 - `project/custom-boot/README.md`
 - `project/custom-boot/start.S`
