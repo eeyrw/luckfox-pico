@@ -12,6 +12,25 @@
 / {
 	model = "Luckfox Pico Pro Max";
 	compatible = "rockchip,rv1103g-38x38-ipc-v10", "rockchip,rv1106g3";
+
+	hd44780: display {
+    compatible = "hit,hd44780";
+
+    /* 4-bit data bus */
+    data-gpios = <&pcf8574 4 GPIO_ACTIVE_HIGH>,
+                 <&pcf8574 5 GPIO_ACTIVE_HIGH>,
+                 <&pcf8574 6 GPIO_ACTIVE_HIGH>,
+                 <&pcf8574 7 GPIO_ACTIVE_HIGH>;
+
+    rs-gpios = <&pcf8574 0 GPIO_ACTIVE_HIGH>;
+    rw-gpios = <&pcf8574 1 GPIO_ACTIVE_HIGH>;
+    enable-gpios = <&pcf8574 2 GPIO_ACTIVE_HIGH>;
+
+    backlight-gpios = <&pcf8574 3 GPIO_ACTIVE_HIGH>;
+
+    display-width-chars = <20>;
+    display-height-chars = <4>;
+};
 };
 
 /**********CRU**********/
@@ -104,8 +123,20 @@
 /**********I2C**********/
 /* I2C3_M1 */
 &i2c3 {
-	status = "disabled";
-	clock-frequency = <100000>;
+	/* PCF8574A supports standard-mode I2C only (max 100 kHz). */
+	clock-frequency = <800000>;
+    status = "okay";
+	pinctrl-names = "default";
+    pinctrl-0 = <&i2c3m0_xfer>;
+    pcf8574: gpio@3f {
+        compatible = "nxp,pcf8574a";
+        reg = <0x3f>;
+
+        gpio-controller;
+        #gpio-cells = <2>;
+
+        status = "okay";
+    };
 };
 
 /* I2C1_M1 */
