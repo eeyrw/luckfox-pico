@@ -733,7 +733,188 @@ struct boot_hdr {
 - 如果未来要做安全启动或复杂升级，可以借鉴 FIT 的设计，或裁剪一个
   最小 FIT 解析器回来。
 
-## 13. 相关文件
+## 13. 直接启动 Linux
+
+“直接启动 Linux”指不再经过 U-Boot 的 `bootm`/`boot_fit` 和 FIT 解析，
+由自写 SPL/BOOT 直接把 zImage 与 DTB 放入内存，设置好 bootargs 与 CPU
+寄存器后跳进内核。
+
+### 13.1 当前板子的内核产物
+
+实测当前构建产物：
+
+```text
+zImage:
+  output/boards/pro-max-nand-uvc/build/work/objs_kernel/arch/arm/boot/zImage
+  大小 3509600 (0x358d60)
+  偏移 0x24 处 magic = 0x016f2818
+
+DTB:
+  output/boards/pro-max-nand-uvc/build/work/sysdrv/bin/board_uclibc_rv1106/rv1106g-luckfox-pico-pro-max.dtb
+  大小 73835
+```
+
+当前 `boot.img` 是 FIT，包含：
+
+- `fdt`：上面的 73835 字节 DTB，hash 与之完全一致；
+- `kernel`：上面的 zImage（compression=none，data-size=3509600）；
+- `resource`：112128 字节多文件镜像，包含 `rk-kernel.dtb` 和 logo，
+  仅 U-Boot 阶段需要，直接启动 Linux 可以不用。
+
+U-Boot 环境变量中的实际加载地址来自 `rv1106_common.h`：
+
+```config
+kernel_addr_r=0x00008000
+fdt_addr_r=0x00c00000
+ramdisk_addr_r=0x000e0000
+```
+
+`boot.img` FIT 中 kernel/fdt 的 `load` 是 `0xffffff01`/`0xffffff00` 占位符，
+Rockchip U-Boot 的 `fit_image_pre_process()` 会按 `kernel_addr_r`、
+`fdt_addr_r` 改写成实际地址。板端 `/proc/iomem` 也确认：
+
+```text
+00008000-006b1fff : Kernel code
+006ea000-0077e4ab : Kernel data
+```
+
+### 13.2 ARM Linux 启动协议
+
+直接启动需要对内核满足 ARM 32-bit Linux 启动协议：
+
+```text
+r0 = 0
+r1 = machine type（DT-only 平台可传 0xffffffff，或沿用 U-Boot 的 machid）
+r2 = DTB 在 RAM 中的物理地址
+```
+
+CPU 状态要求：
+
+- ARM 状态进入；
+- SVC 模式；
+- IRQ/FIQ 关闭；
+- MMU 关闭；
+- D-cache 关闭（I-cache 可开，最简做法是都关）。
+
+调用方式示意：
+
+```c
+typedef void (*kernel_entry_t)(int zero, int arch, unsigned int params);
+
+kernel_entry_t entry = (kernel_entry_t)kernel_addr;
+entry(0, 0xffffffff, dtb_addr);
+```
+
+### 13.3 关键坑：zImage 加载地址与 loader 自身重叠
+
+当前 `custom-boot` 链接在 `0x00200000`，而 zImage 大小 `0x358d60`。
+如果按 U-Boot 的方式把 zImage 加载到 `0x00008000`：
+
+```text
+0x00008000 ~ 0x00360d60
+```
+
+这个范围包含 `0x00200000`，会覆盖正在运行的 loader。U-Boot 能这样做是因为
+它在启动前会把自己重定位到高地址：
+
+```text
+Relocation Offset: 0x0fd80000
+```
+
+自写 loader 有两种解决方式：
+
+**方式 A：把 zImage 放在高地址，最省事**
+
+```text
+custom-boot: 0x00200000（不动）
+zImage:      0x02000000（32 MiB 处，ARM 文档也建议 32 MiB 以上）
+DTB:         0x00c00000（12 MiB 处，与当前 U-Boot 一致）
+```
+
+zImage 自己负责解压，解压后的内核仍会落到低地址：
+
+```text
+Kernel code 0x00008000 ~ 0x006b1fff
+Kernel data 0x006ea000 ~ 0x0077e4ab
+```
+
+解压过程覆盖 `0x00200000` 的 loader 和 `0x003ff000` 的栈没有关系，因为此时
+CPU 已经在 zImage 中运行，不会再回到 loader。
+
+**方式 B：完全沿用 U-Boot 地址**
+
+如果一定要把 zImage 加载到 `0x8000`、DTB 放到 `0xc00000`，需要先像 U-Boot
+一样把 loader 自己重定位到高内存再跳转。第一阶段没必要这样做。
+
+### 13.4 bootargs 必须补齐
+
+当前 DTB 的 `/chosen/bootargs` 只有静态部分：
+
+```text
+earlycon=uart8250,mmio32,0xff4c0000 console=ttyFIQ0 rootwait
+snd_soc_core.prealloc_buffer_size_kbytes=16 coherent_pool=0 log_buf_len=1M
+```
+
+但板子实际 `/proc/cmdline` 还包含：
+
+```text
+user_debug=31
+storagemedia=mtd androidboot.storagemedia=mtd androidboot.mode=normal
+mtdparts=spi-nand0:256K(env),256K@256K(idblock),512K(uboot),4M(boot),30M(oem),10M(userdata),210M(rootfs)
+ubi.mtd=6 root=ubi0:rootfs rootfstype=ubifs rk_dma_heap_cma=66M
+androidboot.fwver=uboot-12/25/2026
+```
+
+说明：
+
+- `user_debug=31` 来自内核 `CONFIG_CMDLINE="user_debug=31"` +
+  `CONFIG_CMDLINE_EXTEND=y`，内核会自动带上，不需要写进 DTB；
+- `mtdparts=...` 来自 `env.img`，没有它内核不会创建对应 MTD 分区；
+- `ubi.mtd=6 root=ubi0:rootfs rootfstype=ubifs` 用于挂载 rootfs；
+- `storagemedia=...`、`androidboot.*` 可先保持原样，避免用户空间脚本行为变化；
+- `androidboot.fwver` 对内核启动不是必需，但为行为一致可保留。
+
+直接启动时可以：
+
+1. 预先准备一份把完整 `bootargs` 写进 `/chosen/bootargs` 的测试 DTB；或
+2. 在 bootloader 里修改 DTB 的 `/chosen/bootargs` 属性。
+
+建议先做离线准备好 DTB 的最小原型，再补运行时 FDT 修改。
+
+### 13.5 还需要补 SPI NAND 读取
+
+当前 `custom-boot` 位于 `uboot` 分区（512 KiB），放不下 3.5 MiB 的 zImage。
+典型布局是：
+
+```text
+uboot 分区：custom-boot
+boot 分区：自定义简单头 + zImage + DTB（或固定偏移分别存放）
+```
+
+`boot` 分区当前从 1 MiB 开始、大小 4 MiB。`custom-boot` 还需要：
+
+1. 初始化或复用 SFC / SPI NAND 控制器；
+2. 读取 `boot` 分区固定偏移；
+3. 解析自定义头，或按固定偏移直接读取 zImage/DTB；
+4. 处理 SPI NAND 页读、ECC、坏块（原型阶段可先假设 boot 分区无坏块）；
+5. 准备带完整 bootargs 的 DTB；
+6. 按 ARM Linux 启动协议跳转。
+
+原型阶段也可以先用 Linux 的 `nandwrite` 把 zImage/DTB 写入 `boot` 分区，
+验证失败再用整包 `update.img` 恢复。
+
+### 13.6 相比 U-Boot 直接启动省掉的逻辑
+
+- `boot.img` 的 FIT 头与 hash 校验；
+- U-Boot 的 `bootm` / `boot_fit` FIT 解析；
+- `resource.img`、logo、`rk-kernel.dtb` 二次提取；
+- `env.img` 的 `mtdparts` / `sys_bootargs` 读取（可硬编码到 bootargs）；
+- `bootm-no-reloc` 等 U-Boot 特殊参数。
+
+内核本身、DTB、Buildroot 的 UBIFS rootfs 和分区布局都可以保持不变。
+loader 只需要负责把 zImage 与 DTB 放入内存、准备 bootargs 并按协议跳转。
+
+## 14. 相关文件
 
 - `project/custom-boot/README.md`
 - `project/custom-boot/start.S`
