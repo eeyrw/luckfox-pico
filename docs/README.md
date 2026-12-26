@@ -90,6 +90,7 @@
 - [rk_smart_door 调研](topics/rk-smart-door.md)
 - [双 ST7565 192×64 LCD 调试记录（已放弃）](topics/st7565-dual-lcd.md)
 - [RV1106 U-Boot 2017.09 启动流程与当前行为](topics/uboot-rv1106.md)
+- [最小自定义 bootloader 样例：硬编码项来源与语义](topics/custom-boot.md)
 
 ### [工程历史与内部记录](history/README.md)
 

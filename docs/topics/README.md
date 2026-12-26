@@ -16,6 +16,7 @@
 | [rk_smart_door 调研](rk-smart-door.md) | Smart Door demo 结构、硬件依赖和平台可行性 | 考虑移植 Smart Door 方案 |
 | [双 ST7565 192×64 LCD 调试记录（已放弃）](st7565-dual-lcd.md) | 双控制器 COG 屏接线、DRM 驱动、初始化/寻址、pattern 测试、ST7565 命令差异与放弃原因 | 复用到类似屏幕或查看 ST7565 调试踩坑 |
 | [RV1106 U-Boot 2017.09 启动流程与当前行为](uboot-rv1106.md) | idblock/SPL/U-Boot FIT 启动链、EVB DTB 与内核 DTB 切换、envf/分区、boot_fit、bootargs 合并和烧写入口 | 调试 U-Boot 启动、修改 U-Boot 配置/DTS 或排查启动参数来源 |
+| [最小自定义 bootloader 样例：硬编码项来源与语义](custom-boot.md) | 保留 vendor SPL、用自写裸机 payload 替换 U-Boot proper；逐项解释加载地址、UART、boot mode、复位寄存器和 FIT 字段的出处与实测 | 学习裸机启动、替换 U-Boot 或核对寄存器硬编码来源 |
 
 使用专题文档时的建议：
 
