@@ -450,13 +450,143 @@ dmesg 432 行，log_buf_len=1M 生效
 当前样例只验证了“SPL 能把控制权交给自定义 payload”。要真正加载 Linux，还需要：
 
 - 自己初始化 UART2 的引脚复用和时钟（去掉对 SPL 的依赖）；
-- 实现 Rockchip SFC + SPI NAND 读取（先读 `boot` 分区的 FIT）；
-- 解析 FIT，将 kernel 加载到 `0x8000`、DTB 加载到 `0xc00000`；
+- 实现 Rockchip SFC + SPI NAND 读取（当前先读 `boot` 分区的 FIT；若 SPL/BOOT
+  都为自写，也可以改成自定义容器或裸 zImage + DTB）；
+- 将 kernel 加载到 `0x8000`、DTB 加载到 `0xc00000`；
 - 硬编码或从 `env` 读取 `bootargs`/`mtdparts`；
 - 按 ARM Linux zImage 启动协议设置寄存器并跳转；
 - 实现失败回退、恢复模式和升级流程。
 
-## 11. 相关文件
+## 11. 自写 SPL/BOOT 后还要不要现有打包格式
+
+结论要先按层次分开：
+
+| 层次 | 当前格式 | 自写后是否必须保留 | 原因 |
+| --- | --- | --- | --- |
+| BootROM 加载第一级 | `idblock.img` / Rockchip IDBlock | **必须兼容** | RV1106 BootROM 只认固定启动格式，不认 FIT |
+| SPL 加载 BOOT | `uboot.img`（FIT） | **不需要** | 这是 vendor SPL 自己选择的解析格式 |
+| BOOT 加载内核 | `boot.img`（FIT，含 kernel/dtb/resource） | **不需要** | Linux 只要求 ARM zImage + DTB 启动约定 |
+| Maskrom/整包烧写 | `update.img`、`download.bin`、`parameter` | 取决于是否继续用 Rockchip 工具 | 由 BootROM USB 协议和 `upgrade_tool` 约束 |
+
+### 11.1 BootROM 层仍然有硬约束
+
+当前实际镜像：
+
+```text
+output/image/idblock.img   188416 字节，头部 4 字节为 "RKNS"
+output/image/download.bin  268736 字节，头部 4 字节为 "LDR "
+```
+
+`idblock.img` 由 `boot_merger` / `mkimage -T rksd` 把 rkbin 的 DDR 初始化固件和
+SPL 打包而成。BootROM 不解析 FIT，它只认这种固定入口格式。
+
+因此自写 SPL 时，最实际的方式是：
+
+- 继续复用 rkbin 的 DDR 初始化固件；
+- 继续用现有 `boot_merger` / `mkimage -T rksd` 生成合法 IDBlock；
+- 只把 IDBlock 里的 `u-boot-spl.bin` 替换成自己的 SPL。
+
+理论上也可以完全逆向并自己生成 IDBlock 头和 DDR 初始化参数，但工作量会远大于
+“写 SPL 本身”，不建议作为第一阶段目标。
+
+另外注意 `download.bin` 的 `LDR ` 格式是给 BootROM USB 下载模式/“`upgrade_tool db`”
+使用的 loader 格式，和 SPI NAND 启动的 `idblock.img` 不是同一个用途。
+
+### 11.2 SPL 之后可以完全脱离 FIT
+
+现在 vendor SPL 之所以要求 `uboot.img` 里必须有：
+
+```dts
+loadables = "custom-boot";
+fdt = "fdt";
+os = "U-Boot";
+hash { algo = "sha256"; };
+```
+
+是因为它编译了 `CONFIG_SPL_LOAD_FIT=y`，由 vendor SPL 的 FIT 解析代码决定。
+这不是 BootROM 的要求。
+
+如果 SPL 也是自己写的，就可以完全自定义 SPL → BOOT 的镜像格式，例如：
+
+```c
+struct boot_hdr {
+    u32 magic;        /* 自定义 magic，例如 "CBOOT" */
+    u32 load_addr;    /* 加载地址 */
+    u32 entry;        /* 入口地址 */
+    u32 size;         /* 有效大小 */
+    u32 crc32;        /* 或 sha256 / 其他校验 */
+    u32 version;      /* 可选：版本/回滚检查 */
+};
+```
+
+SPL 从固定 NAND 偏移读取头部，校验后把 payload 加载到 `load_addr` 并跳转到
+`entry`。以下 vendor 格式逻辑都可以去掉：
+
+- FIT 的 `/images`、`/configurations`、`loadables`、`fdt`、`os` 字段；
+- `uboot.img` 的 LZMA 压缩和签名节点；
+- `u-boot.dtb` 占位 FDT（我们自己不需要 SPL 解析 FDT）；
+- `env.img` 中的 `mtdparts`/`sys_bootargs`（可以先改为硬编码）；
+- `sd_update.txt`、U-Boot 脚本和环境变量逻辑。
+
+如果 SPL 已经具备读 NAND、加载 zImage/DTB 和跳转 Linux 的能力，甚至可以只保留
+一级自写 SPL，连单独的 BOOT 阶段都省掉。不过保留 BOOT 更利于调试、菜单、
+升级和失败回退。
+
+### 11.3 BOOT 加载 Linux 仍要遵守 ARM/Linux 约定
+
+不再需要 FIT 或 `resource.img`，但仍需满足 Linux 自己的启动要求：
+
+- kernel 使用 ARM zImage（或按启动协议支持的 Image）；
+- DTB 单独加载到内存，按 ARM Linux 启动协议传入；
+- `bootargs` 要包含 rootfs/UBI/console 等参数，例如当前板子必须保证：
+  - `console=ttyFIQ0`
+  - `root=ubi0:rootfs rootfstype=ubifs ubi.mtd=6`
+  - 与 flash 布局一致的 `mtdparts=...`
+  - 需要时保留 `log_buf_len=1M`、`earlycon=...` 等；
+- 分区偏移必须与实际 SPI NAND 布局一致。
+
+也就是说，BOOT 层可以只是：
+
+```text
+自定义头 + zImage + DTB
+```
+
+或者两个固定偏移分别放 zImage 和 DTB，不再需要 FIT 的
+`kernel`/`fdt`/`resource` 多镜像结构。Buildroot 产出的 UBIFS `rootfs.img`
+不需要因为 bootloader 改变而改变。
+
+### 11.4 烧写/恢复是否还需要 Rockchip 打包看使用方式
+
+如果继续使用 Rockchip Maskrom、`upgrade_tool` 或 `./rkflash.sh update` 做恢复，
+那么 `update.img`、`download.bin`、分区表以及 Maskrom USB 协议仍受 Rockchip
+工具链约束。至少第一级 IDBlock 和供恢复用的 loader 要合法，否则 BOOT 键救砖
+流程会失效。
+
+如果改成完全自定义的升级方式，例如：
+
+- Linux 下 `flash_erase` + `nandwrite` 更新分区；
+- 网络/SSH/TFTP/OTA 更新；
+- SD 卡放自定义升级文件由 SPL/BOOT 处理；
+- 自定义 recovery；
+
+那么正常启动和升级阶段可以不要 `update.img`、`env.img`、`sd_update.txt` 及
+Rockchip `di/uf` 流程，只需保留自己的分区镜像格式和擦写逻辑。
+
+但仍建议保留一条可恢复路径：至少保留可进入的 Maskrom，以及一个已知可用的
+Rockchip loader（例如现有 `download.bin`）和对应的恢复流程。实测中 SPI NAND 上
+`upgrade_tool di -u` 不可靠，整包 `uf` 才稳；自定义方案如果只依赖 `di` 写单分区，
+需要先自己验证回读。
+
+### 11.5 推荐演进路线
+
+1. 保留 rkbin DDR + `boot_merger`/`mkimage -T rksd` 生成合法 IDBlock，只替换其中
+   的 SPL 为自己的 SPL；
+2. 自写 SPL 从固定 NAND 偏移加载自定义 BOOT 镜像；
+3. 自写 BOOT 加载裸 zImage + DTB，硬编码 `bootargs`，按 ARM 启动协议跳转 Linux；
+4. 验通后再考虑简化分区、去掉 `env.img`、替换升级/恢复流程；
+5. 每一步都保留可回退的原始 `update.img` 或 Maskrom 恢复手段。
+
+## 12. 相关文件
 
 - `project/custom-boot/README.md`
 - `project/custom-boot/start.S`
