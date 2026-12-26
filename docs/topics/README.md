@@ -16,6 +16,7 @@
 | [rk_smart_door 调研](rk-smart-door.md) | Smart Door demo 结构、硬件依赖和平台可行性 | 考虑移植 Smart Door 方案 |
 | [双 ST7565 192×64 LCD 调试记录（已放弃）](st7565-dual-lcd.md) | 双控制器 COG 屏接线、DRM 驱动、初始化/寻址、pattern 测试、ST7565 命令差异与放弃原因 | 复用到类似屏幕或查看 ST7565 调试踩坑 |
 | [4.2" 300×400 ST7305 反射屏接入与待办](st7305-lcd.md) | ST7305 驱动/DTS/feature/TE 接线、已完成软件验证、当前构建状态和屏幕到货后的测试待办 | 继续接入/调试 ST7305 屏幕前 |
+| [ST7305 DRM 驱动代码导读（初学者版）](st7305-driver-code-guide.md) | 从 DRM/SPI/1bpp 基础概念出发，逐段解释 probe、面板 descriptor、初始化、刷新、像素打包、TE、dither 和调试方法 | 第一次阅读或修改 ST7305 驱动代码 |
 | [RV1106 U-Boot 2017.09 启动流程与当前行为](uboot-rv1106.md) | idblock/SPL/U-Boot FIT 启动链、EVB DTB 与内核 DTB 切换、envf/分区、boot_fit、bootargs 合并和烧写入口 | 调试 U-Boot 启动、修改 U-Boot 配置/DTS 或排查启动参数来源 |
 | [自定义 Bootloader、FIT 与直接启动 Linux 调研](custom-boot.md) | 保留 vendor SPL 的最小样例、硬编码项来源、FIT/update.img 打包边界、BOOT/SPL 直接启动 Linux、Thunder Boot 用法与恢复记录 | 学习裸机启动、替换 U-Boot/FIT、启用 Thunder Boot 或核对寄存器来源 |
 

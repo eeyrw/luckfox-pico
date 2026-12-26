@@ -311,3 +311,5 @@ st7305 spi0.0: 300x400 mipi-dbi@4MHz, rotation 0 - ready
   `project/rootfs/overlays/overlay-luckfox-buildroot-pro-max-st7305/`
 - 旧 ST7565 记录：
   [双 ST7565 调试记录](st7565-dual-lcd.md)
+- 驱动代码导读：
+  [ST7305 DRM 驱动代码导读（初学者版）](st7305-driver-code-guide.md)
